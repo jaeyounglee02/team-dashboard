@@ -1090,8 +1090,15 @@
         .replace(/'/g, '&#39;');
     }
 
+    // ---- 글 속 사진: [[사진:파일번호|작게/중간/크게]]  (파일은 팀 시트에 저장, 화면을 열 때 받아 옴)
+    const PHOTO_RE = /\[\[사진:([A-Za-z0-9]{1,40})\|(작게|중간|크게)\]\]/g;
+    const PHOTO_WIDTH = { '작게': 'min(100%, 180px)', '중간': 'min(100%, 360px)', '크게': '100%' };
+    function photoPlaceholder(id, size) {
+      return `<span data-photo="${id}" onclick="event.stopPropagation(); openInlinePhoto('${id}')" title="누르면 크게 보기" class="inline-block align-top my-1 mr-1 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 cursor-zoom-in" style="width:${PHOTO_WIDTH[size] || PHOTO_WIDTH['중간']}"><span class="block px-3 py-4 text-[11px] text-slate-400 text-center">사진 불러오는 중…</span></span>`;
+    }
     // ---- 간단 서식: **굵게**  !!빨강!!  ==형광펜==  (한 줄 안에서만)
     const RICH_RULES = [
+      [PHOTO_RE, (m, id, size) => photoPlaceholder(id, size)],
       [/\*\*([^\n]+?)\*\*/g, '<strong class="font-bold text-slate-900">$1</strong>'],
       [/!!([^\n]+?)!!/g, '<span class="font-semibold text-rose-600">$1</span>'],
       [/==([^\n]+?)==/g, '<mark class="bg-yellow-200 text-inherit rounded-sm px-0.5">$1</mark>']
@@ -1101,8 +1108,9 @@
       RICH_RULES.forEach(([re, rep]) => { h = h.replace(re, rep); });
       return h;
     }
+    function richTextPreview(str) { return richText(String(str == null ? '' : str).replace(PHOTO_RE, '🖼사진')); } // 목록 미리보기용 (사진은 글자로)
     function plainText(str) { // 엑셀·복사용: 서식 기호 빼기
-      return String(str == null ? '' : str).replace(/\*\*([^\n]+?)\*\*/g, '$1').replace(/!!([^\n]+?)!!/g, '$1').replace(/==([^\n]+?)==/g, '$1');
+      return String(str == null ? '' : str).replace(PHOTO_RE, '[사진]').replace(/\*\*([^\n]+?)\*\*/g, '$1').replace(/!!([^\n]+?)!!/g, '$1').replace(/==([^\n]+?)==/g, '$1');
     }
 
     function getMember(id) {
@@ -2245,7 +2253,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-090721';
+    const APP_VERSION = '20261130-091901';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2570,6 +2578,7 @@
       lucide.createIcons();
       refreshReportClamps();
       updateRemindBell();
+      hydrateInlinePhotos(document.getElementById('main-content'));
     }
 
     // ---- 긴 보고 접어 보이기: 정해진 높이를 넘는 보고만 접고 [전체 보기] 버튼을 보여 줌
@@ -2911,7 +2920,7 @@
               <p class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(member.name)}</p>
               <span class="ml-auto px-2 py-0.5 rounded-full ${condStyle} text-[11px] font-semibold shrink-0">${escapeHtml(report.condition)}</span>
             </div>
-            <p class="text-xs text-slate-700 mt-2 whitespace-pre-line line-clamp-3">${escapeHtml(text)}</p>
+            <p class="text-xs text-slate-700 mt-2 whitespace-pre-line line-clamp-3">${escapeHtml(plainText(text))}</p>
             <p class="text-[11px] text-slate-400 mt-1">${shortDate(report.date)} 일간보고</p>
           </div>`;
       }).join('') : '<p class="text-xs text-slate-400 py-2">오늘 보고된 블로커 없음</p>';
@@ -3925,7 +3934,7 @@
                 ${noticeMarks(n)}
                 <span class="ml-auto text-xs text-slate-400 shrink-0 whitespace-nowrap">${escapeHtml(getMember(n.authorId).name)} · ${n.date ? shortDateWithDay(n.date) : ''}</span>
               </div>
-              ${n.content ? `<p class="text-xs text-slate-500 mt-1.5 line-clamp-2 whitespace-pre-line">${richText(n.content)}</p>` : ''}
+              ${n.content ? `<p class="text-xs text-slate-500 mt-1.5 line-clamp-2 whitespace-pre-line">${richTextPreview(n.content)}</p>` : ''}
             </div>`).join('') : '<p class="p-10 text-center text-sm text-slate-400">등록된 글이 없습니다.</p>'}
         </div>`;
     }
@@ -4018,6 +4027,7 @@
       document.getElementById('modal-title').textContent = title;
       document.getElementById('modal-body').innerHTML = bodyHtml;
       enhanceRichInputs(document.getElementById('modal-body'));
+      hydrateInlinePhotos(document.getElementById('modal-body'));
       document.getElementById('modal-box').classList.replace('max-w-3xl', 'max-w-xl'); // 넓은 창을 쓴 뒤 원래 너비로
       const root = document.getElementById('modal-root');
       root.classList.remove('hidden');
@@ -4036,10 +4046,121 @@
         bar.innerHTML = b('bold', 'B', '굵게 (Ctrl+B)', 'font-black text-slate-800')
           + b('red', 'A', '빨강 강조', 'font-bold text-rose-600')
           + b('mark', '<span class="bg-yellow-200 px-0.5 rounded-sm">형광</span>', '형광펜', 'text-slate-700')
-          + b('list', '• 목록', '줄 앞에 • 붙이기/빼기', 'text-slate-600');
+          + b('list', '• 목록', '줄 앞에 • 붙이기/빼기', 'text-slate-600')
+          + b('photo', '🖼 사진', '사진 넣기 (캡처한 뒤 입력 칸에 Ctrl+V 해도 됩니다)', 'text-slate-600');
         ta.parentNode.insertBefore(bar, ta);
+        const tray = document.createElement('div');
+        tray.setAttribute('data-photo-tray', '');
+        tray.className = 'hidden mt-1.5 flex flex-wrap gap-1.5';
+        ta.insertAdjacentElement('afterend', tray);
+        ta.addEventListener('input', () => updatePhotoTray(ta));
+        updatePhotoTray(ta);
       });
     }
+
+    // ---- 글 속 사진 ----
+    const photoUrls = new Map(); // fileId → blob 주소 (한 번 만든 주소는 다시 씀)
+    function photoUrl(id, blob) {
+      if (!photoUrls.has(id)) photoUrls.set(id, URL.createObjectURL(blob));
+      return photoUrls.get(id);
+    }
+    function hydrateInlinePhotos(root) {
+      if (!root) return;
+      root.querySelectorAll('[data-photo]:not([data-loaded])').forEach(el => {
+        el.setAttribute('data-loaded', '1');
+        const id = el.getAttribute('data-photo');
+        fetchStoredFile(id).then(blob => {
+          el.innerHTML = `<img src="${photoUrl(id, blob)}" alt="사진" class="block w-full h-auto" />`;
+          refreshReportClamps();
+        }).catch(err => {
+          el.innerHTML = `<span class="block px-3 py-3 text-[11px] text-rose-500 text-center">사진을 불러오지 못했습니다<br>${escapeHtml(err.message || '')}</span>`;
+        });
+      });
+    }
+    function openInlinePhoto(id) {
+      if (!storedFiles.has(id)) storedFiles.set(id, { fileId: id, name: '사진.jpg', mimeType: 'image/jpeg', size: 0, kind: 'file' });
+      openStoredFile(id);
+    }
+    function photoMarker(id, size) { return `[[사진:${id}|${size}]]`; }
+    function updatePhotoTray(ta) {
+      const tray = ta.nextElementSibling;
+      if (!tray || !tray.hasAttribute('data-photo-tray')) return;
+      const list = [...ta.value.matchAll(PHOTO_RE)].map(m => ({ id: m[1], size: m[2] }));
+      tray.classList.toggle('hidden', !list.length);
+      tray.innerHTML = list.map(({ id, size }) => `
+        <div class="flex items-center gap-1.5 pl-1 pr-1.5 py-1 rounded-lg border border-slate-200 bg-slate-50">
+          <span data-photo="${id}" class="block w-10 h-10 rounded overflow-hidden bg-slate-200 [&_img]:w-full [&_img]:h-full [&_img]:object-cover"></span>
+          ${['작게', '중간', '크게'].map(sz => `<button type="button" tabindex="-1" onclick="setInlinePhotoSize(this, '${id}', '${sz}')" class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${sz === size ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'}">${sz}</button>`).join('')}
+          <button type="button" tabindex="-1" onclick="removeInlinePhoto(this, '${id}')" title="사진 빼기" class="px-1 py-0.5 rounded text-[11px] text-slate-400 hover:text-rose-600 hover:bg-rose-50">빼기</button>
+        </div>`).join('');
+      hydrateInlinePhotos(tray);
+    }
+    function trayTextarea(btn) { const tray = btn.closest('[data-photo-tray]'); return tray && tray.previousElementSibling; }
+    function setInlinePhotoSize(btn, id, size) {
+      const ta = trayTextarea(btn);
+      if (!ta) return;
+      ta.value = ta.value.replace(new RegExp(`\\[\\[사진:${id}\\|(작게|중간|크게)\\]\\]`), photoMarker(id, size));
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    function removeInlinePhoto(btn, id) {
+      const ta = trayTextarea(btn);
+      if (!ta) return;
+      ta.value = ta.value.replace(new RegExp(`\\n?\\[\\[사진:${id}\\|(작게|중간|크게)\\]\\]`), '');
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    function pickInlinePhoto(ta) {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.multiple = true;
+      input.onchange = () => { [...(input.files || [])].forEach(f => insertInlinePhoto(ta, f)); };
+      input.click();
+    }
+    let photoSeq = 0;
+    async function insertInlinePhoto(ta, file) {
+      if (!authOn() || !auth.session) return showToast('사진 넣기는 팀 서버에 로그인했을 때만 됩니다.', 'error');
+      if (!/^image\//.test(file.type || '')) return showToast('사진(이미지) 파일만 넣을 수 있습니다.', 'error');
+      if (file.size > READ_MAX_MB * 1024 * 1024) return showToast('사진이 너무 큽니다.', 'error');
+      const token = `[[사진:올리는 중 ${++photoSeq}…]]`;
+      const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd;
+      const before = s > 0 && v[s - 1] !== '\n' ? '\n' : '';
+      const after = e < v.length && v[e] !== '\n' ? '\n' : '';
+      replaceTextareaRange(ta, s, e, before + token + after);
+      const swap = text => {
+        const i = ta.value.indexOf(token);
+        if (i < 0) return false;
+        ta.value = ta.value.slice(0, i) + text + ta.value.slice(i + token.length);
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      };
+      try {
+        const ready = await prepareUpload(file, () => {});
+        if (ready.blob.size > UPLOAD_MAX_BYTES) throw new Error(`줄여도 ${formatBytes(ready.blob.size)}라서 ${UPLOAD_MAX_MB}MB를 넘습니다.`);
+        const data = await blobToBase64(ready.blob);
+        const name = /^image\.(png|jpe?g|webp)$/i.test(file.name || '') || !file.name ? `캡처_${TODAY}${ready.name.replace(/^.*(\.[^.]+)$/, '$1')}` : ready.name;
+        const res = await postAuth({ action: 'upload', session: auth.session, name, mimeType: ready.mimeType, data, encoding: ready.encoding, originalSize: ready.originalSize });
+        if (!res || !res.ok) {
+          if (res && handleAuthError(res)) throw new Error('로그인이 필요합니다.');
+          throw new Error((res && res.error) || '올리기 실패');
+        }
+        const id = res.file.fileId;
+        storedBlobs.set(id, Promise.resolve(new Blob([ready.blob], { type: ready.mimeType })));
+        storedFiles.set(id, { fileId: id, name: res.file.name, mimeType: res.file.mimeType, size: res.file.size, kind: 'file' });
+        if (!swap(photoMarker(id, '중간'))) showToast('사진은 올렸지만 넣을 자리를 찾지 못했습니다. 다시 넣어 주세요.', 'error');
+      } catch (err) {
+        swap('');
+        showToast(`사진 넣기 실패: ${err.message}`, 'error');
+      }
+    }
+    document.addEventListener('paste', e => {
+      const ta = e.target;
+      if (!ta || ta.tagName !== 'TEXTAREA' || !ta.hasAttribute('data-rich')) return;
+      const files = [...((e.clipboardData && e.clipboardData.items) || [])]
+        .filter(i => i.kind === 'file' && /^image\//.test(i.type)).map(i => i.getAsFile()).filter(Boolean);
+      if (!files.length) return; // 글자 붙여넣기는 그대로
+      e.preventDefault();
+      files.forEach(f => insertInlinePhoto(ta, f));
+    });
     const RICH_MARK = { bold: '**', red: '!!', mark: '==' };
     function replaceTextareaRange(ta, start, end, text) {
       ta.focus();
@@ -4053,6 +4174,7 @@
     }
     function applyRichFormat(ta, kind) {
       if (!ta || ta.tagName !== 'TEXTAREA') return;
+      if (kind === 'photo') return pickInlinePhoto(ta);
       const v = ta.value;
       const s = ta.selectionStart, e = ta.selectionEnd;
       if (kind === 'list') {
