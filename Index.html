@@ -2255,7 +2255,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-120121';
+    const APP_VERSION = '20261130-140156';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4758,11 +4758,11 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <span class="text-[11px] font-bold text-amber-600">오전</span>
-                <textarea data-rich name="morning" rows="3" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item && !isLegacyDaily(item) ? escapeHtml(item.morning) : '• '}</textarea>
+                <textarea data-rich name="morning" rows="6" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item && !isLegacyDaily(item) ? escapeHtml(item.morning) : '• '}</textarea>
               </div>
               <div>
                 <span class="text-[11px] font-bold text-sky-600">오후</span>
-                <textarea data-rich name="afternoon" rows="3" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item && !isLegacyDaily(item) ? escapeHtml(item.afternoon) : '• '}</textarea>
+                <textarea data-rich name="afternoon" rows="6" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item && !isLegacyDaily(item) ? escapeHtml(item.afternoon) : '• '}</textarea>
               </div>
             </div>
           </div>
