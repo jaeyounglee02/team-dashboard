@@ -2260,7 +2260,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-170710';
+    const APP_VERSION = '20261130-171510';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2876,7 +2876,7 @@
       };
       const list = [...w.open.map(i => row(i, false)), ...w.closed.map(i => row(i, true))];
       return `
-        <section class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4">
+        <section class="h-full bg-white border border-slate-200 rounded-2xl shadow-sm p-4">
           <div class="flex flex-wrap items-center gap-2 mb-2.5">
             <i data-lucide="bug" class="w-4 h-4 text-slate-600"></i>
             <h3 class="text-sm font-bold text-slate-900">이번 주 이슈 <span class="text-slate-400 font-medium text-xs">${md(w.mon)}~${md(w.sun)}</span></h3>
@@ -3092,7 +3092,22 @@
         <!-- 공지·News (최근 ${OVERVIEW_NOTICE_COUNT}개) -->
         ${renderOverviewNotices()}
 
-        ${renderOverviewWeekIssues()}
+        <!-- 이번 주: 이슈(2/3) + 주간보고(1/3) -->
+        <section class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+          <div class="xl:col-span-2 min-w-0">${renderOverviewWeekIssues()}</div>
+          <div class="${card} h-full min-w-0">
+            <div class="flex flex-wrap items-center gap-2 mb-3"><i data-lucide="file-bar-chart-2" class="w-4 h-4 text-indigo-600"></i><h3 class="text-sm font-bold text-slate-900">이번 주 주간보고</h3>${linkBtn('weekly', '주간보고')}</div>
+            <p class="text-xs text-slate-400 -mt-1.5 mb-3">${escapeHtml(weekRange)} · ${WEEKLY_DEADLINE_LABEL}</p>
+            <div class="flex items-center gap-3 mb-3">
+              <div class="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-600 rounded-full" style="width:${weeklyPct}%"></div></div>
+              <span class="text-sm font-bold text-slate-900">${weeklyDone.length} / ${reporters.length}명</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2 text-xs">
+              <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-800"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => escapeHtml(m.name)).join(', ') : '-'}</div>
+              <div class="p-2.5 rounded-lg bg-slate-50 text-slate-600"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => escapeHtml(m.name)).join(', ') : '-'}</div>
+            </div>
+          </div>
+        </section>
 
         <!-- ② 오늘 -->
         <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -3150,21 +3165,6 @@
                 </div>`;
             }).join('') : '<p class="text-xs text-slate-400 py-4 text-center">진행 중인 프로젝트 없음</p>'}
             ${doneCount ? `<p class="text-[11px] text-slate-400 px-2 pt-1">완료된 프로젝트 ${doneCount}건은 숨김</p>` : ''}
-          </div>
-        </section>
-
-        <!-- ④ 이번 주 -->
-        <section>
-          <div class="${card}">
-            <div class="flex flex-wrap items-center gap-2 mb-3"><i data-lucide="file-bar-chart-2" class="w-4 h-4 text-indigo-600"></i><h3 class="text-sm font-bold text-slate-900">이번 주 주간보고</h3><span class="text-xs text-slate-400">${escapeHtml(weekRange)} · ${WEEKLY_DEADLINE_LABEL}</span>${linkBtn('weekly', '주간보고')}</div>
-            <div class="flex items-center gap-3 mb-3">
-              <div class="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-600 rounded-full" style="width:${weeklyPct}%"></div></div>
-              <span class="text-sm font-bold text-slate-900">${weeklyDone.length} / ${reporters.length}명</span>
-            </div>
-            <div class="grid grid-cols-2 gap-2 text-xs">
-              <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-800"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => escapeHtml(m.name)).join(', ') : '-'}</div>
-              <div class="p-2.5 rounded-lg bg-slate-50 text-slate-600"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => escapeHtml(m.name)).join(', ') : '-'}</div>
-            </div>
           </div>
         </section>
 
