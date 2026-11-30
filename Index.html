@@ -1662,6 +1662,7 @@
             <p class="text-[11px] text-slate-400 truncate">${escapeHtml(auth.user.email)}</p>
           </div>
           ${me ? `<button type="button" onclick="openMyStatusModal()" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100"><i data-lucide="user-round-pen" class="w-4 h-4 text-indigo-600"></i>내 상태 바꾸기 <span class="ml-auto">${renderMemberStatusBadge(me.status)}</span></button>` : `<p class="px-3 py-2 text-[11px] text-amber-700">인원 관리에서 내 팀원 정보에 이 계정을 등록하면 보고서를 쓸 수 있습니다.</p>`}
+          ${appBadgeNeedsPermission() ? `<button type="button" onclick="enableAppBadge()" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100"><i data-lucide="bell-dot" class="w-4 h-4 text-rose-500"></i>앱 아이콘에 숫자 표시 켜기</button>` : ''}
           <a href="manual.html" target="_blank" rel="noopener" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100"><i data-lucide="book-marked" class="w-4 h-4 text-slate-400"></i>사용 매뉴얼</a>
           <button type="button" onclick="logout()" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100"><i data-lucide="log-out" class="w-4 h-4 text-slate-400"></i>로그아웃</button>
         </div>`;
@@ -2052,6 +2053,7 @@
       badge.classList.toggle('flex', !!unread.length);
       badge.classList.toggle('bg-amber-500', unread.some(chatMentionsMe));
       document.title = unread.length ? `(${unread.length}) ${BASE_TITLE}` : BASE_TITLE;
+      updateAppBadge();
       if (!chat.open) return;
 
       document.getElementById('chat-status').textContent = chat.error
@@ -2259,7 +2261,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-181846';
+    const APP_VERSION = '20261201-085853';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2532,6 +2534,7 @@
           <i data-lucide="menu" class="w-5 h-5"></i>${inBar ? '전체 메뉴' : escapeHtml((NAV_ITEMS.find(n => n.id === state.activeTab) || { label: '전체 메뉴' }).label.split(' ')[0])}</button>`;
     }
 
+    let keepInputNext = ''; // 다음 renderAll에서 그대로 둘 입력칸 (data-keep 값)
     function renderAll() {
       destroyCharts();
       renderBottomNav();
@@ -2543,6 +2546,10 @@
       renderUserChip();
       try { renderChat(); } catch (e) {} // 대화방 버튼·안 읽은 수 (초기화 전이면 건너뜀)
       const main = document.getElementById('main-content');
+      // 휴대폰 날짜 선택 창이 열린 채로 화면을 다시 그리면 칸이 바뀌어 고른 날짜가 사라짐 → 그 칸(data-keep)은 그대로 둠
+      const keepKey = keepInputNext || (document.activeElement && main.contains(document.activeElement) && document.activeElement.dataset.keep) || '';
+      const keepEl = keepKey ? main.querySelector(`[data-keep="${keepKey}"]`) : null;
+      keepInputNext = '';
       switch (state.activeTab) {
         case 'overview':
           main.innerHTML = renderOverview();
@@ -2583,6 +2590,10 @@
         default:
           state.activeTab = 'overview';
           main.innerHTML = renderOverview();
+      }
+      if (keepEl) {
+        const fresh = main.querySelector(`[data-keep="${keepKey}"]`);
+        if (fresh && fresh !== keepEl) { if (keepEl.value !== fresh.value) keepEl.value = fresh.value; fresh.replaceWith(keepEl); }
       }
       lucide.createIcons();
       refreshReportClamps();
@@ -2698,6 +2709,29 @@
       return state.members.filter(m => !m.reportExempt);
     }
 
+    // 일간보고 누적 미작성 일수 (DAILY_TALLY_START부터, 주말·공휴일·휴가 제외) — 지정한 한 사람(팀장) 화면에서만 보임
+    const DAILY_TALLY_START = '2026-11-30';
+    const DAILY_TALLY_VIEWER = '2v2osc'; // 보는 사람 이름의 해시 (공개 저장소에 이름을 넣지 않으려고)
+    function nameHash(str) { let h = 5381; for (const c of String(str)) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(36); }
+    function showDailyTally() { const me = getMember(myMemberId()); return !!me && nameHash(me.name) === DAILY_TALLY_VIEWER; }
+    function dailyMissingDays(m) {
+      const end = nowHHMM() >= DAILY_DEADLINE ? TODAY : addDays(TODAY, -1); // 오늘은 퇴근 시간이 지나야 셈
+      const done = new Set(state.dailyReports.filter(r => r.authorId === m.id).map(r => r.date));
+      let n = 0;
+      for (let d = DAILY_TALLY_START; d <= end; d = addDays(d, 1)) {
+        if (!isWorkday(d) || done.has(d)) continue;
+        if (d === TODAY && statusToday(m) === '휴가') continue;
+        if (leaveDaysIn(m.id, d, d) > 0) continue;
+        n++;
+      }
+      return n;
+    }
+    function dailyTallyMark(m) {
+      if (!showDailyTally()) return '';
+      const n = dailyMissingDays(m);
+      return ` <span class="${n ? 'text-rose-600 font-bold' : 'text-slate-400'}" title="${shortDate(DAILY_TALLY_START)}부터 일간보고 미작성 ${n}일 (주말·공휴일·휴가 제외)">(${n})</span>`;
+    }
+
     function computeOverview() {
       const dueSoon = state.projects
         .filter(p => p.status !== '완료' && DATE_RE.test(p.dueDate) && daysUntil(p.dueDate) <= DUE_WARN_DAYS)
@@ -2788,6 +2822,26 @@
       badge.textContent = n > 99 ? '99+' : String(n);
       badge.classList.toggle('hidden', !n);
       btn.classList.toggle('text-rose-600', !!n);
+      updateAppBadge();
+    }
+    // 앱 아이콘 숫자 (홈 화면·작업 표시줄에 앱으로 설치한 경우): 알림 종 숫자 + 안 읽은 대화
+    //  - 앱이 열려 있을 때만 바뀜 (닫혀 있으면 마지막 숫자가 남음). 아이폰은 알림 허용이 있어야 보임
+    let appBadgeLast = -1;
+    function isInstalledApp() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+    function updateAppBadge() {
+      if (!('setAppBadge' in navigator)) return;
+      const signedIn = authOn() && !!auth.session && !!myMemberId();
+      const n = (signedIn ? remindCount() : 0) + (chatAvailable() && !chat.open ? chatUnread().length : 0);
+      if (n === appBadgeLast) return;
+      appBadgeLast = n;
+      try { (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (e) { /* 지원 안 하는 기기 */ }
+    }
+    function appBadgeNeedsPermission() { return isInstalledApp() && 'setAppBadge' in navigator && 'Notification' in window && Notification.permission === 'default'; }
+    function enableAppBadge() {
+      Notification.requestPermission().then(p => {
+        appBadgeLast = -1; updateAppBadge(); renderUserChip();
+        showToast(p === 'granted' ? '앱 아이콘에 새 소식 숫자가 표시됩니다.' : '알림을 허용하지 않아 숫자를 표시할 수 없습니다. 휴대폰 설정에서 바꿀 수 있습니다.', p === 'granted' ? 'success' : 'info');
+      }).catch(() => {});
     }
     function maybeAutoRemind() {
       if (!authOn() || !auth.session || !myMemberId()) return;
@@ -3006,7 +3060,7 @@
 
       // 이름만 쉼표로 (출장·외근 중이면 작은 표시)
       const missingHtml = ov.dailyMissing.length
-        ? `<p class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700 leading-relaxed">${ov.dailyMissing.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${isAway(m) ? `<span class="ml-1 px-1 py-px rounded ${STATUS_STYLE[statusToday(m)]} text-[10px] font-bold align-middle">${statusShort(statusToday(m))}</span>` : ''}</span>`).join(', ')}</p>`
+        ? `<p class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700 leading-relaxed">${ov.dailyMissing.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${dailyTallyMark(m)}${isAway(m) ? `<span class="ml-1 px-1 py-px rounded ${STATUS_STYLE[statusToday(m)]} text-[10px] font-bold align-middle">${statusShort(statusToday(m))}</span>` : ''}</span>`).join(', ')}</p>`
         : '<p class="text-xs text-emerald-600 py-2 font-medium">모두 제출했습니다</p>';
 
       const onLeave = reporters.filter(m => statusToday(m) === '휴가').length;
@@ -3057,7 +3111,7 @@
             <div class="p-4 space-y-2.5 min-w-0">
               <p class="text-xs font-bold ${ov.dailyPastDeadline ? 'text-slate-700' : 'text-slate-500'} flex items-center gap-1.5"><i data-lucide="file-x" class="w-3.5 h-3.5"></i>오늘 일간보고 ${ov.dailyPastDeadline ? '미제출' : '미작성'} <span class="text-slate-400 font-medium">${ov.dailyMissing.length} / ${reporters.length - onLeave}명</span></p>
               ${missingHtml}
-              <p class="text-[11px] text-slate-400">제출 기준 퇴근(${DAILY_DEADLINE}) 전${ov.dailyPastDeadline ? ' · 지남' : ' (아직 확인 건수에 넣지 않음)'}${onLeave ? ` · 휴가 ${onLeave}명 제외` : ''}</p>
+              <p class="text-[11px] text-slate-400">제출 기준 퇴근(${DAILY_DEADLINE}) 전${ov.dailyPastDeadline ? ' · 지남' : ' (아직 확인 건수에 넣지 않음)'}${onLeave ? ` · 휴가 ${onLeave}명 제외` : ''}${showDailyTally() ? ` · ( ) ${shortDate(DAILY_TALLY_START)}부터 안 쓴 날 수` : ''}</p>
             </div>
           </div>
           ${ov.rentDue.length ? `
@@ -3079,8 +3133,8 @@
               <span class="text-sm font-bold text-slate-900">${weeklyDone.length} / ${reporters.length}명</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2 text-xs">
-              <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-800"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => escapeHtml(m.name)).join(', ') : '-'}</div>
-              <div class="p-2.5 rounded-lg bg-slate-50 text-slate-600"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => escapeHtml(m.name)).join(', ') : '-'}</div>
+              <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-800"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${dailyTallyMark(m)}</span>`).join(', ') : '-'}</div>
+              <div class="p-2.5 rounded-lg bg-slate-50 text-slate-600"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${dailyTallyMark(m)}</span>`).join(', ') : '-'}${showDailyTally() ? `<p class="text-[11px] text-slate-400 mt-1">( ) 안은 ${shortDate(DAILY_TALLY_START)}부터 일간보고 안 쓴 날 수 (주말·공휴일·휴가 제외)</p>` : ''}</div>
             </div>
           </div>
         </section>
@@ -3563,7 +3617,7 @@
     // 7. DAILY REPORTS (일간보고) VIEW
     // =========================================================================
     function setDailyFilter(type, val) {
-      if (type === 'date') state.dailyFilterDate = val;
+      if (type === 'date') { state.dailyFilterDate = val; keepInputNext = 'daily-date'; }
       if (type === 'member') {
         state.dailyFilterMember = val;
         saveUi();
@@ -3582,7 +3636,7 @@
         ${renderReminderPanel()}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
           <div class="flex flex-wrap items-center gap-2">
-            <input type="date" value="${escapeHtml(state.dailyFilterDate)}" onchange="setDailyFilter('date', this.value)" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none" />
+            <input type="date" data-keep="daily-date" value="${escapeHtml(state.dailyFilterDate)}" onchange="setDailyFilter('date', this.value)" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none" />
             <button type="button" onclick="setDailyFilter('date', '')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 hover:bg-slate-50 ${state.dailyFilterDate === '' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'text-slate-600'}">전체 날짜</button>
             <select onchange="setDailyFilter('member', this.value)" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
               <option value="전체" ${state.dailyFilterMember === '전체' ? 'selected' : ''}>작성자: 전체</option>
