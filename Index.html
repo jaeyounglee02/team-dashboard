@@ -1871,6 +1871,7 @@
     const CHAT_POLL_HIDDEN_MS = 120000; // 다른 탭을 보고 있을 때
     const CHAT_KEEP = 300;              // 화면에 들고 있을 최근 메시지 수
     const CHAT_READ_KEY = 'teamhub_chat_read_v1';
+    const CHAT_FIRST_UNREAD_DAYS = 7;   // 이 브라우저에서 처음 열 때: 최근 7일 글은 안 읽음으로 보여 줌
     const BASE_TITLE = document.title;
     const chat = {
       open: false, messages: new Map(), rev: 0, loaded: false, inflight: false, timer: null,
@@ -1939,7 +1940,11 @@
       });
       if (chat.messages.size > CHAT_KEEP) chatSorted().slice(0, chat.messages.size - CHAT_KEEP).forEach(m => chat.messages.delete(m.id));
       chat.rev = Math.max(chat.rev, Number(rev) || 0);
-      if (!chat.loaded && !chat.hasReadMark) { chat.readRev = chat.rev; saveChatRead(); } // 처음 쓰는 사람: 예전 대화는 읽은 것으로
+      if (!chat.loaded && !chat.hasReadMark) { // 이 브라우저에서 처음: 최근 7일 글은 안 읽음, 그보다 오래된 글만 읽은 것으로
+        const cutoff = Date.now() - CHAT_FIRST_UNREAD_DAYS * 86400000;
+        chat.readRev = chatSorted().filter(m => (Number(m.ts) || 0) < cutoff).reduce((mx, m) => Math.max(mx, m.rev), 0);
+        saveChatRead();
+      }
       chat.loaded = true;
       if (chat.open && document.visibilityState === 'visible') markChatRead();
       else fresh.filter(chatMentionsMe).slice(-2).forEach(m => showToast(`💬 ${m.authorName}: ${m.text.slice(0, 50)}`, 'info'));
@@ -2255,7 +2260,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-151721';
+    const APP_VERSION = '20261130-170710';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3008,8 +3013,8 @@
       const onLeave = reporters.filter(m => statusToday(m) === '휴가').length;
       const checkTotal = ov.checkCount;
 
-      // ② 출장·외근
-      const awayHtml = away.length ? away.map(m => {
+      // 출장·외근 한 사람 줄 (오늘 팀원 상태 카드 안에 표시)
+      const awayRow = m => {
         const trip = m.status !== '외근';
         let ret = '';
         if (m.tripReturn) {
@@ -3026,10 +3031,12 @@
             </div>
             ${ret}
           </div>`;
-      }).join('') : '<p class="text-xs text-slate-400 py-4 text-center">출장·외근 중인 인원 없음</p>';
+      };
 
       const statusRows = MEMBER_STATUSES.map(st => ({ st, list: workMembers().filter(m => statusToday(m) === st) }));
-      const statusHtml = statusRows.filter(r => r.list.length).map(r => `
+      const statusHtml = statusRows.filter(r => r.list.length).map(r => AWAY_STATUSES.includes(r.st) ? `
+          <div><span class="inline-block px-2 py-0.5 rounded-full ${STATUS_STYLE[r.st]} font-semibold w-20 text-center whitespace-nowrap">${statusShort(r.st)} ${r.list.length}</span><div class="mt-1.5 space-y-1.5">${r.list.map(awayRow).join('')}</div></div>
+        ` : `
           <div class="flex items-start gap-2"><span class="px-2 py-0.5 rounded-full ${STATUS_STYLE[r.st]} font-semibold w-20 text-center shrink-0 whitespace-nowrap">${statusShort(r.st)} ${r.list.length}</span><span class="text-slate-700">${r.list.map(m => escapeHtml(m.name)).join(', ')}</span></div>
         `).join('') + (() => {
           const zero = statusRows.filter(r => !r.list.length);
@@ -3114,8 +3121,8 @@
             </div>
           </div>
           <div class="bg-white rounded-2xl border-2 ${away.length ? 'border-purple-200' : 'border-slate-200'} shadow-sm p-5">
-            <div class="flex items-center gap-2 mb-3"><i data-lucide="plane" class="w-4 h-4 text-purple-600"></i><h3 class="text-sm font-bold text-slate-900">출장·외근 중</h3><span class="ml-auto px-2 py-0.5 rounded-full ${away.length ? 'bg-purple-100 text-purple-700' : 'bg-slate-100 text-slate-500'} text-[11px] font-bold">${away.length}명</span></div>
-            <div class="space-y-2">${awayHtml}</div>
+            <div class="flex items-center gap-2 mb-3"><i data-lucide="users" class="w-4 h-4 text-sky-600"></i><h3 class="text-sm font-bold text-slate-900">오늘 팀원 상태</h3>${away.length ? `<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[11px] font-bold">출장·외근 ${away.length}명</span>` : ''}${linkBtn('members', `${workMembers().length}명`)}</div>
+            <div class="space-y-2 text-xs">${workMembers().length ? statusHtml : '<p class="text-slate-400">등록된 팀원 없음</p>'}</div>
           </div>
         </section>
 
@@ -3147,7 +3154,7 @@
         </section>
 
         <!-- ④ 이번 주 -->
-        <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <section>
           <div class="${card}">
             <div class="flex flex-wrap items-center gap-2 mb-3"><i data-lucide="file-bar-chart-2" class="w-4 h-4 text-indigo-600"></i><h3 class="text-sm font-bold text-slate-900">이번 주 주간보고</h3><span class="text-xs text-slate-400">${escapeHtml(weekRange)} · ${WEEKLY_DEADLINE_LABEL}</span>${linkBtn('weekly', '주간보고')}</div>
             <div class="flex items-center gap-3 mb-3">
@@ -3158,10 +3165,6 @@
               <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-800"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => escapeHtml(m.name)).join(', ') : '-'}</div>
               <div class="p-2.5 rounded-lg bg-slate-50 text-slate-600"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => escapeHtml(m.name)).join(', ') : '-'}</div>
             </div>
-          </div>
-          <div class="${card}">
-            <div class="flex items-center gap-2 mb-3"><i data-lucide="users" class="w-4 h-4 text-sky-600"></i><h3 class="text-sm font-bold text-slate-900">오늘 팀원 상태</h3>${linkBtn('members', `${workMembers().length}명`)}</div>
-            <div class="space-y-2 text-xs">${workMembers().length ? statusHtml : '<p class="text-slate-400">등록된 팀원 없음</p>'}</div>
           </div>
         </section>
 
