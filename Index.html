@@ -2259,7 +2259,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-173051';
+    const APP_VERSION = '20261130-173548';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3017,9 +3017,9 @@
         const ret = m.tripReturn ? `${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''} 복귀` : '복귀일 미정';
         return `<div onclick="openMemberModal('${m.id}')" class="truncate cursor-pointer hover:text-indigo-700"><span class="font-semibold text-slate-800">${escapeHtml(m.name)}</span> <span class="text-slate-500">(${escapeHtml(m.tripPlace || '행선지 미입력')}, ${escapeHtml(ret)})</span></div>`;
       };
-      const statusRows = MEMBER_STATUSES.map(st => ({ st, list: workMembers().filter(m => statusToday(m) === st) }));
+      const statusRows = ['본사', '외근', '국내 출장 중', '해외 출장 중', '휴가'].map(st => ({ st, list: workMembers().filter(m => statusToday(m) === st) }));
       const statusHtml = statusRows.map(r => `
-          <div class="flex items-start gap-2"><span class="px-2 py-0.5 rounded-full ${r.list.length ? STATUS_STYLE[r.st] : 'bg-slate-100 text-slate-400'} font-semibold w-20 text-center shrink-0 whitespace-nowrap">${statusShort(r.st)} ${r.list.length}</span><div class="min-w-0 flex-1 pt-0.5 ${r.list.length ? 'text-slate-700' : 'text-slate-300'}">${!r.list.length ? '-' : AWAY_STATUSES.includes(r.st) ? `<div class="space-y-0.5">${r.list.map(awayLine).join('')}</div>` : r.list.map(m => escapeHtml(m.name)).join(', ')}</div></div>
+          <div class="flex items-start gap-2"><span class="px-2 py-0.5 rounded-full ${r.list.length ? STATUS_STYLE[r.st] : 'bg-slate-100 text-slate-400'} font-semibold w-24 text-center shrink-0 whitespace-nowrap">${statusShort(r.st)} ${r.list.length}</span><div style="word-break:keep-all" class="min-w-0 flex-1 pt-0.5 ${r.list.length ? 'text-slate-700' : 'text-slate-300'}">${!r.list.length ? '-' : AWAY_STATUSES.includes(r.st) ? `<div class="space-y-1">${r.list.map(awayLine).join('')}</div>` : r.list.map(m => `<span class="font-semibold text-slate-800">${escapeHtml(m.name)}</span>`).join(', ')}</div></div>
         `).join('');
 
       const card = 'bg-white rounded-2xl border border-slate-200 shadow-sm p-5';
@@ -3115,7 +3115,7 @@
           </div>
           <div class="bg-white rounded-2xl border-2 ${away.length ? 'border-purple-200' : 'border-slate-200'} shadow-sm p-5">
             <div class="flex items-center gap-2 mb-3"><i data-lucide="users" class="w-4 h-4 text-sky-600"></i><h3 class="text-sm font-bold text-slate-900">오늘 팀원 상태</h3>${away.length ? `<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[11px] font-bold">출장·외근 ${away.length}명</span>` : ''}${linkBtn('members', `${workMembers().length}명`)}</div>
-            <div class="space-y-2 text-xs">${workMembers().length ? statusHtml : '<p class="text-slate-400">등록된 팀원 없음</p>'}</div>
+            <div class="space-y-3 text-sm">${workMembers().length ? statusHtml : '<p class="text-slate-400">등록된 팀원 없음</p>'}</div>
           </div>
         </section>
 
