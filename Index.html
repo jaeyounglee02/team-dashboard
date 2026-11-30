@@ -2255,7 +2255,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-144513';
+    const APP_VERSION = '20261130-145130';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3079,10 +3079,10 @@
           </div>` : ''}
         </section>
 
-        ${renderOverviewWeekIssues()}
-
         <!-- 공지·News (최근 ${OVERVIEW_NOTICE_COUNT}개) -->
         ${renderOverviewNotices()}
+
+        ${renderOverviewWeekIssues()}
 
         <!-- ② 오늘 -->
         <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
