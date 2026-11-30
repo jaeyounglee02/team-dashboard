@@ -2253,7 +2253,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-091901';
+    const APP_VERSION = '20261130-092237';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2407,11 +2407,11 @@
       { id: 'overview', label: '팀 현황', icon: 'layout-dashboard' },
       { id: 'notices', label: '공지·News', icon: 'megaphone' },
       { id: 'schedule', label: '일정 관리', icon: 'calendar-days' },
+      { id: 'issues', label: '이슈 트래킹', icon: 'bug' },
       { id: 'daily', label: '일간보고', icon: 'clipboard-check' },
       { id: 'weekly', label: '주간보고', icon: 'file-bar-chart-2' },
-      { id: 'meetings', label: '회의록', icon: 'notebook-pen' },
-      { id: 'issues', label: '이슈 트래킹', icon: 'bug' },
       { id: 'projects', label: '프로젝트 관리', icon: 'kanban' },
+      { id: 'meetings', label: '회의록', icon: 'notebook-pen' },
       { id: 'members', label: '인원 관리', icon: 'users' },
       { id: 'trips', label: '출장 계획', icon: 'plane' },
       { id: 'parts', label: 'Parts 관리', icon: 'package' },
