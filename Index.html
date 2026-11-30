@@ -2255,7 +2255,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-142342';
+    const APP_VERSION = '20261130-143258';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2839,36 +2839,66 @@
         .sort((x, y) => (x.a.dueDate || '9999').localeCompare(y.a.dueDate || '9999') || y.m.date.localeCompare(x.m.date));
     }
 
+    function myOpenIssues() {
+      const me = myMemberId();
+      if (!me) return [];
+      return state.issues.filter(i => issueOpen(i) && (i.assigneeIds || []).includes(me));
+    }
     function renderOverviewMyTodos() {
-      const list = myOpenMeetingActions();
+      const list = [
+        ...myOpenMeetingActions().map(x => ({ ...x, due: x.a.dueDate || '' })),
+        ...myOpenIssues().map(i => ({ i, due: i.dueDate || '' }))
+      ].sort((x, y) => (x.i && x.i.severity === '긴급' ? 0 : 1) - (y.i && y.i.severity === '긴급' ? 0 : 1) || (x.due || '9999').localeCompare(y.due || '9999'));
       if (!list.length) return '';
-      const overdue = list.filter(({ a }) => a.dueDate && a.dueDate < TODAY).length;
-      const SHOW = 5;
+      const overdue = list.filter(x => x.due && x.due < TODAY).length;
+      const nIssue = list.filter(x => x.i).length, nAction = list.length - nIssue;
+      const SHOW = 6;
+      const dueChip = due => {
+        if (!due) return '<span class="text-[11px] text-slate-400 shrink-0">기한 없음</span>';
+        const late = due < TODAY, diff = daysUntil(due);
+        return `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 ${late ? 'bg-rose-600 text-white' : diff <= DUE_DANGER_DAYS ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600'}">~${due.slice(5).replace('-', '/')} ${dDayLabel(diff)}</span>`;
+      };
+      const row = x => {
+        const late = x.due && x.due < TODAY;
+        if (x.i) {
+          const i = x.i, proj = getProject(i.projectId);
+          return `
+              <div onclick="openIssueModal('${i.id}')" class="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white border ${late || i.severity === '긴급' ? 'border-rose-200' : 'border-indigo-100'} min-w-0 cursor-pointer hover:border-indigo-300">
+                <span class="w-4 h-4 shrink-0 flex items-center justify-center" title="이슈"><i data-lucide="bug" class="w-4 h-4 ${i.severity === '긴급' ? 'text-rose-600' : 'text-slate-400'}"></i></span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(i.title)}</p>
+                  <p class="text-[11px] text-slate-500 truncate">이슈 · ${escapeHtml(i.severity)} · ${escapeHtml(i.status)}${proj ? ' · ' + escapeHtml(proj.title) : ''}</p>
+                </div>
+                ${dueChip(x.due)}
+              </div>`;
+        }
+        const { m, a } = x;
+        return `
+              <div class="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white border ${late ? 'border-rose-200' : 'border-indigo-100'} min-w-0">
+                <input type="checkbox" title="완료로 표시" onchange="toggleMeetingAction('${m.id}', '${a.id}', this.checked)" class="w-4 h-4 rounded text-indigo-600 shrink-0 cursor-pointer" />
+                <div class="min-w-0 flex-1 cursor-pointer" onclick="openMeetingModal('${m.id}')">
+                  <p class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(a.text)}</p>
+                  <p class="text-[11px] text-slate-500 truncate">회의록 · ${escapeHtml(m.title)} · ${shortDate(m.date)}</p>
+                </div>
+                ${dueChip(x.due)}
+              </div>`;
+      };
       return `
         <section class="bg-indigo-50/70 border border-indigo-200 rounded-2xl shadow-sm p-4">
           <div class="flex flex-wrap items-center gap-2 mb-2.5">
             <i data-lucide="list-checks" class="w-4 h-4 text-indigo-600"></i>
             <h3 class="text-sm font-bold text-indigo-900">내 할 일 <span class="text-indigo-600">${list.length}건</span></h3>
             ${overdue ? `<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-bold">기한 지남 ${overdue}</span>` : ''}
-            <span class="text-xs text-indigo-700/70">· 회의록에서 나에게 배정된 일 · 체크하면 완료</span>
-            <button type="button" onclick="state.meetingFilter = { ...(state.meetingFilter || {}), quick: 'mine' }; setActiveTab('meetings')" class="ml-auto text-xs font-medium text-indigo-600 hover:text-indigo-800 shrink-0">회의록 →</button>
+            <span class="text-xs text-indigo-700/70">· 회의록 할 일 ${nAction}건(체크하면 완료) · 담당 이슈 ${nIssue}건</span>
+            <span class="ml-auto flex items-center gap-3 shrink-0">
+              ${nAction ? `<button type="button" onclick="state.meetingFilter = { ...(state.meetingFilter || {}), quick: 'mine' }; setActiveTab('meetings')" class="text-xs font-medium text-indigo-600 hover:text-indigo-800">회의록 →</button>` : ''}
+              ${nIssue ? `<button type="button" onclick="state.issueFilter = { status: '열린 이슈' }; setActiveTab('issues')" class="text-xs font-medium text-indigo-600 hover:text-indigo-800">이슈 →</button>` : ''}
+            </span>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-1.5">
-            ${list.slice(0, SHOW).map(({ m, a }) => {
-              const late = a.dueDate && a.dueDate < TODAY;
-              const diff = a.dueDate ? daysUntil(a.dueDate) : null;
-              return `
-              <div class="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white border ${late ? 'border-rose-200' : 'border-indigo-100'} min-w-0">
-                <input type="checkbox" title="완료로 표시" onchange="toggleMeetingAction('${m.id}', '${a.id}', this.checked)" class="w-4 h-4 rounded text-indigo-600 shrink-0 cursor-pointer" />
-                <div class="min-w-0 flex-1 cursor-pointer" onclick="openMeetingModal('${m.id}')">
-                  <p class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(a.text)}</p>
-                  <p class="text-[11px] text-slate-500 truncate">${escapeHtml(m.title)} · ${shortDate(m.date)}</p>
-                </div>
-                ${a.dueDate ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 ${late ? 'bg-rose-600 text-white' : diff <= DUE_DANGER_DAYS ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600'}">~${a.dueDate.slice(5).replace('-', '/')} ${dDayLabel(diff)}</span>` : '<span class="text-[11px] text-slate-400 shrink-0">기한 없음</span>'}
-              </div>`;
-            }).join('')}
+            ${list.slice(0, SHOW).map(row).join('')}
           </div>
-          ${list.length > SHOW ? `<p class="text-[11px] text-indigo-700/70 mt-2">외 ${list.length - SHOW}건 · 회의록에서 모두 볼 수 있습니다</p>` : ''}
+          ${list.length > SHOW ? `<p class="text-[11px] text-indigo-700/70 mt-2">외 ${list.length - SHOW}건 · 회의록·이슈 트래킹에서 모두 볼 수 있습니다</p>` : ''}
         </section>`;
     }
 
