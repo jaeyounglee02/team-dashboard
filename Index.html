@@ -261,7 +261,7 @@
     const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
     const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
-    const MEMBER_STATUSES = ['업무중', '회의중', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
+    const MEMBER_STATUSES = ['본사', '회의중', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
     const AWAY_STATUSES = ['국내 출장 중', '해외 출장 중', '외근'];
     // 일정에 자동으로 올라가는 부재 상태 (출장·외근 + 휴가)
     const ABSENCE_STATUSES = [...AWAY_STATUSES, '휴가'];
@@ -290,7 +290,7 @@
     const OVERVIEW_NOTICE_COUNT = 5; // 팀 현황에 보여 줄 공지 수
     const SCHEDULE_CATEGORIES = ['팀 회의', '마감일', '배포/릴리스', '출장/외근', '휴가/부재', '기타'];
     const MEMBER_STATUS_STYLE = {
-      '업무중': 'bg-emerald-100 text-emerald-700',
+      '본사': 'bg-emerald-100 text-emerald-700',
       '회의중': 'bg-amber-100 text-amber-700',
       '국내 출장 중': 'bg-purple-100 text-purple-700',
       '해외 출장 중': 'bg-fuchsia-100 text-fuchsia-700',
@@ -301,7 +301,7 @@
     const MEMBER_STATUS_SHORT = { '국내 출장 중': '국내출장', '해외 출장 중': '해외출장' };
     const statusShort = st => MEMBER_STATUS_SHORT[st] || st;
     // 예전 상태값 → 새 상태값 (예전 데이터 호환)
-    const LEGACY_MEMBER_STATUS = { '출장중': '국내 출장 중', '재택': '업무중' };
+    const LEGACY_MEMBER_STATUS = { '출장중': '국내 출장 중', '재택': '본사', '업무중': '본사' }; // 예전 이름 → 지금 이름
     const TIME_RE = /^\d{2}:\d{2}$/;
     // 팀원 목록 순서: 직급 높은 순, 직급이 같으면 이름 가나다순 (목록에 없는 직급은 맨 뒤)
     const RANK_ORDER = ['대표', '사장', '부사장', '전무', '상무', '이사', '수석', '부장', '책임', '차장', '과장', '선임', '대리', '주임', '사원', '인턴'];
@@ -555,7 +555,7 @@
           initials: '길동',
           role: '부장',
           part: '-',
-          status: '업무중',
+          status: '본사',
           workload: 0,
           contact: '',
           color: 'bg-indigo-600'
@@ -566,7 +566,7 @@
           initials: '철수',
           role: '부장',
           part: '-',
-          status: '업무중',
+          status: '본사',
           workload: 0,
           contact: '',
           color: 'bg-sky-600'
@@ -577,7 +577,7 @@
           initials: '영희',
           role: '과장',
           part: '-',
-          status: '업무중',
+          status: '본사',
           workload: 0,
           contact: '',
           color: 'bg-emerald-600'
@@ -588,7 +588,7 @@
           initials: '민준',
           role: '과장',
           part: '-',
-          status: '업무중',
+          status: '본사',
           workload: 0,
           contact: '',
           color: 'bg-violet-600'
@@ -599,7 +599,7 @@
           initials: '서연',
           role: '대리',
           part: '-',
-          status: '업무중',
+          status: '본사',
           workload: 0,
           contact: '',
           color: 'bg-amber-600'
@@ -610,7 +610,7 @@
           initials: '하늘',
           role: '대리',
           part: '-',
-          status: '업무중',
+          status: '본사',
           workload: 0,
           contact: '',
           color: 'bg-rose-600'
@@ -621,7 +621,7 @@
           initials: '도윤',
           role: '대리',
           part: '-',
-          status: '업무중',
+          status: '본사',
           workload: 0,
           contact: '',
           color: 'bg-indigo-600'
@@ -632,7 +632,7 @@
           initials: '서아',
           role: '사원',
           part: '-',
-          status: '업무중',
+          status: '본사',
           workload: 0,
           contact: '',
           color: 'bg-sky-600'
@@ -643,7 +643,7 @@
           initials: '지호',
           role: '사원',
           part: '-',
-          status: '업무중',
+          status: '본사',
           workload: 0,
           contact: '',
           color: 'bg-emerald-600'
@@ -1278,7 +1278,7 @@
           const changed = applyServerData(res.data, res.version);
           if (changed || firstLoad) renderAll();
           if (firstLoad) {
-            autoReturnFromTrips(); // 복귀일 지난 출장·외근 → 업무중
+            autoReturnFromTrips(); // 복귀일 지난 출장·외근 → 본사
             setTimeout(maybeAutoRemind, 1200); // 들어오자마자 나에게 온 일 알려 주기
           }
           if (sync.pending.length) {
@@ -1703,7 +1703,7 @@
 
     // 출장·외근·휴가 상태를 일정에 자동 반영 (일정 ops를 돌려주고 next.awayScheduleId를 채움)
     //  - 같은 종류의 부재를 고치면 같은 일정을 수정
-    //  - 업무중 등으로 돌아오면: 아직 시작 전이면 일정 삭제, 진행 중이면 오늘까지로 줄임
+    //  - 본사 등으로 돌아오면: 아직 시작 전이면 일정 삭제, 진행 중이면 오늘까지로 줄임
     //  - 다른 부재로 바뀌면: 이전 일정은 어제까지로 줄이고 새 일정을 만듦
     function absenceScheduleOps(prev, next) {
       const ops = [];
@@ -2245,7 +2245,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-090117';
+    const APP_VERSION = '20261130-090721';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2646,16 +2646,16 @@
     function avatar(m, size = 'w-6 h-6 text-[10px]') {
       return `<span class="${size} rounded-full ${m.color} text-white font-bold flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>`;
     }
-    // 오늘 기준 상태: 출장·외근·휴가가 아직 시작 전(시작일이 내일 이후)이거나 복귀일이 지났으면 오늘은 업무중으로 봄
+    // 오늘 기준 상태: 출장·외근·휴가가 아직 시작 전(시작일이 내일 이후)이거나 복귀일이 지났으면 오늘은 본사로 봄
     function statusToday(m) {
       if (!ABSENCE_STATUSES.includes(m.status)) return m.status;
-      if (m.tripStart && m.tripStart > TODAY) return '업무중';
-      if (m.tripReturn && m.tripReturn < TODAY) return '업무중';
+      if (m.tripStart && m.tripStart > TODAY) return '본사';
+      if (m.tripReturn && m.tripReturn < TODAY) return '본사';
       return m.status;
     }
     function tripOverdue(m) { return ABSENCE_STATUSES.includes(m.status) && !!m.tripReturn && m.tripReturn < TODAY; }
 
-    // 복귀일이 지난 출장·외근·휴가는 저장된 상태도 업무중으로 되돌림 (사이트를 연 사람 누구든 한 번 처리)
+    // 복귀일이 지난 출장·외근·휴가는 저장된 상태도 본사로 되돌림 (사이트를 연 사람 누구든 한 번 처리)
     //  - 부재 일정은 그대로 남음 (이미 복귀일에 끝났으므로 absenceScheduleOps 가 건드리지 않음)
     function autoReturnFromTrips() {
       if (!canEdit() || !sync.ready) return;
@@ -2664,13 +2664,13 @@
       const ops = [];
       due.forEach(prev => {
         const next = clone(prev);
-        next.status = '업무중';
+        next.status = '본사';
         next.tripPlace = ''; next.tripStart = ''; next.tripReturn = ''; next.tripReturnTime = '';
         ops.push({ op: 'upsert', collection: 'members', item: next, position: 'end' }, ...absenceScheduleOps(prev, next));
       });
       if (!commit(ops)) return;
       renderAll();
-      showToast(`복귀일이 지난 ${due.map(m => m.name).join(', ')}님을 업무중으로 바꿨습니다.`, 'info');
+      showToast(`복귀일이 지난 ${due.map(m => m.name).join(', ')}님을 본사로 바꿨습니다.`, 'info');
     }
     function isAway(m) { return AWAY_STATUSES.includes(statusToday(m)); }
 
@@ -3295,7 +3295,7 @@
 
     function renderMembers() {
       const statuses = ['전체', ...MEMBER_STATUSES];
-      const currentFilter = state.memberFilterStatus || '전체';
+      const currentFilter = LEGACY_MEMBER_STATUS[state.memberFilterStatus] || state.memberFilterStatus || '전체';
       const filteredMembers = currentFilter === '전체'
         ? state.members
         : workMembers().filter(m => m.status === currentFilter);
