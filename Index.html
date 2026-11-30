@@ -2255,7 +2255,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-143258';
+    const APP_VERSION = '20261130-144513';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2839,6 +2839,46 @@
         .sort((x, y) => (x.a.dueDate || '9999').localeCompare(y.a.dueDate || '9999') || y.m.date.localeCompare(x.m.date));
     }
 
+    // 이번 주(월~일) 이슈: 이번 주에 등록·수정됐거나 목표일이 이번 주인 열린 이슈 + 이번 주에 해결된 이슈
+    function weekIssues() {
+      const d = parseYmd(TODAY);
+      const mon = addDays(TODAY, -((d.getDay() + 6) % 7)), sun = addDays(mon, 6);
+      const inWeek = v => DATE_RE.test(v || '') && v >= mon && v <= sun;
+      const sev = i => { const k = ISSUE_SEVERITIES.indexOf(i.severity); return k < 0 ? 9 : k; };
+      const open = state.issues.filter(i => issueOpen(i) && (inWeek(i.openedAt) || inWeek(i.createdAt) || inWeek(i.updatedAt) || inWeek(i.dueDate) || (DATE_RE.test(i.dueDate || '') && i.dueDate < mon)))
+        .sort((a, b) => sev(a) - sev(b) || (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+      const closed = state.issues.filter(i => !issueOpen(i) && inWeek(i.closedAt)).sort((a, b) => String(b.closedAt).localeCompare(String(a.closedAt)));
+      return { mon, sun, open, closed, fresh: open.filter(i => inWeek(i.openedAt) || inWeek(i.createdAt)).length };
+    }
+    function renderOverviewWeekIssues() {
+      const w = weekIssues();
+      const SHOW = 6;
+      const md = v => v.slice(5).replace('-', '/');
+      const row = (i, done) => {
+        const late = !done && issueOverdue(i);
+        return `
+          <div onclick="openIssueModal('${i.id}')" class="flex items-center gap-2 px-3 py-2 rounded-xl border ${done ? 'border-slate-100 bg-slate-50/60 opacity-70' : late ? 'border-amber-200 bg-white' : 'border-slate-200 bg-white'} hover:border-indigo-300 cursor-pointer min-w-0">
+            ${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold text-slate-900 truncate ${done ? 'line-through decoration-slate-300' : ''}">${escapeHtml(i.title)}</p>
+              <p class="text-[11px] text-slate-500 truncate">${escapeHtml(issueSiteName(i.siteId))} · ${escapeHtml(issueAssignees(i))}${i.dueDate && !done ? ` · <span class="${late ? 'text-rose-600 font-bold' : ''}">~${md(i.dueDate)}${late ? ' 지남' : ''}</span>` : ''}${done && i.closedAt ? ` · ${md(i.closedAt)} 해결` : ''}</p>
+            </div>
+            <span class="shrink-0">${issueBadge(ISSUE_STATUS_STYLE, i.status)}</span>
+          </div>`;
+      };
+      const list = [...w.open.map(i => row(i, false)), ...w.closed.map(i => row(i, true))];
+      return `
+        <section class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4">
+          <div class="flex flex-wrap items-center gap-2 mb-2.5">
+            <i data-lucide="bug" class="w-4 h-4 text-slate-600"></i>
+            <h3 class="text-sm font-bold text-slate-900">이번 주 이슈 <span class="text-slate-400 font-medium text-xs">${md(w.mon)}~${md(w.sun)}</span></h3>
+            <span class="text-xs text-slate-500">· 열린 ${w.open.length}건${w.fresh ? ` (새로 등록 ${w.fresh})` : ''} · 해결 ${w.closed.length}건</span>
+            <button type="button" onclick="state.issueFilter = { status: '열린 이슈' }; setActiveTab('issues')" class="ml-auto text-xs font-medium text-indigo-600 hover:text-indigo-800 shrink-0">이슈 트래킹 →</button>
+          </div>
+          ${list.length ? `<div class="grid grid-cols-1 lg:grid-cols-2 gap-1.5">${list.slice(0, SHOW).join('')}</div>
+          ${list.length > SHOW ? `<p class="text-[11px] text-slate-400 mt-2">외 ${list.length - SHOW}건 · 이슈 트래킹에서 모두 볼 수 있습니다</p>` : ''}` : '<p class="text-xs text-slate-400 py-1">이번 주에 등록·진행·해결된 이슈가 없습니다.</p>'}
+        </section>`;
+    }
     function myOpenIssues() {
       const me = myMemberId();
       if (!me) return [];
@@ -3038,6 +3078,8 @@
             <button type="button" onclick="state.partFilter = { quick: 'due' }; setActiveTab('parts')" class="ml-auto text-[11px] font-medium text-indigo-600 hover:text-indigo-800">Parts 관리 →</button>
           </div>` : ''}
         </section>
+
+        ${renderOverviewWeekIssues()}
 
         <!-- 공지·News (최근 ${OVERVIEW_NOTICE_COUNT}개) -->
         ${renderOverviewNotices()}
