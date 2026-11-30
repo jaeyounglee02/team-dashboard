@@ -937,7 +937,9 @@
       projects: p => ({
         id: p.id, title: str(p.title), category: str(p.category), status: str(p.status), priority: str(p.priority),
         progress: clampNum(p.progress, 0, 100, 0), assigneeIds: idList(p.assigneeIds), dueDate: dateOr(p.dueDate),
-        description: str(p.description)
+        description: str(p.description),
+        logs: (Array.isArray(p.logs) ? p.logs : []).filter(l => l && typeof l === 'object' && ID_RE.test(str(l.id))).slice(-300)
+          .map(l => ({ id: str(l.id), at: str(l.at).slice(0, 30), authorId: idOr(l.authorId), text: str(l.text).slice(0, 4000) }))
       }),
       weeklyReports: w => ({
         id: w.id, week: str(w.week), weekLabel: str(w.weekLabel), authorId: idOr(w.authorId), projectId: idOr(w.projectId),
@@ -2253,7 +2255,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-092237';
+    const APP_VERSION = '20261130-120121';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3204,7 +3206,7 @@
                 </div>
                 <div class="space-y-3 flex-1">
                   ${items.length ? items.map(p => `
-                    <div onclick="openProjectModal('${p.id}')" class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm hover:border-indigo-300 hover:shadow transition cursor-pointer space-y-2.5">
+                    <div onclick="openProjectDetail('${p.id}')" class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm hover:border-indigo-300 hover:shadow transition cursor-pointer space-y-2.5">
                       <div class="flex items-center justify-between gap-2">
                         <span class="text-[11px] font-medium text-slate-400">${escapeHtml(p.category)}</span>
                         ${renderPriorityBadge(p.priority)}
@@ -3227,8 +3229,9 @@
                             return `<span title="${escapeHtml(m.name)}" class="w-6 h-6 rounded-full ${m.color} text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">${escapeHtml(m.initials)}</span>`;
                           }).join('')}
                         </div>
-                        <span class="text-[11px] text-slate-400 flex items-center gap-1">
-                          <i data-lucide="calendar" class="w-3 h-3"></i> ${p.dueDate}
+                        <span class="text-[11px] text-slate-400 flex items-center gap-1.5">
+                          ${projectBadges(p)}
+                          <span class="flex items-center gap-1"><i data-lucide="calendar" class="w-3 h-3"></i> ${p.dueDate}</span>
                         </span>
                       </div>
                     </div>
@@ -3258,8 +3261,8 @@
             </thead>
             <tbody class="divide-y divide-slate-100 text-sm">
               ${projects.length ? projects.map(p => `
-                <tr onclick="openProjectModal('${p.id}')" class="hover:bg-slate-50 cursor-pointer transition">
-                  <td class="py-3 px-4 font-semibold text-slate-900">${escapeHtml(p.title)}</td>
+                <tr onclick="openProjectDetail('${p.id}')" class="hover:bg-slate-50 cursor-pointer transition">
+                  <td class="py-3 px-4 font-semibold text-slate-900">${escapeHtml(p.title)} <span class="ml-1 inline-flex gap-1 align-middle text-[11px] font-normal">${projectBadges(p)}</span></td>
                   <td class="py-3 px-4 text-xs text-slate-500">${escapeHtml(p.category)}</td>
                   <td class="py-3 px-4">${renderStatusBadge(p.status)}</td>
                   <td class="py-3 px-4">${renderPriorityBadge(p.priority)}</td>
@@ -4398,10 +4401,111 @@
         priority: fd.get('priority'),
         progress: Math.min(100, Math.max(0, parseInt(fd.get('progress'), 10) || 0)),
         assigneeIds: fd.getAll('assigneeIds'),
-        description: fd.get('description').trim()
+        description: fd.get('description').trim(),
+        logs: id ? clone((getProject(id) || {}).logs || []) : []
       };
       if (data.status === '완료') data.progress = 100;
-      saveItem('projects', data, 'start', id ? '프로젝트가 수정되었습니다.' : '새 프로젝트가 등록되었습니다.');
+      if (saveItem('projects', data, 'start', id ? '프로젝트가 수정되었습니다.' : '새 프로젝트가 등록되었습니다.')) openProjectDetail(data.id);
+    }
+
+    // --- 프로젝트 상세 (연결된 이슈 · 진행 기록 · 주간보고) ---
+    function projectIssues(id) { return state.issues.filter(i => i.projectId === id); }
+    function projectBadges(p) {
+      const open = projectIssues(p.id).filter(issueOpen).length;
+      const logs = (p.logs || []).length;
+      return (open ? `<span class="px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-600 font-semibold" title="열린 이슈">⚠ 이슈 ${open}</span>` : '')
+        + (logs ? `<span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500" title="진행 기록">📝 ${logs}</span>` : '');
+    }
+    function openProjectDetail(id) {
+      const p = getProject(id);
+      if (!p) return;
+      const issues = projectIssues(id);
+      const open = issues.filter(issueOpen), closed = issues.filter(i => !issueOpen(i));
+      const reports = state.weeklyReports.filter(w => w.projectId === id).sort((a, b) => String(b.week).localeCompare(String(a.week))).slice(0, 6);
+      const issueRow = i => `<div onclick="openIssueModal('${i.id}')" class="flex items-center gap-2 text-xs p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-slate-100">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}<span class="truncate text-slate-800 font-medium">${escapeHtml(i.title)}</span><span class="ml-auto shrink-0 flex items-center gap-1.5">${i.dueDate ? `<span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : 'text-slate-400'}">~${i.dueDate.slice(5).replace('-', '/')}</span>` : ''}${issueBadge(ISSUE_STATUS_STYLE, i.status)}</span></div>`;
+      const logs = [...(p.logs || [])].reverse();
+      const sec = (icon, title, extra = '') => `<div class="flex items-center justify-between gap-2 mb-2"><p class="text-xs font-bold text-slate-600 flex items-center gap-1.5"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${title}</p>${extra}</div>`;
+      openModal('프로젝트', `
+        <div class="space-y-5">
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center gap-1.5">${renderStatusBadge(p.status)}${renderPriorityBadge(p.priority)}<span class="text-xs text-slate-500">${escapeHtml(p.category)}</span></div>
+            <h3 class="text-lg font-bold text-slate-900 leading-snug">${escapeHtml(p.title)}</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-50 text-sm">
+              <div><p class="text-[11px] font-semibold text-slate-400">진행률</p><p class="font-bold text-slate-800">${p.progress}%</p></div>
+              <div><p class="text-[11px] font-semibold text-slate-400">마감일</p><p class="text-slate-800">${p.dueDate || '-'}</p></div>
+              <div class="col-span-2"><p class="text-[11px] font-semibold text-slate-400">담당</p><p class="text-slate-800">${escapeHtml((p.assigneeIds || []).map(x => getMember(x).name).join(', ') || '-')}</p></div>
+            </div>
+            ${p.description ? `<p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(p.description)}</p>` : ''}
+          </div>
+
+          <div>
+            ${sec('alert-triangle', `이슈 · 열린 ${open.length}건 / 전체 ${issues.length}건`, `<button type="button" onclick="openIssueEditModal('', { projectId: '${p.id}' })" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold"><i data-lucide="plus" class="w-3.5 h-3.5"></i>이슈 등록</button>`)}
+            <div class="space-y-1.5">
+              ${open.map(issueRow).join('') || '<p class="text-xs text-emerald-600">열린 이슈 없음</p>'}
+              ${closed.length ? `<details class="pt-1"><summary class="text-[11px] text-slate-400 cursor-pointer select-none">해결·종료 ${closed.length}건 보기</summary><div class="space-y-1.5 mt-1.5">${closed.map(issueRow).join('')}</div></details>` : ''}
+            </div>
+          </div>
+
+          <div>
+            ${sec('history', `진행 기록 ${logs.length}건`)}
+            <form onsubmit="addProjectLog(event, '${p.id}')" class="space-y-2 p-3 rounded-xl border border-slate-200 mb-3">
+              <textarea data-rich name="text" rows="3" placeholder="예: 1차 셋업 완료, 고객 미팅 결과, 다음 할 일 …" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="text-xs text-slate-500">진행률</label>
+                <input type="number" name="progress" min="0" max="100" value="${p.progress}" class="w-20 text-xs border border-slate-200 rounded-lg px-2 py-1.5" />
+                <span class="text-xs text-slate-400">%</span>
+                <button type="submit" class="ml-auto px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">기록 남기기</button>
+              </div>
+            </form>
+            <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
+              ${logs.length ? logs.map(l => { const m = getMember(l.authorId); return `
+                <div class="flex gap-2.5">
+                  <span class="w-7 h-7 rounded-lg ${m.color} text-white text-[10px] font-bold flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>
+                  <div class="min-w-0 flex-1 p-2.5 rounded-xl bg-slate-50">
+                    <p class="text-[11px] text-slate-500"><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>
+                    <div class="text-sm text-slate-800 whitespace-pre-line mt-0.5 break-words">${richText(l.text)}</div>
+                  </div>
+                </div>`; }).join('') : '<p class="text-xs text-slate-400">아직 기록이 없습니다. 진행 상황을 날짜별로 남겨 두세요.</p>'}
+            </div>
+          </div>
+
+          <div>
+            ${sec('file-text', `주간보고 (이 프로젝트 선택) ${reports.length ? '최근 ' + reports.length + '건' : ''}`)}
+            <div class="space-y-1.5">
+              ${reports.map(w => `<div class="text-xs p-2 rounded-lg border border-slate-100"><p class="text-[11px] text-slate-500"><b class="text-slate-700">${escapeHtml(getMember(w.authorId).name)}</b> · ${escapeHtml(w.weekLabel || w.week)}</p><div class="text-slate-700 whitespace-pre-line line-clamp-3 mt-0.5">${richTextPreview(w.completed || '-')}</div></div>`).join('') || '<p class="text-xs text-slate-400">이 프로젝트를 고른 주간보고가 없습니다.</p>'}
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <button type="button" onclick="deleteItem('projects', '${p.id}', true)" class="px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">삭제</button>
+            <div class="flex gap-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">닫기</button>
+              <button type="button" onclick="openProjectModal('${p.id}')" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white">수정</button>
+            </div>
+          </div>
+        </div>`);
+      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-3xl');
+    }
+    function addProjectLog(e, id) {
+      e.preventDefault();
+      const p = getProject(id);
+      if (!p) return;
+      const fd = new FormData(e.target);
+      const text = String(fd.get('text') || '').trim().slice(0, 4000);
+      const raw = parseInt(fd.get('progress'), 10);
+      const progress = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : p.progress;
+      if (!text && progress === p.progress) return showToast('기록할 내용을 쓰거나 진행률을 바꿔 주세요.', 'error');
+      if (!myMemberId()) return showToast('팀원으로 로그인해야 기록을 남길 수 있습니다.', 'error');
+      const next = clone(p);
+      next.logs = [...(next.logs || [])];
+      const body = [text, progress !== p.progress ? `(진행률 ${p.progress}% → ${progress}%)` : ''].filter(Boolean).join('\n');
+      next.logs.push({ id: uid('l'), at: nowIso(), authorId: myMemberId(), text: body });
+      next.progress = progress;
+      if (!commit([{ op: 'upsert', collection: 'projects', item: next, position: 'start' }])) return;
+      modalDirty = false;
+      renderAll();
+      openProjectDetail(id);
+      showToast('진행 기록을 남겼습니다.', 'success');
     }
 
     // --- Member Modal ---
@@ -6572,9 +6676,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
 
     // --- 등록·수정 ---
-    function openIssueEditModal(id = '') {
+    function openIssueEditModal(id = '', preset = {}) {
       const i = id ? state.issues.find(x => x.id === id) : null;
-      const v = i || { title: '', content: '', siteId: '', equipment: '', category: ISSUE_CATEGORIES[0], severity: '보통', assigneeIds: myMemberId() ? [myMemberId()] : [], status: '접수', openedAt: TODAY, dueDate: '', projectId: '', cause: '', action: '', attachments: [] };
+      const v = i || { ...{ title: '', content: '', siteId: '', equipment: '', category: ISSUE_CATEGORIES[0], severity: '보통', assigneeIds: myMemberId() ? [myMemberId()] : [], status: '접수', openedAt: TODAY, dueDate: '', projectId: '', cause: '', action: '', attachments: [] }, ...preset };
       poolDraft = clone(v.attachments || []);
       const opt = (list, cur) => list.map(x => `<option value="${escapeHtml(x)}" ${cur === x ? 'selected' : ''}>${escapeHtml(x)}</option>`).join('');
       openModal(i ? '이슈 수정' : '이슈 등록', `
