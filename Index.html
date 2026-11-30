@@ -2255,7 +2255,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261130-145627';
+    const APP_VERSION = '20261130-151721';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2455,6 +2455,7 @@
       };
 
       const checkCount = computeOverview().checkCount;
+      const urgentIssues = state.issues.filter(i => !ISSUE_CLOSED.includes(i.status) && i.severity === '긴급').length;
       nav.innerHTML = NAV_ITEMS.map(item => {
         const active = state.activeTab === item.id;
         const count = counts[item.id];
@@ -2495,7 +2496,9 @@
               <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}"></i>
               <span class="truncate">${item.label}</span>
             </span>
-            ${count !== undefined ? `<span class="ml-2 px-2 py-0.5 text-[11px] rounded-full ${active ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-500'}">${count}</span>` : ''}
+            ${count !== undefined ? (item.id === 'issues' && urgentIssues
+              ? `<span class="ml-2 px-2 py-0.5 text-[11px] rounded-full bg-rose-100 text-rose-700 font-semibold" title="열린 이슈 ${count}건 · 긴급 ${urgentIssues}건">${count}</span>`
+              : `<span class="ml-2 px-2 py-0.5 text-[11px] rounded-full ${active ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-500'}">${count}</span>`) : ''}
           </button>
         `;
       }).join('');
