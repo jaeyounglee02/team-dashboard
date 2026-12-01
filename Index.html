@@ -231,7 +231,7 @@
     </div>
     <div id="chat-messages" class="flex-1 overflow-y-auto scrollbar-thin px-3 py-2 bg-slate-50"></div>
     <div class="relative border-t border-slate-200 bg-white">
-      <div id="chat-mention-box" class="hidden absolute bottom-full left-2 mb-1 w-56 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-10"></div>
+      <div id="chat-mention-box" class="hidden absolute bottom-full left-2 mb-1 w-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-10"></div>
       <div id="chat-files" class="hidden px-2 pt-2 flex flex-wrap gap-1.5"></div>
       <form onsubmit="sendChat(event)" class="p-2 flex items-end gap-1.5">
         <label class="p-2 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer shrink-0" title="파일 첨부 (한 개 20MB까지)">
@@ -258,11 +258,19 @@
     const API_KEY_STORAGE = 'teamhub_api_key_v1';
     const AUTO_REFRESH_MS = 60000;
 
-    const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings'];
+    const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
     const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
     const AWAY_STATUSES = ['국내 출장 중', '해외 출장 중', '외근'];
+    // SW 개발 관리 (팀원이 만든 라이브러리·SW + 재사용 기록)
+    const TEAM_GIT_URL = 'https://github.com/APSIVisionTeam';
+    const TEAM_GIT_REPOS_URL = 'https://github.com/orgs/APSIVisionTeam/repositories';
+    const SW_KINDS = ['라이브러리', '응용 SW', '툴·유틸', '알고리즘', '스크립트', '기타'];
+    const SW_STATUSES = ['개발 중', '사용 중', '유지보수', '보관'];
+    const SW_STATUS_STYLE = { '개발 중': 'bg-amber-100 text-amber-700', '사용 중': 'bg-emerald-100 text-emerald-700', '유지보수': 'bg-sky-100 text-sky-700', '보관': 'bg-slate-100 text-slate-500' };
+    const SW_LOG_TYPES = ['프로젝트 적용', '다른 SW에 포함', '개선·업데이트', '메모'];
+    const SW_REUSE_TYPES = ['프로젝트 적용', '다른 SW에 포함']; // 이 두 가지가 '재사용' 횟수
     // 일정에 자동으로 올라가는 부재 상태 (출장·외근 + 휴가)
     const ABSENCE_STATUSES = [...AWAY_STATUSES, '휴가'];
     const NOTICE_CATEGORIES = ['공지', 'News', '행사·교육', '기타'];
@@ -1019,6 +1027,19 @@
           rows[r.key] = MONTHS.map((mo, i) => (src[i] === null || src[i] === undefined || src[i] === '' || !Number.isFinite(Number(src[i])) ? null : clampNum(src[i], 0, 9999, 0)));
         });
         return { id: t.id, year: clampNum(t.year, 2000, 2100, 0), rows };
+      },
+      swAssets: t => {
+        const pick = (v, list, fb) => (list.includes(str(v)) ? str(v) : fb);
+        const repo = str(t.repo).trim();
+        return {
+          id: t.id, name: str(t.name).slice(0, 100), kind: pick(t.kind, SW_KINDS, '기타'), status: pick(t.status, SW_STATUSES, '사용 중'),
+          repo: URL_RE.test(repo) ? repo.slice(0, 300) : '', language: str(t.language).slice(0, 60), version: str(t.version).slice(0, 30),
+          ownerIds: idList(t.ownerIds), summary: str(t.summary).slice(0, 4000), attachments: attachList(t.attachments),
+          authorId: idOr(t.authorId), createdAt: dateOr(t.createdAt), updatedAt: dateOr(t.updatedAt),
+          logs: (Array.isArray(t.logs) ? t.logs : []).filter(l => l && typeof l === 'object' && ID_RE.test(str(l.id))).slice(-500)
+            .map(l => ({ id: str(l.id), at: str(l.at).slice(0, 30), authorId: idOr(l.authorId), type: pick(l.type, SW_LOG_TYPES, '메모'),
+              projectId: idOr(l.projectId), swId: idOr(l.swId), target: str(l.target).slice(0, 100), text: str(l.text).slice(0, 2000) }))
+        };
       }
     };
 
@@ -1876,8 +1897,11 @@
     const BASE_TITLE = document.title;
     const chat = {
       open: false, messages: new Map(), rev: 0, loaded: false, inflight: false, timer: null,
-      sending: false, files: [], readRev: 0, hasReadMark: false, error: '', mentionList: [], mentionIdx: 0, renderedSig: ''
+      sending: false, files: [], readRev: 0, hasReadMark: false, error: '', mentionList: [], mentionIdx: 0, renderedSig: '',
+      reads: null // 서버가 알려 준 팀원별 마지막으로 읽은 메시지 시각 {memberId: ms} (예전 Code.gs면 null → 숫자 안 보임)
     };
+    // 읽음 숫자는 이 시각 이후 메시지에만 (그 전 글은 누가 읽었는지 기록이 없음)
+    const CHAT_RECEIPT_START = Date.parse('2026-12-01T12:00:00+09:00');
     try {
       const v = localStorage.getItem(CHAT_READ_KEY);
       if (v !== null) { chat.readRev = Number(v) || 0; chat.hasReadMark = true; }
@@ -1894,6 +1918,18 @@
     function saveChatRead() {
       chat.hasReadMark = true;
       try { localStorage.setItem(CHAT_READ_KEY, String(chat.readRev)); } catch (e) {}
+    }
+    // 내가 읽은 마지막 메시지 시각 (서버에 알려 줌)
+    function chatMyReadTs() {
+      const me = myMemberId();
+      return chatSorted().filter(m => m.rev <= chat.readRev || (me && m.authorId === me)).reduce((mx, m) => Math.max(mx, Number(m.ts) || 0), 0);
+    }
+    // 이 메시지를 아직 안 읽은 사람 수 (쓴 사람·최상위 관리자 제외)
+    function chatUnreadBy(m) {
+      if (!chat.reads || m.deleted || (Number(m.ts) || 0) < CHAT_RECEIPT_START) return 0;
+      const me = myMemberId();
+      const mine = chatMyReadTs();
+      return workMembers().filter(x => x.id !== m.authorId && Math.max(Number(chat.reads[x.id]) || 0, x.id === me ? mine : 0) < m.ts).length;
     }
     function markChatRead() {
       const top = chatSorted().reduce((mx, m) => Math.max(mx, m.rev), chat.rev);
@@ -1914,13 +1950,15 @@
       chat.inflight = true;
       try {
         const api = getApiEndpoint();
-        const url = api + (api.includes('?') ? '&' : '?') + 'action=chat&since=' + chat.rev + '&session=' + encodeURIComponent(auth.session);
+        const readTs = chat.loaded ? chatMyReadTs() : 0;
+        const url = api + (api.includes('?') ? '&' : '?') + 'action=chat&since=' + chat.rev + (readTs ? '&read=' + readTs : '') + '&session=' + encodeURIComponent(auth.session);
         const res = await fetch(url, { cache: 'no-store' }).then(r => r.json());
         if (!res || !res.ok) {
           if (res && handleAuthError(res)) return;
           throw new Error((res && res.error) || '대화를 불러오지 못했습니다');
         }
         mergeChat(res.messages || [], res.rev);
+        if (res.reads && typeof res.reads === 'object') chat.reads = res.reads;
         chat.error = '';
       } catch (err) {
         chat.error = err.message || '연결 오류';
@@ -2025,14 +2063,16 @@
           ? '<span class="italic text-xs">삭제된 메시지입니다</span>'
           : (m.text ? `<div class="whitespace-pre-wrap break-words">${chatTextHtml(m.text, mine)}</div>` : '') + chatAttachHtml(m.attachments || [], mine);
         const mention = !mine && !m.deleted && chatMentionsMe(m);
+        const unreadN = chatUnreadBy(m);
+        const unreadTag = unreadN ? `<span class="text-[10px] font-bold text-amber-500 leading-none" title="아직 안 읽은 사람 ${unreadN}명">${unreadN}</span>` : '';
         if (mine) {
-          html += `<div class="group flex justify-end items-end gap-1 ${grouped ? 'mt-0.5' : 'mt-2.5'}">${del}${editedMark}<span class="text-[10px] text-slate-400 shrink-0 mb-0.5">${time}</span><div class="max-w-[78%] min-w-0 px-3 py-2 rounded-2xl rounded-br-md text-sm ${m.deleted ? 'bg-slate-100 text-slate-400' : 'bg-indigo-600 text-white'}">${body}</div></div>`;
+          html += `<div class="group flex justify-end items-end gap-1 ${grouped ? 'mt-0.5' : 'mt-2.5'}">${del}${editedMark}<span class="flex flex-col items-end gap-0.5 shrink-0 mb-0.5">${unreadTag}<span class="text-[10px] text-slate-400">${time}</span></span><div class="max-w-[78%] min-w-0 px-3 py-2 rounded-2xl rounded-br-md text-sm ${m.deleted ? 'bg-slate-100 text-slate-400' : 'bg-indigo-600 text-white'}">${body}</div></div>`;
         } else {
           html += `<div class="group flex items-start gap-2 ${grouped ? 'mt-0.5' : 'mt-2.5'}">
             <div class="w-8 shrink-0">${grouped ? '' : member ? avatar(member, 'w-8 h-8 text-[11px]') : '<span class="w-8 h-8 rounded-full bg-slate-300 flex"></span>'}</div>
             <div class="min-w-0 max-w-[78%]">
               ${grouped ? '' : `<p class="text-[11px] font-semibold text-slate-600 mb-0.5">${escapeHtml(name)}</p>`}
-              <div class="flex items-end gap-1"><div class="min-w-0 px-3 py-2 rounded-2xl rounded-tl-md text-sm border ${m.deleted ? 'bg-slate-100 border-slate-100 text-slate-400' : mention ? 'bg-amber-50 border-amber-300 text-slate-800' : 'bg-white border-slate-200 text-slate-800'}">${body}</div><span class="text-[10px] text-slate-400 shrink-0 mb-0.5">${time}</span>${editedMark}${del}</div>
+              <div class="flex items-end gap-1"><div class="min-w-0 px-3 py-2 rounded-2xl rounded-tl-md text-sm border ${m.deleted ? 'bg-slate-100 border-slate-100 text-slate-400' : mention ? 'bg-amber-50 border-amber-300 text-slate-800' : 'bg-white border-slate-200 text-slate-800'}">${body}</div><span class="flex flex-col items-start gap-0.5 shrink-0 mb-0.5">${unreadTag}<span class="text-[10px] text-slate-400">${time}</span></span>${editedMark}${del}</div>
             </div>
           </div>`;
         }
@@ -2061,7 +2101,7 @@
         ? '연결이 끊겼습니다 · 다시 시도하는 중'
         : `${state.members.length}명 · 몇 초마다 새 메시지 확인`;
       const box = document.getElementById('chat-messages');
-      const sig = [chat.rev, chat.messages.size, myMemberId(), chatSorted().map(m => m.id + ':' + m.rev + (m.deleted ? 'd' : '')).join(','), TODAY].join('|');
+      const sig = [chat.rev, chat.messages.size, myMemberId(), chat.readRev, JSON.stringify(chat.reads), chatSorted().map(m => m.id + ':' + m.rev + (m.deleted ? 'd' : '')).join(','), TODAY].join('|');
       if (sig === chat.renderedSig && !forceBottom) return; // 바뀐 게 없으면 다시 그리지 않음 (글자 선택 유지)
       const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
       box.innerHTML = renderChatMessages();
@@ -2200,7 +2240,7 @@
       const m = /@([^\s@]*)$/.exec(el.value.slice(0, el.selectionStart));
       if (!m) return hideMentionBox();
       const q = m[1].replace(/\s/g, '');
-      chat.mentionList = state.members.filter(x => x.id !== myMemberId() && x.name.replace(/\s/g, '').includes(q)).slice(0, 6);
+      chat.mentionList = state.members.filter(x => x.id !== myMemberId() && x.name.replace(/\s/g, '').includes(q)); // 전원 표시 (많으면 상자 안에서 스크롤)
       if (!chat.mentionList.length) return hideMentionBox();
       chat.mentionIdx = 0;
       renderMentionBox();
@@ -2211,7 +2251,12 @@
         <button type="button" onmousedown="event.preventDefault(); pickMention(${i})" class="w-full flex items-center gap-2 px-3 py-1.5 text-left text-sm ${i === chat.mentionIdx ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-50'}">
           ${avatar(x)}<span class="truncate">${escapeHtml(x.name)}</span><span class="ml-auto text-[11px] text-slate-400">${escapeHtml(x.role)}</span>
         </button>`).join('');
+      // 전원 다 보이게. 대화창(메시지 칸)보다 길어질 때만 그 높이에서 스크롤
+      const msgs = document.getElementById('chat-messages');
+      box.style.maxHeight = msgs ? Math.max(120, msgs.clientHeight - 8) + 'px' : '';
       box.classList.remove('hidden');
+      const cur = box.children[chat.mentionIdx];
+      if (cur) cur.scrollIntoView({ block: 'nearest' });
     }
     function hideMentionBox() {
       chat.mentionList = [];
@@ -2262,7 +2307,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261201-105413';
+    const APP_VERSION = '20261201-125405';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2420,6 +2465,7 @@
       { id: 'daily', label: '일간보고', icon: 'clipboard-check' },
       { id: 'weekly', label: '주간보고', icon: 'file-bar-chart-2' },
       { id: 'projects', label: '프로젝트 관리', icon: 'kanban' },
+      { id: 'sw', label: 'SW 개발 관리', icon: 'code' },
       { id: 'meetings', label: '회의록', icon: 'notebook-pen' },
       { id: 'members', label: '인원 관리', icon: 'users' },
       { id: 'trips', label: '출장 계획', icon: 'plane' },
@@ -2458,7 +2504,8 @@
         notices: state.notices.length,
         issues: state.issues.filter(i => !ISSUE_CLOSED.includes(i.status)).length,
         meetings: state.meetings.length,
-        parts: state.parts.filter(p => p.status !== '반납 완료' && p.status !== '폐기').length
+        parts: state.parts.filter(p => p.status !== '반납 완료' && p.status !== '폐기').length,
+        sw: state.swAssets.length
       };
 
       const checkCount = computeOverview().checkCount;
@@ -2584,6 +2631,9 @@
           break;
         case 'parts':
           main.innerHTML = renderParts();
+          break;
+        case 'sw':
+          main.innerHTML = renderSw();
           break;
         case 'meetings':
           main.innerHTML = renderMeetings();
@@ -4671,6 +4721,324 @@
       renderAll();
       openProjectDetail(id);
       showToast('진행 기록을 남겼습니다.', 'success');
+    }
+
+    // =========================================================================
+    // SW 개발 관리: 팀원이 만든 라이브러리·SW, 설명 문서(HTML), 재사용 기록
+    // =========================================================================
+    let swPasteHtml = ''; // '내용 붙여넣기'에서 받은 서식 있는 내용(HTML)
+    function getSw(id) { return state.swAssets.find(s => s.id === id) || null; }
+    function swReuseCount(s) { return (s.logs || []).filter(l => SW_REUSE_TYPES.includes(l.type)).length; }
+    function swRepoLabel(url) { return String(url || '').replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$/i, '').replace(/\/$/, ''); }
+    function swTargetLabel(l) {
+      const p = l.projectId ? getProject(l.projectId) : null;
+      const sw = l.swId ? getSw(l.swId) : null;
+      return p ? p.title : sw ? sw.name : l.target;
+    }
+    function swOwners(s) { return s.ownerIds.length ? s.ownerIds.map(id => getMember(id).name).join(', ') : '-'; }
+    function swVersion(s) { return s.version ? 'v' + s.version.replace(/^v/i, '') : ''; }
+
+    function renderSw() {
+      const q = (state.swQuery || '').trim().toLowerCase();
+      const sort = state.swSort || 'reuse';
+      const list = state.swAssets
+        .filter(s => !q || [s.name, s.summary, s.language, s.kind, s.repo, swOwners(s)].join(' ').toLowerCase().includes(q))
+        .sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name)
+          : sort === 'recent' ? (a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '') || a.name.localeCompare(b.name)
+          : (a, b) => swReuseCount(b) - swReuseCount(a) || a.name.localeCompare(b.name));
+      const totalReuse = state.swAssets.reduce((n, s) => n + swReuseCount(s), 0);
+      const btn = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition';
+      return `
+        <div class="space-y-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0"><i data-lucide="github" class="w-5 h-5"></i></span>
+              <div class="min-w-0">
+                <a href="${TEAM_GIT_URL}" target="_blank" rel="noopener noreferrer" class="text-sm font-bold text-slate-900 hover:text-indigo-700 hover:underline">팀 GitHub · ${escapeHtml(swRepoLabel(TEAM_GIT_URL))}</a>
+                <p class="text-xs text-slate-500">등록 SW <b class="text-slate-700">${state.swAssets.length}</b>개 · 재사용 기록 <b class="text-emerald-700">${totalReuse}</b>회</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 sm:ml-auto">
+              <a href="${TEAM_GIT_URL}" target="_blank" rel="noopener noreferrer" class="${btn} border border-slate-200 text-slate-700 hover:bg-slate-50"><i data-lucide="external-link" class="w-4 h-4"></i>팀 Git</a>
+              <a href="${TEAM_GIT_REPOS_URL}" target="_blank" rel="noopener noreferrer" class="${btn} border border-slate-200 text-slate-700 hover:bg-slate-50"><i data-lucide="folder-git-2" class="w-4 h-4"></i>저장소 목록</a>
+              <button type="button" onclick="openSwModal()" class="${btn} bg-indigo-600 hover:bg-indigo-700 text-white"><i data-lucide="plus" class="w-4 h-4"></i>SW 등록</button>
+            </div>
+          </div>
+          <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center gap-2">
+            <input type="search" data-keep="sw-search" value="${escapeHtml(state.swQuery || '')}" oninput="state.swQuery = this.value; keepInputNext = 'sw-search'; renderAll()" placeholder="이름·설명·언어·담당자 검색" class="flex-1 min-w-[180px] text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none" />
+            <select onchange="state.swSort = this.value; renderAll()" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 outline-none">
+              <option value="reuse" ${sort === 'reuse' ? 'selected' : ''}>재사용 많은 순</option>
+              <option value="recent" ${sort === 'recent' ? 'selected' : ''}>최근 수정 순</option>
+              <option value="name" ${sort === 'name' ? 'selected' : ''}>이름 순</option>
+            </select>
+          </div>
+          ${list.length ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(swCard).join('')}</div>`
+            : `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">${state.swAssets.length ? '검색 결과가 없습니다.' : '아직 등록된 SW가 없습니다. [SW 등록]으로 팀 Git의 라이브러리·SW를 올려 주세요.'}</div>`}
+        </div>`;
+    }
+
+    function swCard(s) {
+      const n = swReuseCount(s);
+      const last = (s.logs || []).slice(-1)[0];
+      const docs = (s.attachments || []).length;
+      return `
+        <div onclick="openSwDetail('${s.id}')" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 hover:border-indigo-300 hover:shadow-md cursor-pointer transition flex flex-col gap-2.5 min-w-0">
+          <div class="flex items-start gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">${escapeHtml(s.kind)}</span>
+                <span class="px-2 py-0.5 rounded-md ${SW_STATUS_STYLE[s.status]} text-[11px] font-semibold">${escapeHtml(s.status)}</span>
+                ${s.version ? `<span class="text-[11px] text-slate-400">${escapeHtml(swVersion(s))}</span>` : ''}
+              </div>
+              <h4 class="text-base font-bold text-slate-900 truncate">${escapeHtml(s.name)}</h4>
+            </div>
+            <div class="text-center shrink-0 w-16 py-1.5 rounded-xl ${n ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-400'}" title="프로젝트 적용 · 다른 SW에 포함 기록 수">
+              <p class="text-xl font-extrabold leading-none">${n}</p><p class="text-[10px] font-semibold mt-1">재사용</p>
+            </div>
+          </div>
+          ${s.summary ? `<p class="text-xs text-slate-600 line-clamp-2 leading-relaxed">${escapeHtml(plainText(s.summary))}</p>` : ''}
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+            ${s.language ? `<span class="inline-flex items-center gap-1"><i data-lucide="code" class="w-3.5 h-3.5"></i>${escapeHtml(s.language)}</span>` : ''}
+            <span class="inline-flex items-center gap-1"><i data-lucide="user" class="w-3.5 h-3.5"></i>${escapeHtml(swOwners(s))}</span>
+            ${docs ? `<span class="inline-flex items-center gap-1"><i data-lucide="file-code" class="w-3.5 h-3.5"></i>문서 ${docs}</span>` : ''}
+          </div>
+          <div class="mt-auto pt-2 border-t border-slate-100 flex items-center gap-2 text-[11px] min-w-0">
+            ${s.repo ? `<a href="${escapeHtml(s.repo)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="${escapeHtml(s.repo)}" class="inline-flex items-center gap-1 min-w-0 text-slate-700 hover:text-indigo-700 hover:underline"><i data-lucide="git-branch" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">${escapeHtml(swRepoLabel(s.repo))}</span></a>` : '<span class="text-slate-400">Git 주소 없음</span>'}
+            <span class="ml-auto text-slate-400 shrink-0">${last ? `${escapeHtml(last.type)} · ${fmtLogTime(last.at)}` : '기록 없음'}</span>
+          </div>
+        </div>`;
+    }
+
+    function openSwDetail(id) {
+      const s = getSw(id);
+      if (!s) return;
+      const logs = [...(s.logs || [])].reverse();
+      const n = swReuseCount(s);
+      const byType = SW_REUSE_TYPES.map(t => `${t} ${(s.logs || []).filter(l => l.type === t).length}`).join(' · ');
+      const canDelete = isAdmin() || (!!myMemberId() && s.authorId === myMemberId());
+      const author = getMember(s.authorId);
+      const sec = (icon, title) => `<p class="text-xs font-bold text-slate-600 mb-2 flex items-center gap-1.5"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${title}</p>`;
+      const otherSw = state.swAssets.filter(x => x.id !== s.id).sort((a, b) => a.name.localeCompare(b.name));
+      const projects = [...state.projects].sort((a, b) => (a.status === '완료') - (b.status === '완료') || a.title.localeCompare(b.title));
+      openModal('SW', `
+        <div class="space-y-5">
+          <div class="flex items-start gap-3">
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">${escapeHtml(s.kind)}</span>
+                <span class="px-2 py-0.5 rounded-md ${SW_STATUS_STYLE[s.status]} text-[11px] font-semibold">${escapeHtml(s.status)}</span>
+                ${s.version ? `<span class="text-xs text-slate-500">${escapeHtml(swVersion(s))}</span>` : ''}
+              </div>
+              <h3 class="text-lg font-bold text-slate-900 leading-snug">${escapeHtml(s.name)}</h3>
+              ${s.repo ? `<a href="${escapeHtml(s.repo)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold max-w-full"><i data-lucide="git-branch" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">${escapeHtml(swRepoLabel(s.repo))}</span><i data-lucide="external-link" class="w-3 h-3 shrink-0 opacity-70"></i></a>` : '<p class="text-xs text-slate-400">Git 주소 없음</p>'}
+            </div>
+            <div class="text-center shrink-0 w-20 py-2 rounded-xl ${n ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-400'}" title="${byType}">
+              <p class="text-2xl font-extrabold leading-none">${n}</p><p class="text-[11px] font-semibold mt-1">재사용</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-50 text-sm">
+            <div><p class="text-[11px] font-semibold text-slate-400">언어·환경</p><p class="text-slate-800">${escapeHtml(s.language || '-')}</p></div>
+            <div><p class="text-[11px] font-semibold text-slate-400">개발·담당</p><p class="text-slate-800">${escapeHtml(swOwners(s))}</p></div>
+            <div><p class="text-[11px] font-semibold text-slate-400">재사용 내역</p><p class="text-slate-800 text-xs">${byType}</p></div>
+            <div><p class="text-[11px] font-semibold text-slate-400">등록</p><p class="text-slate-800 text-xs">${escapeHtml(author.name)} · ${s.createdAt || '-'}</p></div>
+          </div>
+          ${s.summary ? `<div class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">${richText(s.summary)}</div>` : ''}
+          <div>
+            ${sec('file-code', '설명·보고 문서')}
+            ${(s.attachments || []).length ? renderAttachmentList(s.attachments) : '<p class="text-xs text-slate-400">문서가 없습니다. [수정]에서 HTML 파일을 올리거나 내용을 붙여넣을 수 있습니다.</p>'}
+          </div>
+          <div>
+            ${sec('repeat', `사용·개선 기록 ${logs.length}건`)}
+            <form onsubmit="addSwLog(event, '${s.id}')" class="space-y-2 p-3 rounded-xl border border-slate-200 mb-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select name="type" class="text-sm border border-slate-200 rounded-lg px-2 py-1.5">
+                  ${SW_LOG_TYPES.map(t => `<option value="${t}">${t}${SW_REUSE_TYPES.includes(t) ? ' (재사용)' : ''}</option>`).join('')}
+                </select>
+                <select name="target" class="text-sm border border-slate-200 rounded-lg px-2 py-1.5">
+                  <option value="">어디에? (프로젝트·SW 선택)</option>
+                  ${projects.length ? `<optgroup label="프로젝트">${projects.map(p => `<option value="p:${p.id}">${escapeHtml(p.title)}</option>`).join('')}</optgroup>` : ''}
+                  ${otherSw.length ? `<optgroup label="다른 SW">${otherSw.map(x => `<option value="s:${x.id}">${escapeHtml(x.name)}</option>`).join('')}</optgroup>` : ''}
+                </select>
+              </div>
+              <input name="targetText" maxlength="100" placeholder="목록에 없으면 직접 입력 (예: 고객사 검사기 v3)" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-1.5" />
+              <textarea name="text" rows="2" placeholder="내용 (예: 결함 분류 모듈로 가져다 씀, 측정 속도 2배 개선)" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2"></textarea>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] text-slate-400">'프로젝트 적용'·'다른 SW에 포함'이 재사용 횟수로 셉니다.</span>
+                <button type="submit" class="ml-auto px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0">기록 남기기</button>
+              </div>
+            </form>
+            <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
+              ${logs.length ? logs.map(l => { const m = getMember(l.authorId); const tgt = swTargetLabel(l); const reuse = SW_REUSE_TYPES.includes(l.type); return `
+                <div class="flex gap-2.5">
+                  <span class="w-7 h-7 rounded-lg ${m.color} text-white text-[10px] font-bold flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>
+                  <div class="min-w-0 flex-1 p-2.5 rounded-xl ${reuse ? 'bg-emerald-50/70 border border-emerald-100' : 'bg-slate-50'}">
+                    <p class="text-[11px] text-slate-500"><span class="px-1.5 py-px rounded ${reuse ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'} font-bold mr-1">${escapeHtml(l.type)}</span><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>
+                    ${tgt ? `<p class="text-sm font-semibold text-slate-800 mt-1">→ ${escapeHtml(tgt)}</p>` : ''}
+                    ${l.text ? `<p class="text-sm text-slate-700 whitespace-pre-line mt-0.5 break-words">${escapeHtml(l.text)}</p>` : ''}
+                  </div>
+                </div>`; }).join('') : '<p class="text-xs text-slate-400">아직 기록이 없습니다. 다른 프로젝트에 가져다 쓰거나 기능을 넣으면 남겨 주세요.</p>'}
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            ${canDelete ? `<button type="button" onclick="deleteItem('swAssets', '${s.id}')" class="px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">삭제</button>` : '<span></span>'}
+            <div class="flex gap-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">닫기</button>
+              <button type="button" onclick="openSwModal('${s.id}')" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white">수정</button>
+            </div>
+          </div>
+        </div>`);
+      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-3xl');
+    }
+
+    function addSwLog(e, id) {
+      e.preventDefault();
+      const s = getSw(id);
+      if (!s) return;
+      if (!myMemberId()) return showToast('팀원으로 로그인해야 기록을 남길 수 있습니다.', 'error');
+      const fd = new FormData(e.target);
+      const type = SW_LOG_TYPES.includes(fd.get('type')) ? fd.get('type') : '메모';
+      const target = String(fd.get('target') || '');
+      const targetText = String(fd.get('targetText') || '').trim().slice(0, 100);
+      const text = String(fd.get('text') || '').trim().slice(0, 2000);
+      const projectId = target.startsWith('p:') ? target.slice(2) : '';
+      const swId = target.startsWith('s:') ? target.slice(2) : '';
+      if (SW_REUSE_TYPES.includes(type) && !projectId && !swId && !targetText) return showToast('어느 프로젝트·SW에 썼는지 고르거나 적어 주세요.', 'error');
+      if (!text && !projectId && !swId && !targetText) return showToast('기록할 내용을 적어 주세요.', 'error');
+      const next = clone(s);
+      next.logs = [...(next.logs || []), { id: uid('l'), at: nowIso(), authorId: myMemberId(), type, projectId, swId, target: projectId || swId ? '' : targetText, text }];
+      next.updatedAt = TODAY;
+      if (!commit([{ op: 'upsert', collection: 'swAssets', item: next, position: 'start' }])) return;
+      modalDirty = false;
+      renderAll();
+      openSwDetail(id);
+      showToast(SW_REUSE_TYPES.includes(type) ? `재사용 기록을 남겼습니다. (모두 ${swReuseCount(getSw(id))}회)` : '기록을 남겼습니다.', 'success');
+    }
+
+    function openSwModal(id = '') {
+      const item = id ? getSw(id) : null;
+      const v = item || { name: '', kind: SW_KINDS[0], status: '사용 중', repo: '', language: '', version: '', ownerIds: myMemberId() ? [myMemberId()] : [], summary: '', attachments: [] };
+      poolDraft = clone(v.attachments || []);
+      swPasteHtml = '';
+      const sel = (name, list, cur) => `<select name="${name}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${list.map(x => `<option ${x === cur ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+      const tool = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700';
+      openModal(item ? 'SW 수정' : 'SW 등록', `
+        <form onsubmit="saveSw(event, '${id}')" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">이름 *</label>
+              <input required name="name" maxlength="100" value="${escapeHtml(v.name)}" placeholder="예: 결함 분류 라이브러리" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">버전</label>
+              <input name="version" maxlength="30" value="${escapeHtml(v.version)}" placeholder="예: 1.2.0" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Git 주소</label>
+            <input name="repo" type="url" value="${escapeHtml(v.repo)}" placeholder="${TEAM_GIT_URL}/저장소이름" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1">종류</label>${sel('kind', SW_KINDS, v.kind)}</div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1">상태</label>${sel('status', SW_STATUSES, v.status)}</div>
+            <div class="col-span-2 sm:col-span-1"><label class="block text-xs font-semibold text-slate-600 mb-1">언어·환경</label><input name="language" maxlength="60" value="${escapeHtml(v.language)}" placeholder="예: C++ / OpenCV" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" /></div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">개발·담당</label>
+            <div class="flex flex-wrap gap-2">
+              ${workMembers(v.ownerIds).map(m => `<label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm cursor-pointer"><input type="checkbox" name="ownerIds" value="${m.id}" ${v.ownerIds.includes(m.id) ? 'checked' : ''} class="rounded text-indigo-600" />${escapeHtml(m.name)}</label>`).join('')}
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">간단한 설명</label>
+            <textarea data-rich name="summary" rows="3" placeholder="무엇을 하는 SW인지, 주요 기능, 쓰는 방법 요약" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.summary)}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">설명·보고 문서 (HTML 파일 · 붙여넣기 · 링크)</label>
+            <div id="pool-attach-list" class="space-y-1.5">${renderAttachmentEditorItems()}</div>
+            <div class="flex flex-wrap items-center gap-2 mt-2">
+              <label class="${tool} cursor-pointer"><i data-lucide="upload" class="w-3.5 h-3.5"></i>파일 올리기 (.html 등)<input type="file" multiple class="hidden" onchange="uploadPoolFiles(this)" /></label>
+              <button type="button" onclick="toggleSwPaste()" class="${tool}"><i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>내용 붙여넣기</button>
+              <button type="button" onclick="togglePoolLinkForm()" class="${tool}"><i data-lucide="link" class="w-3.5 h-3.5"></i>링크 추가</button>
+            </div>
+            <div id="sw-paste-box" class="hidden mt-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-2">
+              <input id="sw-paste-title" maxlength="80" placeholder="문서 제목 (예: 사용 설명서, 성능 보고)" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm bg-white" />
+              <textarea id="sw-paste-text" rows="6" onpaste="swPasteCapture(event)" oninput="if (!this.value.trim()) { swPasteHtml = ''; document.getElementById('sw-paste-note').textContent = ''; }" placeholder="웹 페이지·문서에서 복사한 내용이나 HTML 코드를 붙여넣으세요." class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white"></textarea>
+              <div class="flex items-center gap-2">
+                <span id="sw-paste-note" class="text-[11px] text-emerald-700"></span>
+                <button type="button" onclick="swAddPastedDoc()" class="ml-auto px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0">문서로 추가</button>
+              </div>
+            </div>
+            <div id="pool-link-form" class="hidden mt-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-2">
+              <input id="pool-link-url" type="url" placeholder="https://... (Drive, Wiki, README 주소)" onkeydown="if(event.key==='Enter'){event.preventDefault();addPoolLink();}" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm bg-white" />
+              <div class="flex gap-2">
+                <input id="pool-link-name" placeholder="표시 이름 (비우면 주소로 표시)" onkeydown="if(event.key==='Enter'){event.preventDefault();addPoolLink();}" class="flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-1.5 text-sm bg-white" />
+                <button type="button" onclick="addPoolLink()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0">추가</button>
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-1.5">올린 문서는 눌러서 화면 안에서 바로 봅니다. 한 개에 ${UPLOAD_MAX_MB}MB까지(줄인 뒤).</p>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
+            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">저장</button>
+          </div>
+        </form>`);
+      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-2xl');
+    }
+
+    function toggleSwPaste() {
+      const box = document.getElementById('sw-paste-box');
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) document.getElementById('sw-paste-title').focus();
+    }
+    // 웹 페이지·Word 등에서 복사한 서식(HTML)이 있으면 그것을 그대로 문서로 씀
+    function swPasteCapture(e) {
+      const html = e.clipboardData && e.clipboardData.getData('text/html');
+      if (!html) return;
+      e.preventDefault();
+      swPasteHtml = html;
+      e.target.value = e.clipboardData.getData('text/plain') || '(서식 있는 내용)';
+      document.getElementById('sw-paste-note').textContent = '서식 있는 내용으로 붙여넣었습니다 (표·글자 모양 유지)';
+    }
+    async function swAddPastedDoc() {
+      const ta = document.getElementById('sw-paste-text');
+      const titleEl = document.getElementById('sw-paste-title');
+      const title = titleEl.value.trim() || '설명';
+      const raw = ta.value.trim();
+      if (!raw && !swPasteHtml) return showToast('붙여넣을 내용을 넣어 주세요.', 'error');
+      let html = swPasteHtml || (/<\/?[a-z][\s\S]*>/i.test(raw) ? raw : `<pre style="white-space:pre-wrap;font-family:inherit;margin:0">${escapeHtml(raw)}</pre>`);
+      if (!/<html[\s>]/i.test(html)) html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head><body style="font-family:'Malgun Gothic',sans-serif;line-height:1.6;padding:16px">${html}</body></html>`;
+      const file = new File([html], title.replace(/[\\/:*?"<>|\r\n\t]+/g, '_').slice(0, 80) + '.html', { type: 'text/html' });
+      swPasteHtml = '';
+      ta.value = ''; titleEl.value = '';
+      document.getElementById('sw-paste-note').textContent = '';
+      document.getElementById('sw-paste-box').classList.add('hidden');
+      await uploadFilesInto(poolDraft, { files: [file], value: '' }, refreshPoolAttachEditor);
+    }
+
+    function saveSw(e, id) {
+      e.preventDefault();
+      if (poolDraft.some(a => a.uploading)) return showToast('파일을 올리는 중입니다. 끝난 뒤에 저장해 주세요.', 'error');
+      if (!myMemberId() && !id) return showToast('팀원으로 로그인해야 등록할 수 있습니다.', 'error');
+      const fd = new FormData(e.target);
+      const prev = id ? getSw(id) : null;
+      const repo = String(fd.get('repo') || '').trim();
+      if (repo && !URL_RE.test(repo)) return showToast('Git 주소는 https:// 로 시작해야 합니다.', 'error');
+      const data = {
+        id: id || uid('sw'),
+        name: String(fd.get('name') || '').trim().slice(0, 100),
+        kind: SW_KINDS.includes(fd.get('kind')) ? fd.get('kind') : '기타',
+        status: SW_STATUSES.includes(fd.get('status')) ? fd.get('status') : '사용 중',
+        repo, language: String(fd.get('language') || '').trim().slice(0, 60), version: String(fd.get('version') || '').trim().slice(0, 30),
+        ownerIds: fd.getAll('ownerIds').filter(x => ID_RE.test(x)),
+        summary: String(fd.get('summary') || '').trim().slice(0, 4000),
+        attachments: poolDraft.map(a => { const c = { ...a }; delete c.uploading; delete c.stage; return c; }),
+        logs: prev ? prev.logs : [],
+        authorId: prev ? prev.authorId : myMemberId(),
+        createdAt: prev ? prev.createdAt : TODAY,
+        updatedAt: TODAY
+      };
+      if (!data.name) return showToast('이름을 넣어 주세요.', 'error');
+      if (saveItem('swAssets', data, 'start', prev ? 'SW 정보를 고쳤습니다.' : 'SW를 등록했습니다.')) openSwDetail(data.id);
     }
 
     // --- Member Modal ---
@@ -7808,7 +8176,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     const COLLECTION_LABELS = {
       members: '팀원', projects: '프로젝트', weeklyReports: '주간보고',
       dailyReports: '일간보고', schedules: '일정', knowledgePool: '업무 Pool 문서', notices: '공지·News',
-      tripPlans: '출장 계획', tripSites: '출장 사이트', tripStaffing: '월별 인력 현황', issues: '이슈', parts: 'Parts', meetings: '회의록'
+      tripPlans: '출장 계획', tripSites: '출장 사이트', tripStaffing: '월별 인력 현황', issues: '이슈', parts: 'Parts', meetings: '회의록', swAssets: 'SW'
     };
 
     function describeItem(collectionKey, item) {
@@ -7817,6 +8185,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (collectionKey === 'weeklyReports') return `${getMember(item.authorId).name} · ${item.weekLabel}`;
       if (collectionKey === 'dailyReports') return `${getMember(item.authorId).name} · ${item.date}`;
       if (collectionKey === 'parts') return `${item.name}${item.serial ? ' · ' + item.serial : ''}`;
+      if (collectionKey === 'swAssets') return item.name;
       if (collectionKey === 'tripPlans') return `${tripPersonName(item)} · ${tripSite(item.siteId).name} · ${item.start} ~ ${item.end}`;
       return item.title || '';
     }
@@ -8117,6 +8486,11 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       state.projects.forEach(p => {
         if (p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)) {
           hits.push({ type: '프로젝트', title: p.title, action: `setActiveTab('projects'); openProjectDetail('${p.id}')` });
+        }
+      });
+      state.swAssets.forEach(s => {
+        if ([s.name, s.summary, s.language, s.repo].join(' ').toLowerCase().includes(q)) {
+          hits.push({ type: 'SW', title: s.name, action: `setActiveTab('sw'); openSwDetail('${s.id}')` });
         }
       });
       state.members.forEach(m => {

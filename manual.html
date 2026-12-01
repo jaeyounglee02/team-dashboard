@@ -101,6 +101,7 @@
       <a class="sub" href="#daily">일간보고 (3장)</a>
       <a class="sub" href="#weekly">주간보고 (3장)</a>
       <a class="sub" href="#projects">프로젝트 관리</a>
+      <a class="sub" href="#sw">SW 개발 관리</a>
       <a class="sub" href="#meetings">회의록</a>
       <a class="sub" href="#members">인원 관리</a>
       <a class="sub" href="#trips">출장 계획</a>
@@ -134,6 +135,7 @@
           <option value="#photo">　사진 넣기</option>
           <option value="#menus">4. 메뉴별 사용법</option>
           <option value="#issues">　이슈 트래킹</option>
+          <option value="#sw">　SW 개발 관리</option>
           <option value="#trips">　출장 계획</option>
           <option value="#parts">　Parts 관리</option>
           <option value="#pool">　업무 Pool</option>
@@ -206,7 +208,7 @@
         <h2><span class="no">2</span>화면 구성</h2>
         <div class="table-scroll"><table>
           <tr><th>위치</th><th>내용</th></tr>
-          <tr><td>왼쪽 메뉴</td><td>팀 현황부터 업무 Pool까지 12개 메뉴. 메뉴 옆 <b>회색 숫자</b>는 개수입니다(열린 이슈, 끝나지 않은 프로젝트, 오늘 들어온 일간보고 등). <b>빨간색</b>은 확인이 필요할 때만 나옵니다: 팀 현황의 <span class="tag">확인 N</span>(오늘 처리할 건수), 이슈 트래킹 숫자(<b>긴급 이슈가 열려 있을 때</b>). 맨 아래는 저장 상태(<span class="tag">Sheets 동기화됨</span>).</td></tr>
+          <tr><td>왼쪽 메뉴</td><td>팀 현황부터 업무 Pool까지 13개 메뉴. 메뉴 옆 <b>회색 숫자</b>는 개수입니다(열린 이슈, 끝나지 않은 프로젝트, 오늘 들어온 일간보고 등). <b>빨간색</b>은 확인이 필요할 때만 나옵니다: 팀 현황의 <span class="tag">확인 N</span>(오늘 처리할 건수), 이슈 트래킹 숫자(<b>긴급 이슈가 열려 있을 때</b>). 맨 아래는 저장 상태(<span class="tag">Sheets 동기화됨</span>).</td></tr>
           <tr><td>위쪽 줄</td><td>한국 시각과 날짜, <b>세계시간</b>(출장 사이트 현지 시각, 해·달 아이콘과 근무시간 표시), <b>전체 검색</b>, <span class="btn">+ 빠른 등록</span>, <span class="btn">🔔</span> Remind 알림, <span class="btn">새 창</span>, <span class="btn">공유</span>, 내 프로필</td></tr>
           <tr><td>왼쪽 아래 보라색 버튼</td><td>팀 대화방. 안 읽은 메시지 수가 빨간 숫자로, 나를 부른 메시지(@멘션)가 있으면 주황색으로 표시됩니다.</td></tr>
           <tr><td>휴대폰 아래쪽</td><td>현황 · 일간보고 · 이슈 · 일정 + <b>전체 메뉴</b> 버튼</td></tr>
@@ -380,6 +382,17 @@
           <li><b>주간보고</b>: 주간보고를 쓸 때 이 프로젝트를 고른 보고가 최근 6건까지 보입니다.</li>
         </ul>
 
+        <h3 id="sw">SW 개발 관리</h3>
+        <p>팀원이 만든 <b>라이브러리·SW</b>를 올려 두고, 어디에 가져다 썼는지 기록해서 <b>재사용 횟수</b>를 봅니다. 누구나 등록·수정할 수 있고, 지우기는 등록한 사람과 관리자만 할 수 있습니다.</p>
+        <ul>
+          <li>맨 위에 <b>팀 GitHub</b>(APSIVisionTeam) 바로가기와 <span class="btn">저장소 목록</span>이 있습니다. 저장소가 비공개라 팀 GitHub 계정으로 로그인되어 있어야 열립니다.</li>
+          <li><span class="btn">+ SW 등록</span>: 이름, 버전, <b>Git 주소</b>, 종류(라이브러리·응용 SW·툴·알고리즘 등), 상태, 언어·환경, 개발·담당, 간단한 설명을 넣습니다. Git 주소는 카드와 상세 창에서 눌러 바로 열립니다.</li>
+          <li><b>설명·보고 문서</b>: <span class="btn">파일 올리기</span>로 HTML 파일을 올리거나, <span class="btn">내용 붙여넣기</span>로 웹 페이지·Word에서 복사한 내용(표·글자 모양 유지)이나 HTML 코드를 붙여넣으면 HTML 문서로 저장됩니다. 문서를 누르면 화면 안에서 바로 보입니다. (보안을 위해 문서 안의 스크립트는 실행되지 않습니다.)</li>
+          <li><b>사용·개선 기록</b>: 상세 창에서 종류를 고르고 어디에 썼는지(프로젝트·다른 SW 선택 또는 직접 입력)와 내용을 적어 <span class="btn">기록 남기기</span>를 누릅니다.</li>
+          <li><span class="tag">프로젝트 적용</span>과 <span class="tag">다른 SW에 포함</span> 기록이 <b>재사용 횟수</b>로 합산되어 카드 오른쪽 위에 큰 숫자로 나옵니다. <span class="tag">개선·업데이트</span>, <span class="tag">메모</span>는 기록만 남고 횟수에는 들어가지 않습니다.</li>
+          <li>목록은 <b>재사용 많은 순</b>(기본)·최근 수정 순·이름 순으로 바꿀 수 있고, 이름·설명·언어·담당자로 검색합니다. 위쪽 검색창에서도 SW 이름으로 찾을 수 있습니다.</li>
+        </ul>
+
         <h3 id="meetings">회의록</h3>
         <ul>
           <li><span class="btn">+ 회의록</span>으로 날짜, 종류(<span class="tag">주간 회의</span><span class="tag">고객 회의</span><span class="tag">내부 회의</span><span class="tag">현장 회의</span><span class="tag">기타</span>), 참석자, 내용, 결정 사항, 할 일을 적습니다.</li>
@@ -423,6 +436,7 @@
         <ul>
           <li>왼쪽 아래 보라색 버튼으로 엽니다. 사진을 첨부할 수 있습니다.</li>
           <li><b>@이름</b>으로 특정 팀원을 부를 수 있습니다. <b>Enter</b>는 보내기, <b>Shift+Enter</b>는 줄바꿈입니다.</li>
+          <li><b>읽음 숫자</b>: 메시지 옆 노란 숫자는 <b>아직 안 읽은 사람 수</b>입니다(쓴 사람과 최상위 관리자는 빼고 셈). 팀원이 대화창을 열어 읽으면 몇 초 안에 줄고, 모두 읽으면 사라집니다.</li>
         </ul>
       </section>
 
