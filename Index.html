@@ -427,7 +427,7 @@
     // ---- 반복 일정 (매주·격주·매월·평일 매일·매일). 반복 일정은 하루짜리, 반복 종료일까지
     const REPEAT_OPTIONS = [
       { v: '', label: '반복 안 함' }, { v: 'weekly', label: '매주' }, { v: 'biweekly', label: '격주 (2주마다)' },
-      { v: 'monthly', label: '매월 (같은 날짜)' }, { v: 'weekdays', label: '평일 매일' }, { v: 'daily', label: '매일' }
+      { v: 'monthly', label: '매월 (같은 날짜)' }, { v: 'monthlyLast', label: '매월 마지막 날' }, { v: 'weekdays', label: '평일 매일' }, { v: 'daily', label: '매일' }
     ];
     const REPEAT_KEYS = REPEAT_OPTIONS.map(o => o.v).filter(Boolean);
     const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0]; // 월 … 일
@@ -464,18 +464,20 @@
           if (!days.length) return diff % 14 === 0;
           return days.includes(day.getDay()) && Math.round((weekMonday(day) - weekMonday(start)) / 604800000) % 2 === 0;
         case 'monthly': return day.getDate() === start.getDate();
+        case 'monthlyLast': return addDays(d, 1).slice(8) === '01';
         default: return d === sch.date;
       }
     }
     function scheduleOn(sch, d) {
       if (!sch.date || d < sch.date || d > scheduleEnd(sch)) return false;
       if (!sch.repeat) return true;
-      if (!sch.holidayShift) return repeatHits(sch, d);
-      // 공휴일에 걸리면 그 앞 근무일로 당김 (주말은 그대로)
-      if (repeatHits(sch, d) && !holidayName(d)) return true;
+      if (!sch.holidayShift && !sch.weekendShift) return repeatHits(sch, d);
+      // 공휴일(holidayShift)·주말(weekendShift)에 걸리면 그 앞 근무일로 당김
+      const blocked = x => (sch.holidayShift && !!holidayName(x)) || (sch.weekendShift && isWeekend(x));
+      if (repeatHits(sch, d) && !blocked(d)) return true;
       if (holidayName(d) || isWeekend(d)) return false;
       for (let e = addDays(d, 1), i = 0; i < 20 && (holidayName(e) || isWeekend(e)); e = addDays(e, 1), i++) {
-        if (holidayName(e) && repeatHits(sch, e)) return true;
+        if (blocked(e) && repeatHits(sch, e)) return true;
       }
       return false;
     }
@@ -490,7 +492,7 @@
       if (!sch.repeat) return '';
       const days = sch.repeatDays || [];
       const dow = days.length > 1 ? DOW_ORDER.filter(n => days.includes(n)).map(n => '일월화수목금토'[n]).join('·') : '일월화수목금토'[days.length ? days[0] : parseYmd(sch.date).getDay()] + '요일';
-      const base = { weekly: `매주 ${dow}`, biweekly: `격주 ${dow}`, monthly: `매월 ${parseYmd(sch.date).getDate()}일`, weekdays: '평일 매일', daily: '매일' }[sch.repeat] || '';
+      const base = { weekly: `매주 ${dow}`, biweekly: `격주 ${dow}`, monthly: `매월 ${parseYmd(sch.date).getDate()}일`, monthlyLast: '매월 마지막 날', weekdays: '평일 매일', daily: '매일' }[sch.repeat] || '';
       return base + (sch.repeatUntil ? ` (~${sch.repeatUntil.slice(2).replace(/-/g, '.')})` : '');
     }
     // 3일 이상 국내·해외 출장: 달력 칸에는 시작일·종료일에만 표시 (외근·휴가는 그대로)
@@ -999,7 +1001,8 @@
         repeat: REPEAT_KEYS.includes(str(s.repeat)) && s.auto !== 'absence' ? str(s.repeat) : '',
         repeatUntil: dateOr(s.repeatUntil),
         repeatDays: Array.isArray(s.repeatDays) ? [...new Set(s.repeatDays.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : [],
-        holidayShift: s.holidayShift !== false // 반복이 공휴일에 걸리면 앞 근무일로 (기본 켬)
+        holidayShift: s.holidayShift !== false, // 반복이 공휴일에 걸리면 앞 근무일로 (기본 켬)
+        weekendShift: s.weekendShift === true   // 반복이 주말에 걸리면 앞 금요일(근무일)로 (마감일 등)
       }),
       knowledgePool: k => ({
         id: k.id, title: str(k.title), category: str(k.category), tags: Array.isArray(k.tags) ? k.tags.map(str).filter(Boolean) : [],
@@ -2343,7 +2346,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261201-153901';
+    const APP_VERSION = '20261201-155049';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5624,7 +5627,11 @@
                 <input type="checkbox" name="holidayShift" ${!item || item.holidayShift !== false ? 'checked' : ''} class="rounded text-indigo-600" />
                 공휴일·휴일에 걸리면 앞 근무일로 당기기
               </label>
-              <p class="col-span-2 text-[11px] text-slate-400">매주·격주는 고른 요일마다, 매월은 시작 날짜의 날짜(일)마다 반복합니다. 반복 일정은 하루짜리로 저장되고, 종료일(여러 날) 칸은 쓰지 않습니다.</p>
+              <label class="col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer -mt-1">
+                <input type="checkbox" name="weekendShift" ${item && item.weekendShift ? 'checked' : ''} class="rounded text-indigo-600" />
+                주말에 걸리면 앞 금요일로 당기기 <span class="font-normal text-slate-400">(마감일 등)</span>
+              </label>
+              <p class="col-span-2 text-[11px] text-slate-400">매주·격주는 고른 요일마다, 매월은 시작 날짜의 날짜(일)마다, 매월 마지막 날은 그 달의 말일(28~31일)마다 반복합니다. 반복 일정은 하루짜리로 저장되고, 종료일(여러 날) 칸은 쓰지 않습니다.</p>
             </div>
           </div>`}
           <div>
@@ -5664,6 +5671,7 @@
         repeat, repeatUntil,
         repeatDays: repeatDays.sort(),
         holidayShift: repeat ? !!fd.get('holidayShift') : true,
+        weekendShift: repeat ? !!fd.get('weekendShift') : false,
         time: fd.get('time').trim() || '종일',
         category,
         attendeeIds: prev ? prev.attendeeIds || [] : [],
