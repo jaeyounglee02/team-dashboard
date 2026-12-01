@@ -956,7 +956,8 @@
         id: d.id, date: dateOr(d.date), authorId: idOr(d.authorId), condition: str(d.condition),
         morning: str(d.morning), afternoon: str(d.afternoon), tomorrow: str(d.tomorrow), blockers: str(d.blockers),
         workplace: WORKPLACES.includes(str(d.workplace)) ? str(d.workplace) : '', siteId: idOr(d.siteId),
-        yesterday: str(d.yesterday), today: str(d.today) // 예전 형식(어제 한 일/오늘 할 일) 보고서 읽기용
+        yesterday: str(d.yesterday), today: str(d.today), // 예전 형식(어제 한 일/오늘 할 일) 보고서 읽기용
+        likes: idList(d.likes) // 👍 누른 관리자 (관리자만 켜고 끌 수 있음)
       }),
       schedules: s => ({
         id: s.id, title: str(s.title), date: dateOr(s.date), endDate: dateOr(s.endDate), time: str(s.time), category: str(s.category),
@@ -2307,7 +2308,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261201-131142';
+    const APP_VERSION = '20261201-134033';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3739,6 +3740,7 @@
                     </div>
                   </div>
                   <div class="flex items-center gap-1.5">
+                    ${dailyLikeHtml(d)}
                     <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${condColor}">${escapeHtml(d.condition)}</span>
                     ${canEditReport(d) ? `
                     <button type="button" onclick="openDailyModal('${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="수정"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
@@ -5434,6 +5436,31 @@
       return /^[\s•\-·]*$/.test(t) ? '' : t;
     }
 
+    // 👍 (관리자만 누를 수 있고, 한 번 더 누르면 취소). 다른 사람에게는 눌린 것만 보임
+    function dailyLikeHtml(d) {
+      const likes = d.likes || [];
+      const me = myMemberId();
+      const mine = !!me && likes.includes(me);
+      const names = likes.map(id => getMember(id).name).join(', ');
+      const count = likes.length > 1 ? `<span class="text-[11px]">${likes.length}</span>` : '';
+      if (isAdmin() && me) {
+        return `<button type="button" onclick="toggleDailyLike('${d.id}')" title="${mine ? '좋아요 취소' : '좋아요'}${names ? ' · ' + escapeHtml(names) : ''}"
+          class="inline-flex items-center gap-0.5 h-7 px-1.5 rounded-lg text-base leading-none transition ${mine ? 'bg-amber-100 ring-1 ring-amber-300' : 'hover:bg-amber-50'}">
+          <span style="${mine || likes.length ? '' : 'filter:grayscale(1);opacity:.35'}">👍</span>${count}</button>`;
+      }
+      return likes.length ? `<span class="inline-flex items-center gap-0.5 h-7 px-1.5 rounded-lg bg-amber-50 text-base leading-none" title="좋아요 · ${escapeHtml(names)}">👍${count}</span>` : '';
+    }
+    function toggleDailyLike(id) {
+      const d = state.dailyReports.find(x => x.id === id);
+      const me = myMemberId();
+      if (!d || !isAdmin() || !me) return;
+      const next = clone(d);
+      const likes = next.likes || [];
+      next.likes = likes.includes(me) ? likes.filter(x => x !== me) : [...likes, me];
+      if (!commit([{ op: 'upsert', collection: 'dailyReports', item: next, position: 'start' }])) return;
+      renderAll();
+    }
+
     function saveDaily(e, id) {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -5447,7 +5474,8 @@
         tomorrow: cleanBullets(fd.get('tomorrow')),
         workplace: WORKPLACES.includes(fd.get('workplace')) ? fd.get('workplace') : '사내',
         siteId: fd.get('workplace') === '현장' ? idOr(fd.get('siteId')) : '',
-        blockers: fd.get('blockers').trim() || '없음'
+        blockers: fd.get('blockers').trim() || '없음',
+        likes: ((id && state.dailyReports.find(x => x.id === id)) || {}).likes || [] // 고쳐도 👍는 그대로
       };
       if (!data.morning && !data.afternoon) return showToast('오늘 한 일을 오전이나 오후에 적어 주세요.', 'error');
       saveItem('dailyReports', data, 'start', '일간보고가 저장되었습니다.');
