@@ -1407,6 +1407,9 @@
     function isAdmin() { return !authOn() || !!(auth.user && auth.user.isAdmin); }
     function myMemberId() { return (auth.user && auth.user.memberId) || ''; }
     function canEditReport(r) { return isAdmin() || (!!r && !!myMemberId() && r.authorId === myMemberId()); }
+    // 일간·주간보고 카드: 수정·삭제는 본인 글과 관리자에게만 보임
+    function isMyReport(r) { return !!r && !!myMemberId() && r.authorId === myMemberId(); }
+    function canDeleteReport(r) { return isMyReport(r) || isAdmin(); }
     function canManageMembers() { return isAdmin(); }
 
     function saveSession() {
@@ -2346,7 +2349,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261201-155049';
+    const APP_VERSION = '20261201-161204';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3692,8 +3695,9 @@
                   </div>
                   <div class="flex items-center gap-1.5">
                     ${canEditReport(r) ? `
-                    <button type="button" onclick="openWeeklyModal('${r.id}')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">수정</button>
-                    <button type="button" onclick="deleteItem('weeklyReports', '${r.id}')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50">삭제</button>` : readOnlyNote()}
+                    <button type="button" onclick="openWeeklyModal('${r.id}')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">수정</button>` : ''}
+                    ${canDeleteReport(r) ? `
+                    <button type="button" onclick="deleteItem('weeklyReports', '${r.id}')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50">삭제</button>` : ''}
                   </div>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-[2fr_1fr] md:grid-rows-[auto_1fr] gap-4 text-sm">
@@ -3782,8 +3786,9 @@
                     ${dailyLikeHtml(d)}
                     <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${condColor}">${escapeHtml(d.condition)}</span>
                     ${canEditReport(d) ? `
-                    <button type="button" onclick="openDailyModal('${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="수정"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                    <button type="button" onclick="deleteItem('dailyReports', '${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="삭제"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : readOnlyNote()}
+                    <button type="button" onclick="openDailyModal('${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="수정"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>` : ''}
+                    ${canDeleteReport(d) ? `
+                    <button type="button" onclick="deleteItem('dailyReports', '${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="삭제"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
                   </div>
                 </div>
                 <div class="report-clamp space-y-2.5 text-xs ${openReportClamps.has(d.id) ? 'is-open' : ''}" data-clamp-id="${d.id}" style="--clamp-h:17rem">
@@ -8413,6 +8418,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     function deleteItem(collectionKey, id) {
       const item = (state[collectionKey] || []).find(x => x.id === id);
       if (!item) return;
+      const isReport = collectionKey === 'dailyReports' || collectionKey === 'weeklyReports';
+      if (isReport && !canDeleteReport(item)) return showToast('본인이 쓴 보고만 지울 수 있습니다.', 'error');
       const extra = collectionKey === 'members'
         ? '\n이 팀원이 작성한 보고서와 담당 프로젝트에는 "미배정"으로 표시됩니다.'
         : '';
@@ -8421,9 +8428,21 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         message: `"${describeItem(collectionKey, item)}"\n\n이 항목을 삭제할까요? 팀원 모두의 화면에서 사라지며 되돌릴 수 없습니다.${extra}`,
         confirmLabel: '삭제',
         onConfirm: () => {
-          if (!commit([{ op: 'delete', collection: collectionKey, id }])) return;
-          renderAll();
-          showToast('항목이 삭제되었습니다.', 'info');
+          const doDelete = () => {
+            if (!commit([{ op: 'delete', collection: collectionKey, id }])) return;
+            renderAll();
+            showToast('항목이 삭제되었습니다.', 'info');
+          };
+          if (!isReport) return doDelete();
+          // 일간·주간보고는 한 번 더 확인
+          const daily = collectionKey === 'dailyReports';
+          askConfirm({
+            title: `${daily ? '일간' : '주간'}보고 삭제 · 다시 확인`,
+            message: `${getMember(item.authorId).name} · ${daily ? item.date : (item.weekLabel || item.week || item.date || '')} ${daily ? '일간' : '주간'}보고를 정말 지울까요?\n\n지우면 되돌릴 수 없고, ${daily ? "그날은 '일보 미작성'" : "그 주는 '주간보고 미작성'"}으로 바뀝니다.`,
+            confirmLabel: '네, 삭제합니다',
+            cancelLabel: '지우지 않음',
+            onConfirm: doDelete
+          });
         }
       });
     }
