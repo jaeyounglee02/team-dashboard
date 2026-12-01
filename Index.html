@@ -2261,7 +2261,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261201-091455';
+    const APP_VERSION = '20261201-095943';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2801,7 +2801,7 @@
       });
       state.projects.forEach(p => {
         if (p.status === '완료' || !(p.assigneeIds || []).includes(me)) return;
-        out.push({ key: 'pj:' + p.id, group: 'pj', icon: 'folder-kanban', color: 'text-emerald-600', label: '프로젝트', text: p.title, sub: p.status + (p.dueDate ? ' · 마감 ' + shortDate(p.dueDate) : ''), due: '', go: `openProjectModal('${p.id}')` });
+        out.push({ key: 'pj:' + p.id, group: 'pj', icon: 'folder-kanban', color: 'text-emerald-600', label: '프로젝트', text: p.title, sub: p.status + (p.dueDate ? ' · 마감 ' + shortDate(p.dueDate) : ''), due: '', go: `openProjectDetail('${p.id}')` });
       });
       const since = addDays(TODAY, -14);
       state.notices.forEach(n => {
@@ -3050,7 +3050,7 @@
         const diff = daysUntil(p.dueDate);
         const danger = diff <= DUE_DANGER_DAYS;
         return `
-          <div onclick="openProjectModal('${p.id}')" class="p-3 rounded-xl cursor-pointer transition ${danger ? 'bg-rose-50 border border-rose-100 hover:border-rose-300' : 'bg-amber-50 border border-amber-100 hover:border-amber-300'}">
+          <div onclick="openProjectDetail('${p.id}')" class="p-3 rounded-xl cursor-pointer transition ${danger ? 'bg-rose-50 border border-rose-100 hover:border-rose-300' : 'bg-amber-50 border border-amber-100 hover:border-amber-300'}">
             <div class="flex items-center justify-between gap-2">
               <p class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(p.title)}</p>
               <span class="px-2 py-0.5 rounded-md ${danger ? 'bg-rose-600' : 'bg-amber-500'} text-white text-[11px] font-bold shrink-0">${diff < 0 ? '지연 ' : ''}${dDayLabel(diff)}</span>
@@ -3205,7 +3205,7 @@
               const diff = p.dueDate ? daysUntil(p.dueDate) : null;
               const dColor = diff === null ? 'text-slate-400' : diff <= DUE_DANGER_DAYS ? 'text-rose-600' : diff <= DUE_WARN_DAYS ? 'text-amber-600' : 'text-slate-600';
               return `
-                <div onclick="openProjectModal('${p.id}')" class="grid grid-cols-12 items-center gap-x-3 gap-y-1 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer">
+                <div onclick="openProjectDetail('${p.id}')" class="grid grid-cols-12 items-center gap-x-3 gap-y-1 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer">
                   <span class="col-span-8 sm:col-span-4 text-sm font-semibold text-slate-900 truncate">${escapeHtml(p.title)}</span>
                   <span class="col-span-4 sm:col-span-2 text-right sm:text-left">${renderStatusBadge(p.status)}</span>
                   <div class="col-span-8 sm:col-span-4 flex items-center gap-2"><div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${PROGRESS_COLOR[p.status] || 'bg-indigo-600'} rounded-full" style="width:${p.progress}%"></div></div><span class="text-xs font-semibold w-9 text-right">${p.progress}%</span></div>
@@ -3654,6 +3654,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <input type="date" data-keep="daily-date" value="${escapeHtml(state.dailyFilterDate)}" onchange="setDailyFilter('date', this.value)" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none" />
             <button type="button" onclick="setDailyFilter('date', '')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 hover:bg-slate-50 ${state.dailyFilterDate === '' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'text-slate-600'}">전체 날짜</button>
+            <button type="button" onclick="setDailyFilter('date', TODAY)" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 hover:bg-slate-50 ${state.dailyFilterDate === TODAY ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'text-slate-600'}">오늘로</button>
             <select onchange="setDailyFilter('member', this.value)" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
               <option value="전체" ${state.dailyFilterMember === '전체' ? 'selected' : ''}>작성자: 전체</option>
               ${reportAuthorOptions(state.dailyFilterMember).map(m => `<option value="${m.id}" ${state.dailyFilterMember === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
@@ -8071,7 +8072,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const hits = [];
       state.projects.forEach(p => {
         if (p.title.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)) {
-          hits.push({ type: '프로젝트', title: p.title, action: `setActiveTab('projects'); openProjectModal('${p.id}')` });
+          hits.push({ type: '프로젝트', title: p.title, action: `setActiveTab('projects'); openProjectDetail('${p.id}')` });
         }
       });
       state.members.forEach(m => {
