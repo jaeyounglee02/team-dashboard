@@ -2261,7 +2261,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261201-091012';
+    const APP_VERSION = '20261201-091455';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2726,6 +2726,22 @@
       }
       return n;
     }
+    // 주간보고 누적 미작성 주 수 (DAILY_TALLY_START가 든 주부터, 마감(금 16:00)이 지난 주만 셈. 휴가·공휴일 제외 없음)
+    function weeklyMissingCount(m) {
+      const done = new Set(state.weeklyReports.filter(w => w.authorId === m.id).map(w => w.week));
+      let n = 0;
+      for (let mon = addDays(DAILY_TALLY_START, -((parseYmd(DAILY_TALLY_START).getDay() + 6) % 7)); mon <= TODAY; mon = addDays(mon, 7)) {
+        const fri = addDays(mon, 4);
+        if (fri > TODAY || (fri === TODAY && nowHHMM() < '16:00')) break; // 아직 마감 전
+        if (!done.has(getWeekInfo(mon).code)) n++;
+      }
+      return n;
+    }
+    function weeklyTallyMark(m) {
+      if (!showDailyTally()) return '';
+      const n = weeklyMissingCount(m);
+      return ` <span class="text-slate-400" title="${shortDate(DAILY_TALLY_START)}부터 주간보고 미작성 ${n}주">(${n})</span>`;
+    }
     function dailyTallyMark(m) {
       if (!showDailyTally()) return '';
       const n = dailyMissingDays(m);
@@ -3111,7 +3127,7 @@
             <div class="p-4 space-y-2.5 min-w-0">
               <p class="text-xs font-bold ${ov.dailyPastDeadline ? 'text-slate-700' : 'text-slate-500'} flex items-center gap-1.5"><i data-lucide="file-x" class="w-3.5 h-3.5"></i>오늘 일간보고 ${ov.dailyPastDeadline ? '미제출' : '미작성'} <span class="text-slate-400 font-medium">${ov.dailyMissing.length} / ${reporters.length - onLeave}명</span></p>
               ${missingHtml}
-              <p class="text-[11px] text-slate-400">제출 기준 퇴근(${DAILY_DEADLINE}) 전${ov.dailyPastDeadline ? ' · 지남' : ' (아직 확인 건수에 넣지 않음)'}${onLeave ? ` · 휴가 ${onLeave}명 제외` : ''}${showDailyTally() ? ` · ( ) ${shortDate(DAILY_TALLY_START)}부터 안 쓴 날 수` : ''}</p>
+              <p class="text-[11px] text-slate-400">제출 기준 퇴근(${DAILY_DEADLINE}) 전${ov.dailyPastDeadline ? ' · 지남' : ' (아직 확인 건수에 넣지 않음)'}${onLeave ? ` · 휴가 ${onLeave}명 제외` : ''}</p>
             </div>
           </div>
           ${ov.rentDue.length ? `
@@ -3133,8 +3149,8 @@
               <span class="text-sm font-bold text-slate-900">${weeklyDone.length} / ${reporters.length}명</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2 text-xs">
-              <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-800"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${dailyTallyMark(m)}</span>`).join(', ') : '-'}</div>
-              <div class="p-2.5 rounded-lg bg-slate-50 text-slate-600"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${dailyTallyMark(m)}</span>`).join(', ') : '-'}${showDailyTally() ? `<p class="text-[11px] text-slate-400 mt-1">( ) 안은 ${shortDate(DAILY_TALLY_START)}부터 일간보고 안 쓴 날 수 (주말·공휴일·휴가 제외)</p>` : ''}</div>
+              <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-800"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${weeklyTallyMark(m)}</span>`).join(', ') : '-'}</div>
+              <div class="p-2.5 rounded-lg bg-slate-50 text-slate-600"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${weeklyTallyMark(m)}</span>`).join(', ') : '-'}</div>
             </div>
           </div>
         </section>
