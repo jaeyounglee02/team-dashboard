@@ -2261,7 +2261,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261201-085853';
+    const APP_VERSION = '20261201-091012';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2729,7 +2729,7 @@
     function dailyTallyMark(m) {
       if (!showDailyTally()) return '';
       const n = dailyMissingDays(m);
-      return ` <span class="${n ? 'text-rose-600 font-bold' : 'text-slate-400'}" title="${shortDate(DAILY_TALLY_START)}부터 일간보고 미작성 ${n}일 (주말·공휴일·휴가 제외)">(${n})</span>`;
+      return ` <span class="text-slate-400" title="${shortDate(DAILY_TALLY_START)}부터 일간보고 미작성 ${n}일 (주말·공휴일·휴가 제외)">(${n})</span>`;
     }
 
     function computeOverview() {
