@@ -296,7 +296,8 @@
     const NOTICE_STYLE = { '공지': 'bg-indigo-100 text-indigo-700', 'News': 'bg-emerald-100 text-emerald-700', '행사·교육': 'bg-amber-100 text-amber-700', '기타': 'bg-slate-100 text-slate-600' };
     const NOTICE_NEW_DAYS = 3;      // 올린 지 3일 이내면 NEW
     const OVERVIEW_NOTICE_COUNT = 5; // 팀 현황에 보여 줄 공지 수
-    const SCHEDULE_CATEGORIES = ['팀 회의', '마감일', '배포/릴리스', '출장/외근', '휴가/부재', '기타'];
+    const SCHEDULE_CATEGORIES = ['팀 회의', '마감일', '배포/릴리스', '출장/외근', '휴가/부재', '기타', '휴일'];
+    const HOLIDAY_CATEGORY = '휴일'; // 관리자만 등록. 임시공휴일·회사 휴무 → 공휴일과 똑같이 처리
     const MEMBER_STATUS_STYLE = {
       '본사': 'bg-emerald-100 text-emerald-700',
       '국내 출장 중': 'bg-purple-100 text-purple-700',
@@ -429,23 +430,54 @@
       { v: 'monthly', label: '매월 (같은 날짜)' }, { v: 'weekdays', label: '평일 매일' }, { v: 'daily', label: '매일' }
     ];
     const REPEAT_KEYS = REPEAT_OPTIONS.map(o => o.v).filter(Boolean);
+    const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0]; // 월 … 일
+    // 관리자가 일정에 '휴일'로 넣은 날 (renderAll 때마다 다시 계산)
+    let customHolidayCache = null;
+    function customHolidays() {
+      if (customHolidayCache) return customHolidayCache;
+      const map = {};
+      (state.schedules || []).forEach(s => {
+        if (!s || s.category !== HOLIDAY_CATEGORY || !s.date) return;
+        const end = s.endDate && s.endDate > s.date ? s.endDate : s.date;
+        for (let d = s.date, i = 0; d <= end && i < 60; d = addDays(d, 1), i++) if (!map[d]) map[d] = s.title || '휴일';
+      });
+      return (customHolidayCache = map);
+    }
+    function holidayName(d) { return KR_HOLIDAYS[d] || customHolidays()[d] || ''; }
+    function isWeekend(d) { const w = parseYmd(d).getDay(); return w === 0 || w === 6; }
+    function weekMonday(dt) { const x = new Date(dt); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
     function scheduleEnd(sch) {
       if (sch.repeat) return sch.repeatUntil || '9999-12-31';
       return sch.endDate && sch.endDate > sch.date ? sch.endDate : sch.date;
     }
-    function scheduleOn(sch, d) {
+    // 반복 규칙대로라면 그날인지 (공휴일 당김 전)
+    function repeatHits(sch, d) {
       if (!sch.date || d < sch.date || d > scheduleEnd(sch)) return false;
-      if (!sch.repeat) return true;
       const start = parseYmd(sch.date), day = parseYmd(d);
       const diff = Math.round((day - start) / 86400000);
+      const days = sch.repeatDays || [];
       switch (sch.repeat) {
         case 'daily': return true;
         case 'weekdays': return day.getDay() !== 0 && day.getDay() !== 6;
-        case 'weekly': return diff % 7 === 0;
-        case 'biweekly': return diff % 14 === 0;
+        case 'weekly': return days.length ? days.includes(day.getDay()) : diff % 7 === 0;
+        case 'biweekly':
+          if (!days.length) return diff % 14 === 0;
+          return days.includes(day.getDay()) && Math.round((weekMonday(day) - weekMonday(start)) / 604800000) % 2 === 0;
         case 'monthly': return day.getDate() === start.getDate();
         default: return d === sch.date;
       }
+    }
+    function scheduleOn(sch, d) {
+      if (!sch.date || d < sch.date || d > scheduleEnd(sch)) return false;
+      if (!sch.repeat) return true;
+      if (!sch.holidayShift) return repeatHits(sch, d);
+      // 공휴일에 걸리면 그 앞 근무일로 당김 (주말은 그대로)
+      if (repeatHits(sch, d) && !holidayName(d)) return true;
+      if (holidayName(d) || isWeekend(d)) return false;
+      for (let e = addDays(d, 1), i = 0; i < 20 && (holidayName(e) || isWeekend(e)); e = addDays(e, 1), i++) {
+        if (holidayName(e) && repeatHits(sch, e)) return true;
+      }
+      return false;
     }
     // from 날짜 이후(포함) 첫 번째 날 (없으면 '')
     function nextOccurrence(sch, from) {
@@ -456,8 +488,9 @@
     }
     function repeatLabel(sch) {
       if (!sch.repeat) return '';
-      const dow = '일월화수목금토'[parseYmd(sch.date).getDay()];
-      const base = { weekly: `매주 ${dow}요일`, biweekly: `격주 ${dow}요일`, monthly: `매월 ${parseYmd(sch.date).getDate()}일`, weekdays: '평일 매일', daily: '매일' }[sch.repeat] || '';
+      const days = sch.repeatDays || [];
+      const dow = days.length > 1 ? DOW_ORDER.filter(n => days.includes(n)).map(n => '일월화수목금토'[n]).join('·') : '일월화수목금토'[days.length ? days[0] : parseYmd(sch.date).getDay()] + '요일';
+      const base = { weekly: `매주 ${dow}`, biweekly: `격주 ${dow}`, monthly: `매월 ${parseYmd(sch.date).getDate()}일`, weekdays: '평일 매일', daily: '매일' }[sch.repeat] || '';
       return base + (sch.repeatUntil ? ` (~${sch.repeatUntil.slice(2).replace(/-/g, '.')})` : '');
     }
     // 3일 이상 국내·해외 출장: 달력 칸에는 시작일·종료일에만 표시 (외근·휴가는 그대로)
@@ -964,7 +997,9 @@
         auto: s.auto === 'absence' ? 'absence' : '',
         attendeeIds: idList(s.attendeeIds), description: str(s.description),
         repeat: REPEAT_KEYS.includes(str(s.repeat)) && s.auto !== 'absence' ? str(s.repeat) : '',
-        repeatUntil: dateOr(s.repeatUntil)
+        repeatUntil: dateOr(s.repeatUntil),
+        repeatDays: Array.isArray(s.repeatDays) ? [...new Set(s.repeatDays.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : [],
+        holidayShift: s.holidayShift !== false // 반복이 공휴일에 걸리면 앞 근무일로 (기본 켬)
       }),
       knowledgePool: k => ({
         id: k.id, title: str(k.title), category: str(k.category), tags: Array.isArray(k.tags) ? k.tags.map(str).filter(Boolean) : [],
@@ -2308,7 +2343,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261201-134033';
+    const APP_VERSION = '20261201-153901';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2585,6 +2620,7 @@
 
     let keepInputNext = ''; // 다음 renderAll에서 그대로 둘 입력칸 (data-keep 값)
     function renderAll() {
+      customHolidayCache = null;
       destroyCharts();
       renderBottomNav();
       renderEmbedHeaderButton();
@@ -3793,7 +3829,8 @@
         '배포/릴리스': 'bg-emerald-100 text-emerald-700',
         '출장/외근': 'bg-purple-100 text-purple-700',
         '휴가/부재': 'bg-amber-100 text-amber-700',
-        '기타': 'bg-slate-100 text-slate-700'
+        '기타': 'bg-slate-100 text-slate-700',
+        '휴일': 'bg-rose-100 text-rose-700'
       };
       return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${map[cat] || 'bg-slate-100 text-slate-700'}">${escapeHtml(cat)}</span>`;
     }
@@ -3863,14 +3900,14 @@
                 if (!dateStr) return '<div class="h-20 sm:h-28"></div>';
                 const dayNum = parseInt(dateStr.slice(-2), 10);
                 const dow = parseYmd(dateStr).getDay(); // 0=일, 6=토
-                const holiday = KR_HOLIDAYS[dateStr] || '';
+                const holiday = holidayName(dateStr);
                 const red = dow === 0 || !!holiday;
                 const dayColor = red ? 'text-rose-600' : dow === 6 ? 'text-blue-600' : 'text-slate-700';
                 const cellBg = red ? 'bg-rose-50/50' : dow === 6 ? 'bg-blue-50/50' : 'bg-white';
                 const isToday = dateStr === TODAY;
                 const isSelected = dateStr === state.selectedDate;
                 // 일반 일정 먼저, 출장·외근·휴가는 뒤에
-                const evts = state.schedules.filter(s => showInCalendarCell(s, dateStr))
+                const evts = state.schedules.filter(s => s.category !== HOLIDAY_CATEGORY && showInCalendarCell(s, dateStr))
                   .sort((a, b) => (a.auto === 'absence') - (b.auto === 'absence') || a.time.localeCompare(b.time));
                 // 긴 출장은 '이름 출발' / '이름 복귀'로 짧게
                 const cellLabel = e => {
@@ -3907,7 +3944,7 @@
           <div class="space-y-4">
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
               <div class="flex items-center justify-between mb-3">
-                <h4 class="text-sm font-bold text-slate-900">${state.selectedDate} 일정${KR_HOLIDAYS[state.selectedDate] ? ` <span class="text-xs font-semibold text-rose-500 whitespace-nowrap">· ${KR_HOLIDAYS[state.selectedDate]}</span>` : ''}</h4>
+                <h4 class="text-sm font-bold text-slate-900">${state.selectedDate} 일정${holidayName(state.selectedDate) ? ` <span class="text-xs font-semibold text-rose-500 whitespace-nowrap">· ${escapeHtml(holidayName(state.selectedDate))}</span>` : ''}</h4>
                 <button type="button" onclick="openScheduleModal('', '${state.selectedDate}')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0 whitespace-nowrap ml-2">+ 추가</button>
               </div>
               <div class="space-y-2.5">
@@ -5482,8 +5519,53 @@
     }
 
     // --- Schedule Modal ---
+    // 반복 요일 버튼 (매주·격주)
+    function schDowButtons() { return [...document.querySelectorAll('#sch-dow-row [data-dow]')]; }
+    function schPickedDays() { return schDowButtons().filter(b => b.getAttribute('aria-pressed') === 'true').map(b => Number(b.dataset.dow)); }
+    function schPaintDays(days) {
+      schDowButtons().forEach(b => {
+        const on = days.includes(Number(b.dataset.dow));
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.className = 'w-9 h-9 rounded-lg text-sm transition ' + (on ? 'font-bold bg-indigo-600 text-white' : 'font-semibold bg-white border border-slate-200 hover:border-indigo-300 ' + (b.dataset.dow === '0' || b.dataset.dow === '6' ? 'text-rose-400' : 'text-slate-600'));
+      });
+      schRepeatSummary();
+    }
+    function schToggleDow(n) {
+      const row = document.getElementById('sch-dow-row');
+      if (row) row.dataset.touched = '1';
+      const days = schPickedDays();
+      schPaintDays(days.includes(n) ? days.filter(x => x !== n) : [...days, n]);
+    }
+    function schRepeatSummary() {
+      const form = document.getElementById('sch-dow-row') && document.getElementById('sch-dow-row').closest('form');
+      if (!form) return;
+      const kind = form.elements.repeat.value;
+      const weekly = kind === 'weekly' || kind === 'biweekly';
+      document.getElementById('sch-dow-box').classList.toggle('hidden', !weekly);
+      const days = schPickedDays();
+      const label = repeatLabel({ repeat: kind, date: form.elements.date.value || TODAY, repeatDays: weekly ? days : [], repeatUntil: '' });
+      document.getElementById('sch-repeat-summary').textContent = weekly && !days.length ? '요일을 하나 이상 골라 주세요' : '🔁 ' + label;
+    }
+    function schDateChanged() {
+      const row = document.getElementById('sch-dow-row');
+      const form = row && row.closest('form');
+      if (!form || row.dataset.touched || !DATE_RE.test(form.elements.date.value || '')) return schRepeatSummary();
+      schPaintDays([parseYmd(form.elements.date.value).getDay()]);
+    }
+    function schCategoryChanged(sel) {
+      const holiday = sel.value === HOLIDAY_CATEGORY;
+      const note = document.getElementById('sch-holiday-note');
+      if (note) note.classList.toggle('hidden', !holiday);
+      const rep = document.getElementById('sch-repeat-wrap');
+      if (rep) rep.classList.toggle('hidden', holiday);
+    }
+
     function openScheduleModal(id = '', defaultDate = '') {
       const item = id ? state.schedules.find(s => s.id === id) : null;
+      if (item && item.category === HOLIDAY_CATEGORY && !isAdmin()) return showToast('휴일은 관리자만 고칠 수 있습니다.', 'error');
+      const startDate = item ? item.date : (defaultDate || state.selectedDate || TODAY);
+      const pickedDays = item && item.repeatDays && item.repeatDays.length ? item.repeatDays : [parseYmd(startDate).getDay()];
+      const isHoliday = !!item && item.category === HOLIDAY_CATEGORY;
       openModal(item ? '일정 수정' : '새 일정 등록', `
         <form onsubmit="saveSchedule(event, '${id}')" class="space-y-4">
           <div>
@@ -5494,7 +5576,7 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">날짜 (시작)</label>
-              <input type="date" required name="date" value="${item ? item.date : (defaultDate || state.selectedDate || TODAY)}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              <input type="date" required name="date" value="${startDate}" onchange="schDateChanged()" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">종료일 (여러 날일 때)</label>
@@ -5508,13 +5590,14 @@
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">분류</label>
-              <select name="category" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
-                ${SCHEDULE_CATEGORIES.map(c => `<option value="${c}" ${item && item.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+              <select name="category" onchange="schCategoryChanged(this)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                ${SCHEDULE_CATEGORIES.filter(c => c !== HOLIDAY_CATEGORY || isAdmin() || isHoliday).map(c => `<option value="${c}" ${item && item.category === c ? 'selected' : ''}>${c === HOLIDAY_CATEGORY ? '휴일 (관리자)' : c}</option>`).join('')}
               </select>
             </div>
           </div>
+          <p id="sch-holiday-note" class="${isHoliday ? '' : 'hidden'} text-[11px] text-rose-700 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">휴일로 등록한 날(종료일까지)은 공휴일과 똑같이 달력에 빨간 날로 나오고, 일보 미작성·연차 계산에서 빠지며, 반복 일정은 그 앞 근무일로 당겨집니다. 제목이 휴일 이름으로 표시됩니다(예: 임시공휴일).</p>
           ${item && item.auto === 'absence' ? '' : `
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+          <div id="sch-repeat-wrap" class="${isHoliday ? 'hidden' : ''} p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
             <label class="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer">
               <input type="checkbox" id="sch-repeat-on" ${item && item.repeat ? 'checked' : ''} onchange="document.getElementById('sch-repeat-box').classList.toggle('hidden', !this.checked)" class="rounded text-indigo-600" />
               반복
@@ -5522,7 +5605,7 @@
             <div id="sch-repeat-box" class="${item && item.repeat ? '' : 'hidden'} grid grid-cols-2 gap-3">
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">반복 주기</label>
-                <select name="repeat" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
+                <select name="repeat" onchange="schRepeatSummary()" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
                   ${REPEAT_OPTIONS.filter(o => o.v).map(o => `<option value="${o.v}" ${(item && item.repeat ? item.repeat : 'weekly') === o.v ? 'selected' : ''}>${o.label}</option>`).join('')}
                 </select>
               </div>
@@ -5530,7 +5613,18 @@
                 <label class="block text-xs font-semibold text-slate-600 mb-1">반복 종료일 (비우면 계속)</label>
                 <input type="date" name="repeatUntil" value="${item ? escapeHtml(item.repeatUntil || '') : ''}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white" />
               </div>
-              <p class="col-span-2 text-[11px] text-slate-400">시작 날짜의 요일·날짜를 기준으로 반복합니다. 반복 일정은 하루짜리로 저장되고, 종료일(여러 날) 칸은 쓰지 않습니다.</p>
+              <div id="sch-dow-box" class="col-span-2 ${!item || !item.repeat || item.repeat === 'weekly' || item.repeat === 'biweekly' ? '' : 'hidden'}">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">반복 요일 (여러 개 선택 가능)</label>
+                <div id="sch-dow-row" class="flex flex-wrap gap-1.5" ${item && item.repeatDays && item.repeatDays.length ? 'data-touched="1"' : ''}>
+                  ${DOW_ORDER.map(n => `<button type="button" data-dow="${n}" aria-pressed="${pickedDays.includes(n)}" onclick="schToggleDow(${n})" class="w-9 h-9 rounded-lg text-sm">${'일월화수목금토'[n]}</button>`).join('')}
+                </div>
+              </div>
+              <p id="sch-repeat-summary" class="col-span-2 text-xs font-semibold text-indigo-600"></p>
+              <label class="col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input type="checkbox" name="holidayShift" ${!item || item.holidayShift !== false ? 'checked' : ''} class="rounded text-indigo-600" />
+                공휴일·휴일에 걸리면 앞 근무일로 당기기
+              </label>
+              <p class="col-span-2 text-[11px] text-slate-400">매주·격주는 고른 요일마다, 매월은 시작 날짜의 날짜(일)마다 반복합니다. 반복 일정은 하루짜리로 저장되고, 종료일(여러 날) 칸은 쓰지 않습니다.</p>
             </div>
           </div>`}
           <div>
@@ -5546,24 +5640,32 @@
           </div>
         </form>
       `);
+      if (document.getElementById('sch-dow-row')) schPaintDays(pickedDays);
     }
 
     function saveSchedule(e, id) {
       e.preventDefault();
       const fd = new FormData(e.target);
       const prev = id ? state.schedules.find(s => s.id === id) : null;
-      const repeatOn = !!(document.getElementById('sch-repeat-on') || {}).checked;
+      const category = fd.get('category');
+      if (category === HOLIDAY_CATEGORY && !isAdmin()) return showToast('휴일은 관리자만 등록할 수 있습니다.', 'error');
+      const repeatOn = category !== HOLIDAY_CATEGORY && !!(document.getElementById('sch-repeat-on') || {}).checked;
       const repeat = repeatOn && REPEAT_KEYS.includes(fd.get('repeat')) ? fd.get('repeat') : '';
       const repeatUntil = repeat && DATE_RE.test(fd.get('repeatUntil') || '') ? fd.get('repeatUntil') : '';
       if (repeatUntil && repeatUntil < fd.get('date')) return showToast('반복 종료일이 시작 날짜보다 빠릅니다.', 'error');
+      const weeklyKind = repeat === 'weekly' || repeat === 'biweekly';
+      const repeatDays = weeklyKind ? schPickedDays() : [];
+      if (weeklyKind && !repeatDays.length) return showToast('반복 요일을 하나 이상 골라 주세요.', 'error');
       const data = {
         id: id || uid('s'),
         title: fd.get('title').trim(),
         date: fd.get('date'),
         endDate: !repeat && DATE_RE.test(fd.get('endDate') || '') && fd.get('endDate') > fd.get('date') ? fd.get('endDate') : '',
         repeat, repeatUntil,
+        repeatDays: repeatDays.sort(),
+        holidayShift: repeat ? !!fd.get('holidayShift') : true,
         time: fd.get('time').trim() || '종일',
-        category: fd.get('category'),
+        category,
         attendeeIds: prev ? prev.attendeeIds || [] : [],
         description: fd.get('description').trim(),
         auto: prev && prev.auto ? prev.auto : ''
@@ -6622,7 +6724,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     // =========================================================================
     function isWorkday(d) {
       const dow = parseYmd(d).getDay();
-      return dow !== 0 && dow !== 6 && !KR_HOLIDAYS[d];
+      return dow !== 0 && dow !== 6 && !holidayName(d);
     }
     function leaveDaysIn(memberId, from, to) {
       const days = new Map(); // 날짜별 한 번만 (일정이 겹쳐도 두 번 세지 않음)
