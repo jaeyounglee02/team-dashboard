@@ -2307,7 +2307,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261201-125405';
+    const APP_VERSION = '20261201-131142';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4727,6 +4727,85 @@
     // SW 개발 관리: 팀원이 만든 라이브러리·SW, 설명 문서(HTML), 재사용 기록
     // =========================================================================
     let swPasteHtml = ''; // '내용 붙여넣기'에서 받은 서식 있는 내용(HTML)
+    let swGithub = null;          // 서버가 GitHub에서 가져온 저장소 목록 (토큰은 서버에만 있음)
+    let swGithubLoading = false;
+    function swRepoKey(u) { return String(u || '').trim().toLowerCase().replace(/\.git$/, '').replace(/\/+$/, ''); }
+    function swGithubRepo(s) {
+      if (!swGithub || !Array.isArray(swGithub.repos) || !s.repo) return null;
+      const k = swRepoKey(s.repo);
+      return swGithub.repos.find(r => swRepoKey(r.url) === k) || null;
+    }
+    function ghAgo(iso) {
+      const t = Date.parse(iso);
+      if (!t) return '-';
+      const d = Math.floor((Date.now() - t) / 86400000);
+      return d <= 0 ? '오늘' : d < 30 ? d + '일 전' : d < 365 ? Math.floor(d / 30) + '달 전' : Math.floor(d / 365) + '년 전';
+    }
+    async function loadSwGithub(force) {
+      if (!chatAvailable() || swGithubLoading) return;
+      swGithubLoading = true;
+      if (force && state.activeTab === 'sw') renderAll();
+      try {
+        const api = getApiEndpoint();
+        const res = await fetch(api + (api.includes('?') ? '&' : '?') + 'action=github' + (force ? '&refresh=1' : '') + '&session=' + encodeURIComponent(auth.session), { cache: 'no-store' }).then(r => r.json());
+        if (res && !res.ok && handleAuthError(res)) return;
+        swGithub = res && res.ok && Array.isArray(res.repos) ? res : { ok: false, old: !!(res && res.ok), error: (res && res.error) || '' };
+      } catch (err) {
+        swGithub = { ok: false, error: err.message || '연결 오류' };
+      } finally {
+        swGithubLoading = false;
+        if (state.activeTab === 'sw') renderAll();
+      }
+    }
+    function renderSwGithubPanel() {
+      if (!swGithub && !swGithubLoading && chatAvailable()) setTimeout(() => loadSwGithub(false), 0);
+      const refresh = `<button type="button" onclick="loadSwGithub(true)" ${swGithubLoading ? 'disabled' : ''} class="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"><i data-lucide="refresh-cw" class="w-3.5 h-3.5 ${swGithubLoading ? 'animate-spin' : ''}"></i>새로고침</button>`;
+      const head = extra => `<div class="flex flex-wrap items-center gap-2 mb-3"><i data-lucide="folder-git-2" class="w-4 h-4 text-slate-700"></i><h3 class="text-sm font-bold text-slate-900">저장소 목록</h3>${extra}</div>`;
+      const wrap = inner => `<div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">${inner}</div>`;
+      const note = (cls, html) => `<p class="text-xs leading-relaxed ${cls} p-3 rounded-xl">${html}</p>`;
+      if (!chatAvailable()) return wrap(head('') + note('bg-slate-50 text-slate-500', '팀 서버에 로그인하면 GitHub 저장소 목록이 보입니다.'));
+      if (!swGithub) return wrap(head(refresh) + note('bg-slate-50 text-slate-400', 'GitHub에서 불러오는 중...'));
+      if (!swGithub.ok) return wrap(head(refresh) + note('bg-amber-50 text-amber-800', swGithub.old ? '서버(Code.gs)를 새 버전으로 배포해야 저장소 목록이 보입니다.' : '저장소 목록을 불러오지 못했습니다: ' + escapeHtml(swGithub.error || '')));
+      if (!swGithub.configured) return wrap(head(refresh) + note('bg-slate-50 text-slate-500', 'GitHub가 연결되지 않았습니다. Apps Script 스크립트 속성에 <b>GITHUB_TOKEN</b>을 넣으면 여기에 저장소 목록이 나옵니다.'));
+      if (swGithub.error) return wrap(head(refresh) + note('bg-amber-50 text-amber-800', '<b>GitHub 연결 문제</b> · ' + escapeHtml(swGithub.error)));
+      const repos = swGithub.repos;
+      if (!repos.length) return wrap(head(refresh) + note('bg-amber-50 text-amber-800', `GitHub에는 연결됐지만 가져온 저장소가 0개입니다. 토큰이 <b>조직 관리자 승인 대기(Pending)</b> 중이거나, 토큰을 만들 때 Resource owner를 <b>${escapeHtml(swGithub.org || '')}</b>로 고르지 않았을 수 있습니다.`));
+      const registered = new Map(state.swAssets.filter(s => s.repo).map(s => [swRepoKey(s.repo), s]));
+      const regCount = repos.filter(r => registered.has(swRepoKey(r.url))).length;
+      const at = new Date(swGithub.fetchedAt || Date.now());
+      const atLabel = `${ymd(at) === TODAY ? '' : (at.getMonth() + 1) + '/' + at.getDate() + ' '}${pad2(at.getHours())}:${pad2(at.getMinutes())}`;
+      const rows = repos.map(r => {
+        const s = registered.get(swRepoKey(r.url));
+        return `
+          <tr class="border-t border-slate-100 ${r.archived ? 'opacity-60' : ''}">
+            <td class="px-2 py-2 min-w-[170px]">
+              <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="font-semibold text-slate-900 hover:text-indigo-700 hover:underline">${escapeHtml(r.name)}</a>${r.archived ? ' <span class="text-[10px] px-1 py-px rounded bg-slate-100 text-slate-500 align-middle">보관됨</span>' : ''}
+              ${r.description ? `<p class="text-[11px] text-slate-500 line-clamp-1">${escapeHtml(r.description)}</p>` : ''}
+            </td>
+            <td class="px-2 py-2 text-xs text-slate-600 whitespace-nowrap hidden sm:table-cell">${escapeHtml(r.language || '-')}</td>
+            <td class="px-2 py-2 text-xs text-slate-600 whitespace-nowrap hidden md:table-cell">${escapeHtml(r.release || '-')}</td>
+            <td class="px-2 py-2 text-xs text-slate-600 whitespace-nowrap" title="${escapeHtml(r.pushedAt)}">${ghAgo(r.pushedAt)}</td>
+            <td class="px-2 py-2 text-right whitespace-nowrap">${s
+              ? `<button type="button" onclick="openSwDetail('${s.id}')" class="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold">등록됨 · 재사용 ${swReuseCount(s)}</button>`
+              : `<button type="button" onclick="swRegisterRepo('${escapeHtml(r.fullName)}')" class="px-2 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">SW로 등록</button>`}</td>
+          </tr>`;
+      }).join('');
+      return wrap(head(`<span class="text-xs text-slate-500">${repos.length}개 · 등록 ${regCount}개 · ${atLabel} 기준</span>${refresh}`) + `
+        <div class="overflow-x-auto -mx-2">
+          <table class="w-full text-sm">
+            <thead><tr class="text-[11px] text-slate-400 text-left">
+              <th class="px-2 py-1 font-semibold">저장소</th><th class="px-2 py-1 font-semibold hidden sm:table-cell">언어</th>
+              <th class="px-2 py-1 font-semibold hidden md:table-cell">최신 버전</th><th class="px-2 py-1 font-semibold">최근 커밋</th><th class="px-2 py-1"></th>
+            </tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`);
+    }
+    function swRegisterRepo(fullName) {
+      const r = swGithub && Array.isArray(swGithub.repos) ? swGithub.repos.find(x => x.fullName === fullName) : null;
+      if (!r) return;
+      openSwModal('', { name: r.name, repo: r.url, summary: r.description, language: r.language, version: String(r.release || '').replace(/^v/i, '') });
+    }
     function getSw(id) { return state.swAssets.find(s => s.id === id) || null; }
     function swReuseCount(s) { return (s.logs || []).filter(l => SW_REUSE_TYPES.includes(l.type)).length; }
     function swRepoLabel(url) { return String(url || '').replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\.git$/i, '').replace(/\/$/, ''); }
@@ -4764,6 +4843,7 @@
               <button type="button" onclick="openSwModal()" class="${btn} bg-indigo-600 hover:bg-indigo-700 text-white"><i data-lucide="plus" class="w-4 h-4"></i>SW 등록</button>
             </div>
           </div>
+          ${renderSwGithubPanel()}
           <div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center gap-2">
             <input type="search" data-keep="sw-search" value="${escapeHtml(state.swQuery || '')}" oninput="state.swQuery = this.value; keepInputNext = 'sw-search'; renderAll()" placeholder="이름·설명·언어·담당자 검색" class="flex-1 min-w-[180px] text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none" />
             <select onchange="state.swSort = this.value; renderAll()" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 outline-none">
@@ -4781,6 +4861,7 @@
       const n = swReuseCount(s);
       const last = (s.logs || []).slice(-1)[0];
       const docs = (s.attachments || []).length;
+      const gh = swGithubRepo(s);
       return `
         <div onclick="openSwDetail('${s.id}')" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 hover:border-indigo-300 hover:shadow-md cursor-pointer transition flex flex-col gap-2.5 min-w-0">
           <div class="flex items-start gap-3">
@@ -4801,6 +4882,7 @@
             ${s.language ? `<span class="inline-flex items-center gap-1"><i data-lucide="code" class="w-3.5 h-3.5"></i>${escapeHtml(s.language)}</span>` : ''}
             <span class="inline-flex items-center gap-1"><i data-lucide="user" class="w-3.5 h-3.5"></i>${escapeHtml(swOwners(s))}</span>
             ${docs ? `<span class="inline-flex items-center gap-1"><i data-lucide="file-code" class="w-3.5 h-3.5"></i>문서 ${docs}</span>` : ''}
+            ${gh ? `<span class="inline-flex items-center gap-1" title="GitHub 최근 커밋 ${escapeHtml(gh.pushedAt)}"><i data-lucide="git-commit-horizontal" class="w-3.5 h-3.5"></i>커밋 ${ghAgo(gh.pushedAt)}${gh.release ? ' · ' + escapeHtml(gh.release) : ''}</span>` : ''}
           </div>
           <div class="mt-auto pt-2 border-t border-slate-100 flex items-center gap-2 text-[11px] min-w-0">
             ${s.repo ? `<a href="${escapeHtml(s.repo)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="${escapeHtml(s.repo)}" class="inline-flex items-center gap-1 min-w-0 text-slate-700 hover:text-indigo-700 hover:underline"><i data-lucide="git-branch" class="w-3.5 h-3.5 shrink-0"></i><span class="truncate">${escapeHtml(swRepoLabel(s.repo))}</span></a>` : '<span class="text-slate-400">Git 주소 없음</span>'}
@@ -4914,9 +4996,9 @@
       showToast(SW_REUSE_TYPES.includes(type) ? `재사용 기록을 남겼습니다. (모두 ${swReuseCount(getSw(id))}회)` : '기록을 남겼습니다.', 'success');
     }
 
-    function openSwModal(id = '') {
+    function openSwModal(id = '', preset = {}) {
       const item = id ? getSw(id) : null;
-      const v = item || { name: '', kind: SW_KINDS[0], status: '사용 중', repo: '', language: '', version: '', ownerIds: myMemberId() ? [myMemberId()] : [], summary: '', attachments: [] };
+      const v = item || { name: '', kind: SW_KINDS[0], status: '사용 중', repo: '', language: '', version: '', ownerIds: myMemberId() ? [myMemberId()] : [], summary: '', attachments: [], ...preset };
       poolDraft = clone(v.attachments || []);
       swPasteHtml = '';
       const sel = (name, list, cur) => `<select name="${name}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${list.map(x => `<option ${x === cur ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
