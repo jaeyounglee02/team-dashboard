@@ -96,6 +96,7 @@
       <a href="#menus">4. 메뉴별 사용법</a>
       <a class="sub" href="#overview">팀 현황</a>
       <a class="sub" href="#notices">공지·News</a>
+      <a class="sub" href="#polls">투표</a>
       <a class="sub" href="#schedule">일정 관리</a>
       <a class="sub" href="#issues">이슈 트래킹</a>
       <a class="sub" href="#daily">일간보고 (3장)</a>
@@ -228,6 +229,7 @@
           <tr><td>이슈</td><td>나에게 새로 배정되었거나, 내 이슈의 <b>상태가 바뀌었을 때</b></td></tr>
           <tr><td>프로젝트</td><td>담당자로 추가되었을 때</td></tr>
           <tr><td>공지</td><td>다른 사람이 새 공지를 올렸을 때 (<span class="tag">중요</span> 공지가 위로)</td></tr>
+          <tr><td>투표</td><td>진행 중인 투표에 아직 참여하지 않았을 때 (투표하면 사라짐)</td></tr>
           <tr><td>기한 지남</td><td>기한이 지난 내 할 일·이슈 (하루에 한 번)</td></tr>
           <tr><td>@멘션</td><td>대화방에서 나를 부른 메시지가 있을 때 (누르면 대화방이 열림)</td></tr>
         </table></div>
@@ -344,6 +346,22 @@
           <li><span class="btn">글쓰기</span>로 공지를 올립니다. 분류: <span class="tag">공지</span><span class="tag">News</span><span class="tag">행사·교육</span><span class="tag">기타</span></li>
           <li>중요한 글은 위에 고정할 수 있습니다. 본인 글만 고치거나 지울 수 있습니다.</li>
           <li><b>게시 종료일</b>(선택): 날짜를 넣으면 <b>그날까지만</b> 팀 현황 공지 칸과 알림에 나오고, 목록에 <span class="tag">~12/3까지</span>처럼 표시됩니다. 종료일이 지나면 팀 현황·알림에서 빠지고 '중요' 고정도 풀립니다. 글은 지워지지 않고 공지·News 메뉴에 흐리게 <span class="tag">게시 끝남</span>으로 남습니다. 비워 두면 계속 게시됩니다.</li>
+          <li>위쪽 <span class="btn">공지·News</span> <span class="btn">투표</span> 탭으로 공지 목록과 투표를 오갑니다.</li>
+        </ul>
+
+        <h3 id="polls">투표 (공지·News 안)</h3>
+        <ul>
+          <li>공지·News 메뉴 위의 <span class="btn">투표</span> 탭에서 봅니다. 아직 참여하지 않은 투표가 있으면 탭과 왼쪽 메뉴에 <span class="tag">투표 1</span>처럼 빨간 숫자가 붙고, 팀 현황 공지 칸과 🔔 알림에도 나옵니다.</li>
+          <li><span class="btn">투표 만들기</span>: 제목, 설명(선택), 선택지(2개 이상, 최대 20개), 마감일을 넣습니다. 누구나 만들 수 있습니다.
+            <ul>
+              <li><b>여러 개 고를 수 있음</b>: 체크하면 복수 선택, 아니면 하나만 고릅니다.</li>
+              <li><b>익명</b>: 누가 무엇을 골랐는지, 누가 아직 안 했는지 화면에 보이지 않고 표 수만 나옵니다. 단, 팀 시트에는 기록이 남습니다(화면에서만 숨김).</li>
+              <li><b>투표하기 전에도 결과 보기</b>: 체크하지 않으면 투표한 뒤에야 결과가 보입니다.</li>
+            </ul>
+          </li>
+          <li>선택지를 고르고 <span class="btn">투표하기</span>. 마감 전에는 <span class="btn">표 바꾸기</span>로 바꿀 수 있습니다. 각자 <b>본인 표만</b> 바꿀 수 있습니다.</li>
+          <li><b>마감일</b>까지 투표할 수 있고, 다음 날 자동으로 마감됩니다. 비워 두면 만든 사람이 <span class="btn">마감하기</span>를 눌러 닫습니다. 마감되면 표를 바꿀 수 없고 결과(1등 🏆)만 남습니다.</li>
+          <li><span class="btn">수정</span> <span class="btn">마감하기</span>/<span class="btn">다시 열기</span> <span class="btn">삭제</span>는 <b>만든 사람과 관리자</b>만 보입니다. 선택지를 빼면 그 선택지에 들어간 표도 사라집니다.</li>
         </ul>
 
         <h3 id="schedule">일정 관리</h3>

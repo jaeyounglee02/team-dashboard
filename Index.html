@@ -258,7 +258,7 @@
     const API_KEY_STORAGE = 'teamhub_api_key_v1';
     const AUTO_REFRESH_MS = 60000;
 
-    const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets'];
+    const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
     const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
@@ -1009,6 +1009,24 @@
         authorId: idOr(k.authorId), updatedAt: dateOr(k.updatedAt), pinned: k.pinned === true, content: str(k.content),
         attachments: attachList(k.attachments)
       }),
+      polls: p => {
+        const options = (Array.isArray(p.options) ? p.options : []).filter(o => o && typeof o === 'object' && ID_RE.test(str(o.id))).slice(0, 20)
+          .map(o => ({ id: str(o.id), text: str(o.text).slice(0, 100) }));
+        const ids = new Set(options.map(o => o.id));
+        const votes = {};
+        if (p.votes && typeof p.votes === 'object' && !Array.isArray(p.votes)) {
+          Object.keys(p.votes).forEach(k => {
+            if (!ID_RE.test(k) || k === '__proto__') return;
+            const v = [...new Set(idList(p.votes[k]))].filter(x => ids.has(x));
+            if (v.length) votes[k] = p.multi === true ? v : v.slice(0, 1);
+          });
+        }
+        return {
+          id: p.id, title: str(p.title).slice(0, 150), desc: str(p.desc).slice(0, 1000), options, votes,
+          multi: p.multi === true, anonymous: p.anonymous === true, showBefore: p.showBefore === true, closed: p.closed === true,
+          endDate: dateOr(p.endDate), authorId: idOr(p.authorId), date: dateOr(p.date), updatedAt: dateOr(p.updatedAt)
+        };
+      },
       notices: n => ({
         id: n.id, title: str(n.title), category: NOTICE_CATEGORIES.includes(str(n.category)) ? str(n.category) : '공지',
         authorId: idOr(n.authorId), date: dateOr(n.date), updatedAt: dateOr(n.updatedAt), important: n.important === true,
@@ -2349,7 +2367,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261201-161204';
+    const APP_VERSION = '20261202-093139';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2551,6 +2569,7 @@
       };
 
       const checkCount = computeOverview().checkCount;
+      const pollTodo = pendingPolls().length;
       const urgentIssues = state.issues.filter(i => !ISSUE_CLOSED.includes(i.status) && i.severity === '긴급').length;
       nav.innerHTML = NAV_ITEMS.map(item => {
         const active = state.activeTab === item.id;
@@ -2566,6 +2585,19 @@
               <span class="truncate">${item.label}</span>
             </span>
             <span class="ml-2 px-2 py-0.5 text-[11px] rounded-full bg-amber-100 text-amber-800 font-semibold whitespace-nowrap" title="가입 요청">요청 ${auth.joinRequests.length}</span>
+          </button>`;
+        }
+        if (item.id === 'notices' && pollTodo) {
+          return `
+          <button type="button" onclick="setActiveTab('notices')"
+            class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${
+              active ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }">
+            <span class="flex items-center gap-2.5 truncate">
+              <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}"></i>
+              <span class="truncate">${item.label}</span>
+            </span>
+            <span class="ml-2 px-2 py-0.5 text-[11px] rounded-full bg-rose-100 text-rose-700 font-semibold whitespace-nowrap" title="참여하지 않은 투표">투표 ${pollTodo}</span>
           </button>`;
         }
         if (item.id === 'overview') {
@@ -2901,6 +2933,9 @@
       state.notices.forEach(n => {
         if (n.authorId === me || (n.date || '') < since || noticeEnded(n)) return;
         out.push({ key: 'nt:' + n.id, group: 'nt', icon: 'megaphone', color: 'text-amber-600', label: noticePinned(n) ? '중요 공지' : '공지', text: n.title, sub: shortDate(n.date), due: '', go: `openNoticeModal('${n.id}')`, quiet: !noticePinned(n) });
+      });
+      pendingPolls().forEach(p => {
+        out.push({ key: 'pl:' + p.id, group: 'pl', icon: 'vote', color: 'text-violet-600', label: '투표 (미참여)', text: p.title, sub: getMember(p.authorId).name, due: p.endDate, go: `openPoll('${p.id}')` });
       });
       return out;
     }
@@ -4120,6 +4155,305 @@
     }
     function setNoticeFilter(cat) { noticeFilter = cat; renderAll(); }
 
+    // 9-2. 투표 (공지·News 하위 탭)
+    let noticeView = 'notices';     // 'notices' | 'polls'
+    let pollFilter = '진행 중';     // '진행 중' | '마감' | '전체'
+    const pollEditing = new Set();  // [표 바꾸기]를 누른 투표
+    let pollFocusId = '';
+    function setNoticeView(v) { noticeView = v; renderAll(); }
+    function setPollFilter(f) { pollFilter = f; renderAll(); }
+    function pollEnded(p) { return p.closed || (!!p.endDate && p.endDate < TODAY); }
+    function myPollVote(p) { const me = myMemberId(); return (me && p.votes[me]) || []; }
+    function pollCanManage(p) { return isAdmin() || (!!myMemberId() && p.authorId === myMemberId()); }
+    function pendingPolls() {
+      if (!myMemberId()) return [];
+      return (state.polls || []).filter(p => !pollEnded(p) && !myPollVote(p).length);
+    }
+    function sortedPolls(list) {
+      // 진행 중(마감 가까운 순) → 마감(최근 순)
+      return [...list].sort((a, b) => (pollEnded(a) ? 1 : 0) - (pollEnded(b) ? 1 : 0)
+        || (pollEnded(a) ? (b.endDate || b.date || '').localeCompare(a.endDate || a.date || '') : (a.endDate || '9999').localeCompare(b.endDate || '9999'))
+        || (b.date || '').localeCompare(a.date || ''));
+    }
+    function openPoll(id) {
+      const p = (state.polls || []).find(x => x.id === id);
+      if (!p) return;
+      state.activeTab = 'notices';
+      noticeView = 'polls';
+      pollFilter = pollEnded(p) ? '마감' : '진행 중';
+      pollFocusId = id;
+      saveUi();
+      renderAll();
+      const el = document.getElementById('poll-' + id);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => { pollFocusId = ''; }, 0);
+    }
+
+    function noticeSubTabs() {
+      const todo = pendingPolls().length;
+      const tab = (v, label, extra = '') => `<button type="button" onclick="setNoticeView('${v}')" class="px-4 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition ${noticeView === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${label}${extra}</button>`;
+      return `
+        <div class="inline-flex p-1 rounded-xl bg-slate-200/70">
+          ${tab('notices', '공지·News')}
+          ${tab('polls', '투표', todo ? ` <span class="px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold" title="참여하지 않은 투표">${todo}</span>` : '')}
+        </div>`;
+    }
+
+    function renderPolls() {
+      const all = state.polls || [];
+      const openCount = all.filter(p => !pollEnded(p)).length;
+      const list = sortedPolls(all.filter(p => pollFilter === '전체' || (pollFilter === '마감' ? pollEnded(p) : !pollEnded(p))));
+      const btn = (f, label) => `<button type="button" onclick="setPollFilter('${f}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${pollFilter === f ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${label}</button>`;
+      return `
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-1.5">
+            ${btn('진행 중', `진행 중 ${openCount}`)}${btn('마감', `마감 ${all.length - openCount}`)}${btn('전체', '전체')}
+          </div>
+          <button type="button" onclick="openPollModal()" class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition shrink-0">
+            <i data-lucide="vote" class="w-4 h-4"></i> 투표 만들기
+          </button>
+        </div>
+        <div class="space-y-4">
+          ${list.length ? list.map(renderPollCard).join('') : `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">${all.length ? '이 목록에 투표가 없습니다.' : '아직 투표가 없습니다. [투표 만들기]로 첫 투표를 올려 보세요.'}</div>`}
+        </div>`;
+    }
+
+    function renderPollCard(p) {
+      const me = myMemberId();
+      const ended = pollEnded(p);
+      const mine = myPollVote(p);
+      const voted = mine.length > 0;
+      const editing = !ended && voted && pollEditing.has(p.id);
+      const showForm = !ended && !!me && (!voted || editing);
+      const showResult = ended || voted || p.showBefore;
+      const voters = Object.keys(p.votes);
+      const total = state.members.length;
+      const counts = {};
+      p.options.forEach(o => { counts[o.id] = []; });
+      voters.forEach(m => p.votes[m].forEach(o => { if (counts[o]) counts[o].push(m); }));
+      const maxCount = Math.max(0, ...p.options.map(o => counts[o.id].length));
+      const names = ids => ids.map(id => escapeHtml(getMember(id).name)).join(', ');
+      const missing = state.members.filter(m => !p.votes[m.id]).map(m => m.id);
+      const dLeft = p.endDate ? daysUntil(p.endDate) : null;
+      const pending = !ended && !!me && !voted;
+      const marks = [
+        pending ? '<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold whitespace-nowrap">미참여</span>' : '',
+        !ended && voted ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold whitespace-nowrap">참여함</span>' : '',
+        ended ? '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold whitespace-nowrap">마감</span>' : '',
+        p.multi ? '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold whitespace-nowrap">복수 선택</span>' : '',
+        p.anonymous ? '<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 text-[10px] font-bold whitespace-nowrap">익명</span>' : ''
+      ].join('');
+      const due = ended
+        ? (p.closed ? '마감됨' : `${shortDate(p.endDate)} 마감`)
+        : (p.endDate ? `${dLeft === 0 ? '오늘' : 'D-' + dLeft} · ${shortDate(p.endDate)} 마감` : '마감일 없음');
+      const resultRows = p.options.map(o => {
+        const c = counts[o.id].length;
+        const pct = voters.length ? Math.round(c / voters.length * 100) : 0;
+        const picked = mine.includes(o.id);
+        const top = ended && c > 0 && c === maxCount;
+        return `
+          <div>
+            <div class="flex justify-between gap-3 text-xs mb-1">
+              <span class="${picked ? 'font-semibold text-indigo-700' : 'font-medium text-slate-700'} flex items-center gap-1 min-w-0">${picked ? '<i data-lucide="check-circle-2" class="w-3.5 h-3.5 shrink-0"></i>' : ''}${top ? '<i data-lucide="trophy" class="w-3.5 h-3.5 text-amber-500 shrink-0"></i>' : ''}<span class="truncate">${escapeHtml(o.text)}</span>${picked ? '<span class="shrink-0 font-normal text-indigo-500">(내 선택)</span>' : ''}</span>
+              <span class="text-slate-500 whitespace-nowrap">${c}표${c ? ' · ' + pct + '%' : ''}</span>
+            </div>
+            <div class="h-2.5 rounded-full bg-slate-100"><div class="h-2.5 rounded-full ${picked ? 'bg-indigo-500' : top ? 'bg-amber-400' : 'bg-slate-400'}" style="width:${pct}%"></div></div>
+            ${!p.anonymous && c ? `<p class="text-[11px] text-slate-400 mt-0.5">${names(counts[o.id])}</p>` : ''}
+          </div>`;
+      }).join('');
+      const formRows = p.options.map(o => {
+        const on = mine.includes(o.id);
+        const c = counts[o.id].length;
+        return `
+          <label class="flex items-center gap-2.5 px-3 py-2 rounded-lg border cursor-pointer text-sm transition has-[:checked]:border-indigo-300 has-[:checked]:bg-indigo-50 border-slate-200 hover:border-indigo-200">
+            <input type="${p.multi ? 'checkbox' : 'radio'}" name="opt" value="${o.id}" ${on ? 'checked' : ''} class="accent-indigo-600" />
+            <span class="flex-1 min-w-0 break-words">${escapeHtml(o.text)}</span>
+            ${p.showBefore ? `<span class="text-[11px] text-slate-400 whitespace-nowrap">${c}표</span>` : ''}
+          </label>`;
+      }).join('');
+      const manage = pollCanManage(p) ? `
+        <button type="button" onclick="openPollModal('${p.id}')" class="px-2.5 py-1 rounded-lg font-medium text-slate-600 hover:bg-slate-100">수정</button>
+        ${p.closed ? `<button type="button" onclick="togglePollClosed('${p.id}')" class="px-2.5 py-1 rounded-lg font-medium text-slate-600 hover:bg-slate-100">다시 열기</button>`
+          : !ended ? `<button type="button" onclick="togglePollClosed('${p.id}')" class="px-2.5 py-1 rounded-lg font-medium text-slate-600 hover:bg-slate-100">마감하기</button>` : ''}
+        <button type="button" onclick="deleteItem('polls', '${p.id}')" class="px-2.5 py-1 rounded-lg font-medium text-rose-600 hover:bg-rose-50">삭제</button>` : '';
+      return `
+        <div id="poll-${p.id}" class="bg-white rounded-2xl shadow-sm p-5 ${pending ? 'border-2 border-rose-200' : 'border border-slate-200'} ${ended ? 'opacity-80' : ''} ${pollFocusId === p.id ? 'ring-2 ring-indigo-400' : ''}">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-1 sm:gap-3">
+            <div class="flex items-center gap-2 flex-wrap min-w-0">${marks}<h4 class="text-sm font-bold text-slate-900 break-words">${escapeHtml(p.title)}</h4></div>
+            <span class="text-xs whitespace-nowrap ${!ended && dLeft !== null && dLeft <= 3 ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${due}</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">${escapeHtml(getMember(p.authorId).name)} · ${p.date ? shortDate(p.date) : ''}${p.desc ? ' · ' : ''}<span class="whitespace-pre-line">${escapeHtml(p.desc)}</span></p>
+          ${showForm ? `
+            <form onsubmit="votePoll(event, '${p.id}')" class="mt-3 space-y-2">
+              ${formRows}
+              <div class="flex items-center justify-between gap-2 pt-1">
+                <p class="text-[11px] text-slate-400">${p.multi ? '여러 개 고를 수 있습니다 · ' : ''}${showResult && !editing ? '' : '투표하면 결과가 보입니다 · '}${voters.length}/${total}명 참여</p>
+                <div class="flex gap-1.5">
+                  ${editing ? `<button type="button" onclick="pollEditing.delete('${p.id}'); renderAll()" class="px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">취소</button>` : ''}
+                  <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">${editing ? '표 바꾸기' : '투표하기'}</button>
+                </div>
+              </div>
+            </form>` : ''}
+          ${!showForm && showResult ? `<div class="mt-3 space-y-2.5">${resultRows}</div>` : ''}
+          ${!showForm && !showResult && !me ? '<p class="mt-3 text-xs text-slate-400">로그인한 팀원만 투표할 수 있습니다.</p>' : ''}
+          ${!showForm ? `
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <p class="text-slate-500">${voters.length}/${total}명 참여${!p.anonymous && missing.length && !ended ? ` · <span class="text-amber-600 font-semibold">미참여: ${names(missing)}</span>` : ''}</p>
+              <div class="flex gap-1">
+                ${!ended && voted ? `<button type="button" onclick="pollEditing.add('${p.id}'); renderAll()" class="px-2.5 py-1 rounded-lg font-medium text-slate-600 hover:bg-slate-100">표 바꾸기</button>` : ''}
+                ${manage}
+              </div>
+            </div>` : manage ? `<div class="mt-2 flex justify-end gap-1 text-xs">${manage}</div>` : ''}
+        </div>`;
+    }
+
+    function votePoll(e, id) {
+      e.preventDefault();
+      const p = (state.polls || []).find(x => x.id === id);
+      const me = myMemberId();
+      if (!p || !me) return showToast('로그인한 팀원만 투표할 수 있습니다.', 'error');
+      if (pollEnded(p)) return showToast('마감된 투표입니다.', 'error');
+      const picked = [...e.target.querySelectorAll('input[name="opt"]:checked')].map(x => x.value);
+      if (!picked.length) return showToast('하나 이상 고르세요.', 'error');
+      const changed = myPollVote(p).length > 0;
+      const item = clone(p);
+      item.votes[me] = p.multi ? picked : picked.slice(0, 1);
+      if (!commit([{ op: 'upsert', collection: 'polls', item }])) return;
+      pollEditing.delete(id);
+      renderAll();
+      showToast(changed ? '표를 바꿨습니다.' : '투표했습니다.', 'success');
+    }
+
+    function togglePollClosed(id) {
+      const p = (state.polls || []).find(x => x.id === id);
+      if (!p || !pollCanManage(p)) return;
+      const reopen = p.closed;
+      askConfirm({
+        title: reopen ? '투표 다시 열기' : '투표 마감',
+        message: reopen
+          ? `"${p.title}"\n\n투표를 다시 열까요?${p.endDate && p.endDate < TODAY ? '\n마감일이 지났으니 [수정]에서 마감일도 바꿔 주세요.' : ''}`
+          : `"${p.title}"\n\n지금 마감할까요? 마감하면 더 이상 투표하거나 표를 바꿀 수 없습니다.`,
+        confirmLabel: reopen ? '다시 열기' : '마감하기',
+        danger: !reopen,
+        onConfirm: () => {
+          const item = { ...clone(p), closed: !reopen, updatedAt: TODAY };
+          if (!commit([{ op: 'upsert', collection: 'polls', item }])) return;
+          renderAll();
+          showToast(reopen ? '투표를 다시 열었습니다.' : '투표를 마감했습니다.', 'info');
+        }
+      });
+    }
+
+    function pollOptionRow(o = { id: '', text: '' }) {
+      return `
+        <div class="poll-opt flex gap-1.5">
+          <input name="opt" data-oid="${escapeHtml(o.id)}" maxlength="100" value="${escapeHtml(o.text)}" placeholder="선택지" class="flex-1 border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+          <button type="button" onclick="removePollOption(this)" class="px-2 text-slate-400 hover:text-rose-600" title="선택지 빼기"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>`;
+    }
+    function addPollOption() {
+      const box = document.getElementById('poll-opts');
+      if (!box) return;
+      if (box.querySelectorAll('.poll-opt').length >= 20) return showToast('선택지는 20개까지입니다.', 'error');
+      box.insertAdjacentHTML('beforeend', pollOptionRow());
+      lucide.createIcons();
+      const inputs = box.querySelectorAll('input[name="opt"]');
+      inputs[inputs.length - 1].focus();
+    }
+    function removePollOption(btn) {
+      const box = document.getElementById('poll-opts');
+      if (box.querySelectorAll('.poll-opt').length <= 2) return showToast('선택지는 2개 이상이어야 합니다.', 'error');
+      btn.closest('.poll-opt').remove();
+    }
+
+    function openPollModal(id = '') {
+      const p = id ? (state.polls || []).find(x => x.id === id) : null;
+      if (p && !pollCanManage(p)) return showToast('만든 사람과 관리자만 수정할 수 있습니다.', 'error');
+      const opts = p ? p.options : [{ id: '', text: '' }, { id: '', text: '' }, { id: '', text: '' }];
+      const hasVotes = p && Object.keys(p.votes).length;
+      openModal(p ? '투표 수정' : '투표 만들기', `
+        <form onsubmit="savePoll(event, '${id}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">제목 *</label>
+            <input required name="title" maxlength="150" value="${p ? escapeHtml(p.title) : ''}" placeholder="예: 12월 팀 회식 날짜" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">설명 <span class="font-normal text-slate-400">(선택)</span></label>
+            <textarea name="desc" rows="2" maxlength="1000" placeholder="예: 가능한 날을 모두 골라 주세요." class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${p ? escapeHtml(p.desc) : ''}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">선택지 * <span class="font-normal text-slate-400">(2개 이상)</span></label>
+            <div id="poll-opts" class="space-y-1.5">${opts.map(pollOptionRow).join('')}</div>
+            <button type="button" onclick="addPollOption()" class="mt-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800">+ 선택지 추가</button>
+            ${hasVotes ? '<p class="text-[11px] text-amber-600 mt-1">이미 투표한 사람이 있습니다. 선택지를 빼면 그 선택지에 들어간 표도 사라집니다.</p>' : ''}
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">마감일 <span class="font-normal text-slate-400">(그날까지 투표, 비우면 직접 마감)</span></label>
+            <input type="date" name="endDate" value="${p ? escapeHtml(p.endDate) : addDays(TODAY, 3)}" class="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div class="space-y-1.5 text-[13px] text-slate-700">
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="multi" ${p && p.multi ? 'checked' : ''} class="accent-indigo-600" /> 여러 개 고를 수 있음</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="anonymous" ${p && p.anonymous ? 'checked' : ''} class="accent-indigo-600" /> 익명 (누가 골랐는지 숨김)</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" name="showBefore" ${p && p.showBefore ? 'checked' : ''} class="accent-indigo-600" /> 투표하기 전에도 결과 보기</label>
+          </div>
+          <p class="text-[11px] text-slate-400">익명이어도 시트에는 누가 투표했는지 기록이 남습니다. 화면에서만 이름을 숨깁니다.</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
+            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">${p ? '저장' : '올리기'}</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function savePoll(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const prev = id ? (state.polls || []).find(x => x.id === id) : null;
+      const seen = new Set();
+      const options = [...e.target.querySelectorAll('input[name="opt"]')]
+        .map(inp => ({ id: inp.dataset.oid || uid('o'), text: inp.value.trim() }))
+        .filter(o => o.text && !seen.has(o.text) && seen.add(o.text));
+      if (options.length < 2) return showToast('서로 다른 선택지를 2개 이상 넣어 주세요.', 'error');
+      const endDate = DATE_RE.test(fd.get('endDate') || '') ? fd.get('endDate') : '';
+      if (!prev && endDate && endDate < TODAY) return showToast('마감일이 오늘보다 앞입니다.', 'error');
+      const multi = fd.get('multi') === 'on';
+      const ids = new Set(options.map(o => o.id));
+      const votes = {};
+      Object.entries(prev ? prev.votes : {}).forEach(([m, v]) => {
+        const keep = v.filter(x => ids.has(x));
+        if (keep.length) votes[m] = multi ? keep : keep.slice(0, 1);
+      });
+      const data = {
+        id: id || uid('pl'),
+        title: fd.get('title').trim(),
+        desc: (fd.get('desc') || '').trim(),
+        options, votes, multi,
+        anonymous: fd.get('anonymous') === 'on',
+        showBefore: fd.get('showBefore') === 'on',
+        closed: prev ? prev.closed : false,
+        endDate,
+        authorId: prev ? prev.authorId : myMemberId(),
+        date: prev && prev.date ? prev.date : TODAY,
+        updatedAt: TODAY
+      };
+      if (saveItem('polls', data, 'start', prev ? '투표를 고쳤습니다.' : '투표를 올렸습니다.')) {
+        noticeView = 'polls';
+        if (!prev) pollFilter = '진행 중';
+        renderAll();
+      }
+    }
+
+    function renderOverviewPolls() {
+      const todo = pendingPolls();
+      if (!todo.length) return '';
+      return `
+        <button type="button" onclick="openPoll('${todo[0].id}')" class="w-full mb-3 flex items-center gap-2 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:border-rose-300 text-left">
+          <i data-lucide="vote" class="w-4 h-4 text-rose-600 shrink-0"></i>
+          <span class="text-xs font-semibold text-rose-800 truncate">참여하지 않은 투표 ${todo.length}건 · ${escapeHtml(todo[0].title)}${todo.length > 1 ? ' 외' : ''}</span>
+          <span class="ml-auto text-xs text-rose-700 shrink-0">투표하기 →</span>
+        </button>`;
+    }
+
     function renderOverviewNotices() {
       const list = sortedNotices(state.notices.filter(n => !noticeEnded(n))).slice(0, OVERVIEW_NOTICE_COUNT);
       return `
@@ -4131,6 +4465,7 @@
             <button type="button" onclick="openNoticeEditModal()" class="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 shrink-0"><i data-lucide="pen-line" class="w-3.5 h-3.5"></i>글쓰기</button>
             <button type="button" onclick="setActiveTab('notices')" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 shrink-0">전체 ${state.notices.length}개 →</button>
           </div>
+          ${renderOverviewPolls()}
           <div class="divide-y divide-slate-100">
             ${list.length ? list.map(n => `
               <div onclick="openNoticeModal('${n.id}')" class="flex items-center gap-2.5 px-2 py-2 -mx-2 rounded-lg hover:bg-slate-50 cursor-pointer">
@@ -4147,9 +4482,11 @@
     }
 
     function renderNotices() {
+      if (noticeView === 'polls') return `<div class="space-y-4">${noticeSubTabs()}${renderPolls()}</div>`;
       const cats = ['전체', ...NOTICE_CATEGORIES];
       const list = sortedNotices(state.notices.filter(n => noticeFilter === '전체' || n.category === noticeFilter));
       return `
+        ${noticeSubTabs()}
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex flex-wrap gap-1.5">
             ${cats.map(c => `<button type="button" onclick="setNoticeFilter('${c}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${noticeFilter === c ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${c}</button>`).join('')}
@@ -8401,7 +8738,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     const COLLECTION_LABELS = {
       members: '팀원', projects: '프로젝트', weeklyReports: '주간보고',
       dailyReports: '일간보고', schedules: '일정', knowledgePool: '업무 Pool 문서', notices: '공지·News',
-      tripPlans: '출장 계획', tripSites: '출장 사이트', tripStaffing: '월별 인력 현황', issues: '이슈', parts: 'Parts', meetings: '회의록', swAssets: 'SW'
+      tripPlans: '출장 계획', tripSites: '출장 사이트', tripStaffing: '월별 인력 현황', issues: '이슈', parts: 'Parts', meetings: '회의록', swAssets: 'SW', polls: '투표'
     };
 
     function describeItem(collectionKey, item) {
@@ -8760,6 +9097,11 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       state.notices.forEach(n => {
         if (n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)) {
           hits.push({ type: '공지·News', title: n.title, action: `setActiveTab('notices'); openNoticeModal('${n.id}')` });
+        }
+      });
+      (state.polls || []).forEach(p => {
+        if ([p.title, p.desc, ...p.options.map(o => o.text)].join(' ').toLowerCase().includes(q)) {
+          hits.push({ type: '투표', title: p.title, action: `openPoll('${p.id}')` });
         }
       });
       state.schedules.forEach(s => {
