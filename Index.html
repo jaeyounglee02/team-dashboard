@@ -261,7 +261,7 @@
 
     const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
-    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
+    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
     const AWAY_STATUSES = ['국내 출장 중', '해외 출장 중', '외근'];
     // SW 개발 관리 (팀원이 만든 라이브러리·SW + 재사용 기록)
@@ -559,7 +559,8 @@
       projectViewMode: 'kanban',
       projectSchedMode: 'project', // 스케줄 보기: 'project'(프로젝트별) | 'person'(사람별)
       projectSchedFrom: '',        // 스케줄 보기 첫 달 (YYYY-MM, 비면 두 달 전부터)
-      projectSchedZoom: '1',       // 스케줄 날짜 확대 (1 = 12개월 전체, 최대 12)
+      projectSchedZoom: '2',       // 스케줄 날짜 확대 (1 = 12개월 전체, 2 = 6개월(기본), 최대 12)
+      projectSchedZoomV: '2',      // 기본 배율을 6개월로 바꾼 표시 (예전 기본값 1을 한 번만 2로 바꿈)
       projectFilterStatus: '전체',
       projectFilterPriority: '전체',
       projectFilterCategory: '전체',
@@ -1148,6 +1149,7 @@
         const ui = JSON.parse(localStorage.getItem(UI_STORAGE_KEY) || 'null');
         if (ui && typeof ui === 'object') {
           UI_PERSIST_KEYS.forEach(k => { if (typeof ui[k] === 'string') s[k] = ui[k]; });
+          if (ui.projectSchedZoomV !== '2') { s.projectSchedZoom = '2'; s.projectSchedZoomV = '2'; } // 기본 6개월 화면으로 한 번 맞춤
         }
       } catch (e) {}
 
@@ -2395,7 +2397,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261202-153134';
+    const APP_VERSION = '20261202-153646';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3524,7 +3526,7 @@
       return { months, start: from + '-01', endEx: ymd(d) }; // endEx: 마지막 달 다음 날(1일)
     }
     function setSchedFrom(step) {
-      if (step === 0) { state.projectSchedFrom = ''; return renderAll(); }
+      if (step === 0) { state.projectSchedFrom = ''; state.projectSchedScroll = undefined; return renderAll(); } // 오늘로: 처음 위치(지난달부터)로
       const d = parseYmd(schedFrom() + '-01');
       d.setMonth(d.getMonth() + step);
       state.projectSchedFrom = ymd(d).slice(0, 7);
@@ -3601,12 +3603,14 @@
       const box = document.querySelector('[data-sched-scroll]');
       if (!box) return;
       if (state.projectSchedScroll !== undefined) { box.scrollLeft = state.projectSchedScroll; return; }
-      // 처음 열 때 확대돼 있으면 오늘이 왼쪽 1/4쯤 오게
+      // 처음 열 때 확대돼 있으면 지난달 1일부터 보이게 (많이 확대했으면 오늘이 왼쪽 1/4쯤)
       const w = schedWindow(), table = box.querySelector('table');
       if (schedZoom() <= 1 || TODAY < w.start || TODAY >= w.endEx || !table) return;
       const fixed = Number(box.dataset.fixed);
       const tw = table.offsetWidth - fixed, view = box.clientWidth - fixed;
-      box.scrollLeft = Math.max(0, schedPos(w, TODAY, false) / 100 * tw - view / 4);
+      const prev = parseYmd(TODAY); prev.setDate(1); prev.setMonth(prev.getMonth() - 1);
+      const prevX = schedPos(w, ymd(prev), false) / 100 * tw;
+      box.scrollLeft = Math.max(0, prevX, schedPos(w, TODAY, false) / 100 * tw - view / 4);
       state.projectSchedScroll = box.scrollLeft;
     }
     if (!window.__schedZoomBound) {
