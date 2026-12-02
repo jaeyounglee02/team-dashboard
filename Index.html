@@ -2395,7 +2395,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261202-152622';
+    const APP_VERSION = '20261202-153134';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3872,12 +3872,12 @@
         const cellBg = 'bg-white group-hover:bg-slate-50';
         return `
           <tr class="border-t border-slate-100 align-top group">
-            <td class="sticky left-0 z-10 ${cellBg} px-3 py-2 border-r border-slate-100">
+            <td class="sticky left-0 z-10 ${cellBg} px-3 py-2 border-r border-slate-200">
               <button type="button" onclick="openProjectDetail('${p.id}')" class="text-left text-[13px] font-bold text-slate-900 leading-tight hover:text-indigo-600 line-clamp-2">${escapeHtml(p.title)}</button>
               <div class="flex items-center gap-1 mt-1">${renderStatusBadge(p.status)}<span class="text-[10px] text-slate-400 truncate">${escapeHtml(p.category)}</span></div>
             </td>
-            <td class="md:sticky md:left-[280px] z-10 ${cellBg} px-2 py-2"><div class="flex flex-col gap-1 items-start">${(p.assigneeIds || []).map(id => memberChip(id)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
-            <td class="md:sticky md:left-[364px] z-10 ${cellBg} px-2 py-2"><div class="flex flex-col gap-1 items-start">${subs.map(id => memberChip(id, true)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
+            <td class="md:sticky md:left-[280px] z-10 ${cellBg} px-2 py-2 border-r border-slate-200"><div class="flex flex-col gap-1 items-start">${(p.assigneeIds || []).map(id => memberChip(id)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
+            <td class="md:sticky md:left-[364px] z-10 ${cellBg} px-2 py-2 border-r border-slate-200"><div class="flex flex-col gap-1 items-start">${subs.map(id => memberChip(id, true)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
             <td class="md:sticky md:left-[448px] z-10 ${cellBg} px-1 py-2 text-center text-sm font-bold text-slate-700 border-r border-slate-200">${(p.assigneeIds || []).length + subs.length || ''}</td>
             <td colspan="12" class="p-0"><div data-sched-track class="relative cursor-grab" style="height:${h}px">${grid}${bars}${empty}</div></td>
             <td class="md:sticky md:right-0 z-10 ${cellBg} px-2 py-2 border-l border-slate-200">${nextCell}</td>
@@ -3892,8 +3892,8 @@
             <thead>
               <tr class="${hb} text-[11px] font-bold text-slate-600">
                 <th rowspan="${ticks.length ? 2 : 1}" class="sticky left-0 z-20 ${hb} px-3 py-2 text-left border-r border-slate-200">프로젝트</th>
-                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[280px] z-20 ${hb} px-2 text-left">주업무</th>
-                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[364px] z-20 ${hb} px-2 text-left">보조업무</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[280px] z-20 ${hb} px-2 text-left border-r border-slate-200">주업무</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[364px] z-20 ${hb} px-2 text-left border-r border-slate-200">보조업무</th>
                 <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[448px] z-20 ${hb} border-r border-slate-200">인원</th>
                 ${schedHead(w)}
                 <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:right-0 z-20 ${hb} px-2 text-left border-l border-slate-200">지금 · 다음 단계</th>
