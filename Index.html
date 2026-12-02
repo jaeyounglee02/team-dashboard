@@ -261,7 +261,7 @@
 
     const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
-    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
+    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
     const AWAY_STATUSES = ['국내 출장 중', '해외 출장 중', '외근'];
     // SW 개발 관리 (팀원이 만든 라이브러리·SW + 재사용 기록)
@@ -564,6 +564,7 @@
       projectFilterStatus: '전체',
       projectFilterPriority: '전체',
       projectFilterCategory: '전체',
+      projectSort: 'created',      // 프로젝트 정렬 (등록순·시작일·마감일·우선순위·이름·진행률)
       weeklyFilterMember: '전체',
       dailyFilterMember: '전체',
       memberFilterStatus: '전체',
@@ -2397,7 +2398,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261202-155719';
+    const APP_VERSION = '20261202-160852';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3831,11 +3832,7 @@
     function renderScheduleByProject(projects, w, z = 1) {
       const ticks = schedTicks(w, z);
       const grid = schedGrid(w, z, ticks);
-      const list = [...projects].sort((a, b) => {
-        const sa = projectSpan(a), sb = projectSpan(b);
-        if (!sa || !sb) return sa ? -1 : sb ? 1 : 0;
-        return sa.start.localeCompare(sb.start);
-      });
+      const list = [...projects]; // 정렬은 위쪽 '정렬' 선택을 따름
       // 넓은 화면: 프로젝트·주업무·보조업무·인원과 오른쪽 칸은 고정, 날짜만 움직임 (좁은 화면은 프로젝트 이름만 고정)
       const rows = list.map(p => {
         const ph = [...(p.phases || [])].filter(x => x.end >= w.start && x.start < w.endEx).sort((a, b) => a.start.localeCompare(b.start)).map(x => ({ ...x }));
@@ -3930,7 +3927,7 @@
       const grid = schedGrid(w, z, ticks);
       const palette = ['#6366f1', '#c026d3', '#10b981', '#ec4899', '#0ea5e9', '#8b5cf6', '#ef4444', '#14b8a6', '#84cc16', '#2563eb']; // 주황 계열은 빼 둠 ([주] 표시 색)
       const colorOf = {};
-      projects.forEach((p, i) => { colorOf[p.id] = palette[i % palette.length]; });
+      state.projects.forEach((p, i) => { colorOf[p.id] = palette[i % palette.length]; }); // 정렬·필터를 바꿔도 프로젝트 색은 그대로
       const rows = workMembers().map(m => {
         const mine = projects.map(p => {
           const role = (p.assigneeIds || []).includes(m.id) ? 'main' : projectSubIds(p).includes(m.id) ? 'sub' : '';
@@ -4049,6 +4046,7 @@
       if (type === 'status') state.projectFilterStatus = val;
       if (type === 'priority') state.projectFilterPriority = val;
       if (type === 'category') state.projectFilterCategory = val;
+      if (type === 'sort') state.projectSort = PROJECT_SORTS.some(s => s.key === val) ? val : 'created';
       saveUi();
       renderAll();
     }
@@ -4060,13 +4058,37 @@
       return [...PROJECT_CATEGORIES, ...extra];
     }
 
+    // 정렬 기준 (칸반·테이블·스케줄 모두 같은 순서). 값이 없는 프로젝트는 맨 뒤
+    const PROJECT_SORTS = [
+      { key: 'created', label: '등록순' },
+      { key: 'start', label: '시작일순' },
+      { key: 'due', label: '마감일순' },
+      { key: 'priority', label: '우선순위순' },
+      { key: 'name', label: '이름순' },
+      { key: 'progress', label: '진행률순' }
+    ];
+    function sortProjects(list) {
+      const key = state.projectSort || 'created';
+      if (key === 'created') return list;
+      const last = '￿';
+      const val = {
+        start: p => (projectSpan(p) || {}).start || last,
+        due: p => p.dueDate || last,
+        priority: p => { const i = PRIORITIES.indexOf(p.priority); return i < 0 ? 99 : i; },
+        name: p => p.title || '',
+        progress: p => -(Number(p.progress) || 0)
+      }[key];
+      return list.map((p, i) => ({ p, i, v: val(p) }))
+        .sort((a, b) => (typeof a.v === 'number' ? a.v - b.v : key === 'name' ? a.v.localeCompare(b.v, 'ko') : a.v.localeCompare(b.v)) || a.i - b.i)
+        .map(x => x.p);
+    }
     function projectsFiltered() {
-      return state.projects.filter(p => {
+      return sortProjects(state.projects.filter(p => {
         const matchStatus = state.projectFilterStatus === '전체' || p.status === state.projectFilterStatus;
         const matchPriority = state.projectFilterPriority === '전체' || p.priority === state.projectFilterPriority;
         const matchCategory = !state.projectFilterCategory || state.projectFilterCategory === '전체' || p.category === state.projectFilterCategory;
         return matchStatus && matchPriority && matchCategory;
-      });
+      }));
     }
     function renderProjects() {
       const filtered = projectsFiltered();
@@ -4085,6 +4107,9 @@
             <select onchange="setProjectFilter('category', this.value)" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
               <option value="전체" ${(state.projectFilterCategory || '전체') === '전체' ? 'selected' : ''}>분류: 전체</option>
               ${projectCategoryOptions().map(c => `<option value="${escapeHtml(c)}" ${state.projectFilterCategory === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+            </select>
+            <select onchange="setProjectFilter('sort', this.value)" title="칸반·테이블·스케줄 모두 이 순서로 보입니다" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
+              ${PROJECT_SORTS.map(s => `<option value="${s.key}" ${(state.projectSort || 'created') === s.key ? 'selected' : ''}>정렬: ${s.label}</option>`).join('')}
             </select>
           </div>
           <div class="flex items-center gap-2">
