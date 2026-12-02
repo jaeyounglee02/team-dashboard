@@ -1095,7 +1095,10 @@
         return {
           id: t.id, memberId: idOr(t.memberId), person: str(t.person).trim().slice(0, 30), siteId: idOr(t.siteId),
           start, end: end && start && end < start ? start : end, note: str(t.note).slice(0, 300),
-          planEnd: dateOr(t.planEnd) // 처음 계획한 복귀일 (연장 표시용)
+          planEnd: dateOr(t.planEnd), // 처음 계획한 복귀일 (연장 표시용)
+          // 날짜 변경 이력 (서버가 남김): { at, by, f:'start'|'end', from, to, src:'member'|'plan' }
+          hist: (Array.isArray(t.hist) ? t.hist : []).filter(h => h && typeof h === 'object' && DATE_RE.test(str(h.to))).slice(-30)
+            .map(h => ({ at: str(h.at).slice(0, 16), by: idOr(h.by), f: str(h.f) === 'start' ? 'start' : 'end', from: dateOr(h.from), to: str(h.to), src: str(h.src) === 'member' ? 'member' : 'plan' }))
         };
       },
       tripStaffing: t => {
@@ -2392,7 +2395,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261202-124745';
+    const APP_VERSION = '20261202-131103';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -7246,7 +7249,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           const width = Math.max(0.6, right - left);
           const s = tripDateLabel(p.start, year), e = tripDateLabel(p.end, year);
           const ext = tripExtDays(p);
-          const tip = `${tripPersonName(p)} · ${site.name}\n${p.start} ~ ${p.end} (${daysBetween(p.start, p.end)}일)${ext ? `\n원래 계획 ~${p.planEnd} → ${ext}일 연장` : ''}${p.note ? '\n' + p.note : ''}`;
+          const hist = (p.hist || []).slice(-5).map(tripHistLine);
+          const tip = `${tripPersonName(p)} · ${site.name}\n${p.start} ~ ${p.end} (${daysBetween(p.start, p.end)}일)${ext ? `\n원래 계획 ~${p.planEnd} → ${ext}일 연장` : ''}${p.note ? '\n' + p.note : ''}${hist.length ? '\n\n[날짜 변경]\n' + hist.join('\n') : ''}`;
           // 연장된 부분은 같은 색 빗금
           const l0 = tripPos(p.start, year, false), r0 = tripPos(p.end, year, true);
           const cut = ext ? Math.min(100, Math.max(0, (tripPos(p.planEnd, year, true) - l0) / Math.max(0.0001, r0 - l0) * 100)) : 100;
@@ -7417,6 +7421,12 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <p class="text-rose-800"><b>원래 복귀일 ${item.planEnd}</b> → 지금 ${item.end} · <b>${tripExtDays(item)}일 연장</b></p>
             <label class="flex items-center gap-2 text-slate-600"><input type="checkbox" name="resetPlan" class="rounded text-indigo-600" /> 연장 아님 (지금 날짜를 원래 계획으로 다시 잡기)</label>
           </div>` : ''}
+          ${item && (item.hist || []).length ? `
+          <details class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs" ${tripExtDays(item) ? 'open' : ''}>
+            <summary class="cursor-pointer select-none font-semibold text-slate-600">날짜 변경 이력 ${item.hist.length}건</summary>
+            <ul class="mt-2 space-y-1 text-slate-600">${[...item.hist].reverse().map(h => `<li class="tabular-nums">${escapeHtml(tripHistLine(h))}</li>`).join('')}</ul>
+          </details>` : ''}
+          ${item ? '<p class="text-[11px] text-slate-400">출발일·복귀일을 바꾸면 그 출장 중인 팀원의 인원 관리 출장 날짜도 같이 바뀝니다.</p>' : ''}
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">비고</label>
             <input name="note" value="${escapeHtml(v.note || '')}" maxlength="300" placeholder="예: 2공장 음극 3호기 포일비전 추가" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
@@ -7429,6 +7439,14 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             </div>
           </div>
         </form>`);
+    }
+
+    // 이력 한 줄: "12/03 14:20 이기림 · 복귀 12/10 → 12/15 (인원 관리)"
+    function tripHistLine(h) {
+      const at = h.at ? `${h.at.slice(5, 10).replace('-', '/')} ${h.at.slice(11, 16)}` : '';
+      const who = h.by ? getMember(h.by).name : '';
+      const d = s => (s ? s.slice(5).replace('-', '/') : '-');
+      return `${at} ${who} · ${h.f === 'start' ? '출발' : '복귀'} ${d(h.from)} → ${d(h.to)} (${h.src === 'member' ? '인원 관리' : '출장 계획'})`.trim();
     }
 
     function saveTrip(e, id) {
@@ -7447,6 +7465,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const prevTrip = id ? state.tripPlans.find(x => x.id === id) : null;
       // 원래 복귀일: 처음 저장할 때의 복귀일. 나중에 늦추면 그만큼 연장 ('연장 아님' 체크하면 다시 잡음)
       data.planEnd = !prevTrip || fd.get('resetPlan') ? end : (prevTrip.planEnd || prevTrip.end);
+      data.hist = prevTrip ? clone(prevTrip.hist || []) : []; // 이력은 서버가 이어서 남김
       if (saveItem('tripPlans', data, 'end', '출장 계획이 저장되었습니다.')) {
         const y = parseYmd(start).getFullYear();
         if (y !== Number(state.tripYear) && parseYmd(end).getFullYear() !== Number(state.tripYear)) { state.tripYear = y; renderAll(); }
