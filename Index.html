@@ -261,7 +261,7 @@
 
     const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
-    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
+    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
     const AWAY_STATUSES = ['국내 출장 중', '해외 출장 중', '외근'];
     // SW 개발 관리 (팀원이 만든 라이브러리·SW + 재사용 기록)
@@ -559,6 +559,7 @@
       projectViewMode: 'kanban',
       projectSchedMode: 'project', // 스케줄 보기: 'project'(프로젝트별) | 'person'(사람별)
       projectSchedFrom: '',        // 스케줄 보기 첫 달 (YYYY-MM, 비면 두 달 전부터)
+      projectSchedZoom: '1',       // 스케줄 날짜 확대 (1 = 12개월 전체, 최대 12)
       projectFilterStatus: '전체',
       projectFilterPriority: '전체',
       projectFilterCategory: '전체',
@@ -2391,7 +2392,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261202-115558';
+    const APP_VERSION = '20261202-124745';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3558,10 +3559,112 @@
       const m = getMember(id);
       return `<span title="${escapeHtml(m.name)}${sub ? ' (보조업무)' : ' (주업무)'}" class="inline-flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${sub ? 'border border-dashed border-slate-300 text-slate-500' : 'bg-slate-100 text-slate-800'}"><span class="w-4 h-4 rounded-full ${m.color} ${sub ? 'opacity-60' : ''} text-white text-[9px] font-bold flex items-center justify-center">${escapeHtml(m.initials)}</span>${escapeHtml(m.name)}</span>`;
     }
-    function schedGrid(w) {
+    // ---- 스케줄 표 날짜 확대 (Ctrl+휠 · ＋/－ · 끌어서 이동). 1배 = 12개월이 한 화면 (더 줄어들지 않음)
+    const SCHED_ZOOM_MAX = 12;
+    function schedZoom() {
+      const z = Number(state.projectSchedZoom);
+      return Number.isFinite(z) ? Math.min(SCHED_ZOOM_MAX, Math.max(1, z)) : 1;
+    }
+    // 앞뒤 고정 칸(fixed px)은 그대로, 날짜 칸만 z배
+    function schedTableStyle(z, fixed, minW) {
+      return `width:calc(${(z * 100).toFixed(2)}% - ${((z - 1) * fixed).toFixed(1)}px);min-width:${Math.round(fixed + z * (minW - fixed))}px`;
+    }
+    function schedZoomLabel(z) {
+      const months = 12 / z;
+      return z <= 1.001 ? '12개월 전체' : months >= 1 ? `약 ${months >= 3 ? Math.round(months) : months.toFixed(1)}개월` : `약 ${Math.round(365 / z)}일`;
+    }
+    function zoomSchedule(factor, clientX) {
+      const box = document.querySelector('[data-sched-scroll]');
+      if (!box) return;
+      const table = box.querySelector('table');
+      const old = schedZoom();
+      const z = Math.min(SCHED_ZOOM_MAX, Math.max(1, old * factor));
+      if (Math.abs(z - old) < 0.001) return;
+      const rect = box.getBoundingClientRect();
+      const fixedL = Number(box.dataset.fixedLeft), fixed = Number(box.dataset.fixed), minW = Number(box.dataset.minw);
+      const x = (clientX === undefined ? rect.left + rect.width / 2 : clientX) - rect.left;
+      // 마우스가 가리키던 날짜가 확대 뒤에도 같은 자리에 오게
+      const f = (box.scrollLeft + x - fixedL) / Math.max(1, table.offsetWidth - fixed);
+      state.projectSchedZoom = String(Math.round(z * 100) / 100); // 화면 설정 저장은 글자만 받음
+      table.style.cssText = schedTableStyle(z, fixed, minW);
+      box.scrollLeft = fixedL + f * (table.offsetWidth - fixed) - x;
+      state.projectSchedScroll = box.scrollLeft;
+      const lab = document.getElementById('sched-zoom-label');
+      if (lab) lab.textContent = schedZoomLabel(z);
+      clearTimeout(zoomSchedule._t);
+      zoomSchedule._t = setTimeout(() => { saveUi(); renderAll(); }, 200); // 막대 글자·주/일 눈금은 멈춘 뒤 다시 그림
+    }
+    function restoreSchedScroll() {
+      const box = document.querySelector('[data-sched-scroll]');
+      if (!box) return;
+      if (state.projectSchedScroll !== undefined) { box.scrollLeft = state.projectSchedScroll; return; }
+      // 처음 열 때 확대돼 있으면 오늘이 왼쪽 1/4쯤 오게
+      const w = schedWindow(), table = box.querySelector('table');
+      if (schedZoom() <= 1 || TODAY < w.start || TODAY >= w.endEx || !table) return;
+      const fixed = Number(box.dataset.fixed);
+      const tw = table.offsetWidth - fixed, view = box.clientWidth - fixed;
+      box.scrollLeft = Math.max(0, schedPos(w, TODAY, false) / 100 * tw - view / 4);
+      state.projectSchedScroll = box.scrollLeft;
+    }
+    if (!window.__schedZoomBound) {
+      window.__schedZoomBound = true;
+      document.addEventListener('wheel', e => {
+        if (!e.ctrlKey) return;
+        const box = e.target.closest && e.target.closest('[data-sched-scroll]');
+        if (!box) return;
+        e.preventDefault(); // 표 위에서는 브라우저 확대 대신 날짜만 확대
+        zoomSchedule(Math.exp(-Math.max(-300, Math.min(300, e.deltaY)) * 0.0025), e.clientX);
+      }, { passive: false });
+      document.addEventListener('scroll', e => {
+        if (e.target && e.target.matches && e.target.matches('[data-sched-scroll]')) state.projectSchedScroll = e.target.scrollLeft;
+      }, true);
+      // 마우스로 표를 잡고 끌면 좌우 이동 (휴대폰은 손가락으로 밀면 됨)
+      let drag = null;
+      document.addEventListener('pointerdown', e => {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        const box = e.target.closest && e.target.closest('[data-sched-scroll]');
+        if (!box || !e.target.closest('[data-sched-track]') || box.scrollWidth <= box.clientWidth) return;
+        drag = { box, x: e.clientX, left: box.scrollLeft, moved: false };
+      });
+      document.addEventListener('pointermove', e => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x;
+        if (!drag.moved && Math.abs(dx) < 5) return;
+        drag.moved = true;
+        drag.box.scrollLeft = drag.left - dx;
+        drag.box.style.cursor = 'grabbing';
+      });
+      document.addEventListener('pointerup', () => {
+        if (!drag) return;
+        drag.box.style.cursor = '';
+        if (drag.moved) document.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+        drag = null;
+      });
+    }
+
+    // 확대했을 때 주(월요일)·일 눈금
+    function schedTicks(w, z) {
+      if (z < 2.5) return [];
+      const out = [];
+      const d = parseYmd(w.start), end = parseYmd(w.endEx);
+      while (d < end) {
+        const s = ymd(d);
+        if (z >= 7) out.push({ s, day: d.getDate(), mon: d.getDay() === 1, wkend: d.getDay() === 0 || d.getDay() === 6 });
+        else if (d.getDay() === 1) out.push({ s, day: d.getDate(), mon: true });
+        d.setDate(d.getDate() + 1);
+      }
+      return out;
+    }
+    function schedGrid(w, z = 1, ticks = []) {
       const thisMonth = TODAY.slice(0, 7);
-      const today = TODAY >= w.start && TODAY < w.endEx ? schedPos(w, TODAY, false) + 0.5 / 3.65 : -1;
-      return `<div class="absolute inset-0 flex pointer-events-none">${w.months.map((m, i) => `<div class="flex-1 border-r border-slate-100 last:border-r-0 ${i % 2 ? 'bg-slate-50/60' : ''} ${m === thisMonth ? '!bg-rose-50/40' : ''}"></div>`).join('')}</div>
+      const today = TODAY >= w.start && TODAY < w.endEx ? (schedPos(w, TODAY, false) + schedPos(w, TODAY, true)) / 2 : -1;
+      const lines = ticks.map(t => {
+        const L = schedPos(w, t.s, false);
+        const wk = z >= 7 && t.wkend ? `<div class="absolute top-0 bottom-0 bg-slate-100/70" style="left:${L}%;width:${(100 / 365).toFixed(3)}%"></div>` : '';
+        return `${wk}<div class="absolute top-0 bottom-0 border-l ${t.mon ? 'border-slate-200' : 'border-slate-100'}" style="left:${L}%"></div>`;
+      }).join('');
+      return `<div class="absolute inset-0 flex pointer-events-none">${w.months.map((m, i) => `<div class="flex-1 border-r border-slate-200/80 last:border-r-0 ${i % 2 ? 'bg-slate-50/60' : ''} ${m === thisMonth ? '!bg-rose-50/40' : ''}"></div>`).join('')}</div>
+        ${lines ? `<div class="absolute inset-0 pointer-events-none">${lines}</div>` : ''}
         ${today >= 0 ? `<div class="absolute top-0 bottom-0 w-px bg-rose-500/70 pointer-events-none" style="left:${today}%"></div>` : ''}`;
     }
     function schedHead(w) {
@@ -3569,12 +3672,24 @@
       return w.months.map((m, i) => {
         const mo = Number(m.slice(5));
         const label = i === 0 || mo === 1 ? `${m.slice(2, 4)}.${mo}월` : `${mo}월`;
-        return `<th class="py-2 border-r border-slate-100 last:border-r-0 ${m === thisMonth ? 'text-rose-600' : ''}">${label}</th>`;
+        return `<th class="py-2 border-r border-slate-200/80 last:border-r-0 ${m === thisMonth ? 'text-rose-600' : ''}">${label}</th>`;
       }).join('');
+    }
+    // 두 번째 머리줄: 주(월요일 MM/DD) 또는 일(숫자)
+    function schedTickHead(w, z, ticks) {
+      if (!ticks.length) return '';
+      return `<div class="relative h-5">${ticks.map(t => {
+        const L = schedPos(w, t.s, false), R = schedPos(w, t.s, true);
+        const today = t.s === TODAY;
+        return z >= 7
+          ? `<span class="absolute top-0.5 text-center text-[10px] tabular-nums ${today ? 'text-rose-600 font-extrabold' : t.wkend ? 'text-slate-400' : t.mon ? 'text-slate-700 font-bold' : 'text-slate-500'}" style="left:${L}%;width:${R - L}%">${t.day}</span>`
+          : `<span class="absolute top-0.5 pl-1 text-[10px] tabular-nums text-slate-500 whitespace-nowrap" style="left:${L}%">${mdLabel(t.s)}</span>`;
+      }).join('')}</div>`;
     }
 
     function renderProjectSchedule(projects) {
       const w = schedWindow();
+      const z = schedZoom();
       const person = state.projectSchedMode === 'person';
       const legend = [...PROJECT_PHASES, { ...PHASE_CUSTOM, name: '직접 추가한 단계' }]
         .map(k => `<span class="inline-flex items-center px-2 py-1 rounded-md text-[11px] font-bold" style="background:${k.bg};color:${k.fg}">${escapeHtml(k.name)}</span>`).join('');
@@ -3582,11 +3697,17 @@
       const bar = `
         <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <button type="button" onclick="setSchedFrom(-1)" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50" title="한 달 앞으로"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
               <b class="text-sm sm:text-base text-slate-900 tabular-nums">${w.months[0].replace('-', '.')} ~ ${last.replace('-', '.')}</b>
               <button type="button" onclick="setSchedFrom(1)" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50" title="한 달 뒤로"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
               ${state.projectSchedFrom ? `<button type="button" onclick="setSchedFrom(0)" class="px-2 py-1 rounded-lg text-xs font-semibold text-indigo-600 hover:bg-indigo-50">오늘로</button>` : ''}
+              <div class="inline-flex items-center rounded-lg border border-slate-200 ml-1" title="날짜 확대 · 축소 (표 위에서 Ctrl + 마우스 휠)">
+                <button type="button" onclick="zoomSchedule(1 / 1.5)" ${z <= 1.001 ? 'disabled' : ''} class="px-2 py-1 text-sm font-bold text-slate-600 hover:bg-slate-50 rounded-l-lg disabled:text-slate-300 disabled:hover:bg-transparent">－</button>
+                <span id="sched-zoom-label" class="px-2 text-[11px] font-semibold text-slate-600 tabular-nums whitespace-nowrap border-x border-slate-200 py-1">${schedZoomLabel(z)}</span>
+                <button type="button" onclick="zoomSchedule(1.5)" ${z >= SCHED_ZOOM_MAX - 0.001 ? 'disabled' : ''} class="px-2 py-1 text-sm font-bold text-slate-600 hover:bg-slate-50 rounded-r-lg disabled:text-slate-300 disabled:hover:bg-transparent">＋</button>
+              </div>
+              <span class="hidden md:inline text-[11px] text-slate-400">Ctrl + 휠로 확대 · 끌어서 좌우 이동</span>
             </div>
             <div class="flex items-center gap-2">
               <div class="inline-flex rounded-lg border border-slate-200 p-0.5">
@@ -3600,25 +3721,30 @@
             ? `<p class="text-[11px] text-slate-500">진한 막대 = 주업무, 빗금 = 보조업무 · 막대 길이는 그 프로젝트의 첫 단계 시작부터 마지막 단계 끝까지 · 빨간 세로줄 = 오늘</p>`
             : `<div class="flex flex-wrap gap-1.5 items-center">${legend}<span class="text-[11px] text-slate-500 ml-1">지난 단계는 흐리게 · 빨간 세로줄 = 오늘</span></div>`}
         </div>`;
-      return bar + (person ? renderScheduleByPerson(projects, w) : renderScheduleByProject(projects, w));
+      setTimeout(restoreSchedScroll, 0);
+      return bar + (person ? renderScheduleByPerson(projects, w, z) : renderScheduleByProject(projects, w, z));
     }
 
-    function renderScheduleByProject(projects, w) {
+    function renderScheduleByProject(projects, w, z = 1) {
+      const ticks = schedTicks(w, z);
+      const grid = schedGrid(w, z, ticks);
       const list = [...projects].sort((a, b) => {
         const sa = projectSpan(a), sb = projectSpan(b);
         if (!sa || !sb) return sa ? -1 : sb ? 1 : 0;
         return sa.start.localeCompare(sb.start);
       });
+      // 넓은 화면: 프로젝트·주업무·보조업무·인원과 오른쪽 칸은 고정, 날짜만 움직임 (좁은 화면은 프로젝트 이름만 고정)
       const rows = list.map(p => {
         const ph = [...(p.phases || [])].filter(x => x.end >= w.start && x.start < w.endEx).sort((a, b) => a.start.localeCompare(b.start)).map(x => ({ ...x }));
         const lanes = schedLanes(ph);
         const h = lanes * 24 + 10;
         const bars = ph.map(x => {
           const st = phaseStyle(x);
-          const L = schedPos(w, x.start, false), R = schedPos(w, x.end, true), wd = Math.max(0.5, R - L);
+          const L = schedPos(w, x.start, false), R = schedPos(w, x.end, true), wd = Math.max(0.5 / z, R - L);
           const name = escapeHtml(phaseName(x));
-          const label = wd > 13 ? `<span>${mdLabel(x.start)}</span><span class="truncate px-1">${name}</span><span>${mdLabel(x.end)}</span>`
-            : wd > 5 ? `<span class="truncate">${name}</span>` : '';
+          const vis = wd * z; // 화면에서 보이는 폭 (12개월 기준 %)
+          const label = vis > 13 ? `<span>${mdLabel(x.start)}</span><span class="truncate px-1">${name}</span><span>${mdLabel(x.end)}</span>`
+            : vis > 5 ? `<span class="truncate">${name}</span>` : '';
           const tip = `${phaseName(x)}\n${x.start} ~ ${x.end} (${daysBetween(x.start, x.end)}일)${x.note ? '\n' + x.note : ''}`;
           return `<button type="button" onclick="openProjectDetail('${p.id}')" title="${escapeHtml(tip)}" class="absolute h-5 rounded-md text-[10px] font-bold flex items-center justify-between px-1.5 overflow-hidden whitespace-nowrap shadow-sm hover:ring-2 hover:ring-slate-900/40 ${x.end < TODAY ? 'opacity-50' : ''}" style="left:${L}%;width:${wd}%;top:${4 + x._lane * 24}px;background:${st.bg};color:${st.fg}">${label}</button>`;
         }).join('');
@@ -3631,35 +3757,45 @@
           ${next ? `<div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1 flex-wrap"><span>다음</span>${phaseTag(next)}<span>${mdLabel(next.start)}</span><b class="${dd <= 14 ? 'text-rose-600' : 'text-slate-700'}">D-${dd}</b></div>` : ''}
           ${!now.length && !next ? '<span class="text-[11px] text-slate-300">-</span>' : ''}`;
         const subs = projectSubIds(p);
+        const cellBg = 'bg-white group-hover:bg-slate-50';
         return `
           <tr class="border-t border-slate-100 align-top group">
-            <td class="sticky left-0 z-10 bg-white group-hover:bg-slate-50 px-3 py-2 border-r border-slate-100">
+            <td class="sticky left-0 z-10 ${cellBg} px-3 py-2 border-r border-slate-100">
               <button type="button" onclick="openProjectDetail('${p.id}')" class="text-left text-[13px] font-bold text-slate-900 leading-tight hover:text-indigo-600 line-clamp-2">${escapeHtml(p.title)}</button>
               <div class="flex items-center gap-1 mt-1">${renderStatusBadge(p.status)}<span class="text-[10px] text-slate-400 truncate">${escapeHtml(p.category)}</span></div>
             </td>
-            <td class="px-2 py-2"><div class="flex flex-col gap-1 items-start">${(p.assigneeIds || []).map(id => memberChip(id)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
-            <td class="px-2 py-2"><div class="flex flex-col gap-1 items-start">${subs.map(id => memberChip(id, true)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
-            <td class="px-1 py-2 text-center text-sm font-bold text-slate-700 border-r border-slate-100">${(p.assigneeIds || []).length + subs.length || ''}</td>
-            <td colspan="12" class="p-0"><div class="relative" style="height:${h}px">${schedGrid(w)}${bars}${empty}</div></td>
-            <td class="px-2 py-2 border-l border-slate-100">${nextCell}</td>
+            <td class="md:sticky md:left-[190px] z-10 ${cellBg} px-2 py-2"><div class="flex flex-col gap-1 items-start">${(p.assigneeIds || []).map(id => memberChip(id)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
+            <td class="md:sticky md:left-[274px] z-10 ${cellBg} px-2 py-2"><div class="flex flex-col gap-1 items-start">${subs.map(id => memberChip(id, true)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
+            <td class="md:sticky md:left-[358px] z-10 ${cellBg} px-1 py-2 text-center text-sm font-bold text-slate-700 border-r border-slate-200">${(p.assigneeIds || []).length + subs.length || ''}</td>
+            <td colspan="12" class="p-0"><div data-sched-track class="relative cursor-grab" style="height:${h}px">${grid}${bars}${empty}</div></td>
+            <td class="md:sticky md:right-0 z-10 ${cellBg} px-2 py-2 border-l border-slate-200">${nextCell}</td>
           </tr>`;
       }).join('');
+      const fixedL = 398, fixed = 398 + 130, minW = 1240;
+      const hb = 'bg-slate-50';
       return `
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
-          <table class="w-full min-w-[1240px] border-collapse table-fixed">
+        <div data-sched-scroll data-fixed-left="${fixedL}" data-fixed="${fixed}" data-minw="${minW}" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+          <table class="border-collapse table-fixed" style="${schedTableStyle(z, fixed, minW)}">
             <colgroup><col class="w-[190px]"><col class="w-[84px]"><col class="w-[84px]"><col class="w-[40px]">${w.months.map(() => '<col>').join('')}<col class="w-[130px]"></colgroup>
-            <thead><tr class="bg-slate-50 text-[11px] font-bold text-slate-600">
-              <th class="sticky left-0 z-10 bg-slate-50 px-3 py-2 text-left border-r border-slate-200">프로젝트</th>
-              <th class="px-2 text-left">주업무</th><th class="px-2 text-left">보조업무</th><th class="border-r border-slate-200">인원</th>
-              ${schedHead(w)}
-              <th class="px-2 text-left border-l border-slate-200">지금 · 다음 단계</th>
-            </tr></thead>
+            <thead>
+              <tr class="${hb} text-[11px] font-bold text-slate-600">
+                <th rowspan="${ticks.length ? 2 : 1}" class="sticky left-0 z-20 ${hb} px-3 py-2 text-left border-r border-slate-200">프로젝트</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[190px] z-20 ${hb} px-2 text-left">주업무</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[274px] z-20 ${hb} px-2 text-left">보조업무</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[358px] z-20 ${hb} border-r border-slate-200">인원</th>
+                ${schedHead(w)}
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:right-0 z-20 ${hb} px-2 text-left border-l border-slate-200">지금 · 다음 단계</th>
+              </tr>
+              ${ticks.length ? `<tr class="${hb} border-t border-slate-200"><th colspan="12" class="p-0 font-normal">${schedTickHead(w, z, ticks)}</th></tr>` : ''}
+            </thead>
             <tbody>${rows || `<tr><td colspan="17" class="py-10 text-center text-sm text-slate-400">조건에 맞는 프로젝트가 없습니다.</td></tr>`}</tbody>
           </table>
         </div>`;
     }
 
-    function renderScheduleByPerson(projects, w) {
+    function renderScheduleByPerson(projects, w, z = 1) {
+      const ticks = schedTicks(w, z);
+      const grid = schedGrid(w, z, ticks);
       const palette = ['#6366f1', '#f59e0b', '#10b981', '#ec4899', '#0ea5e9', '#8b5cf6', '#ef4444', '#14b8a6', '#84cc16', '#f97316'];
       const colorOf = {};
       projects.forEach((p, i) => { colorOf[p.id] = palette[i % palette.length]; });
@@ -3674,31 +3810,37 @@
         mine.forEach((x, i) => { x._lane = i; });
         const bars = mine.map(x => {
           const col = colorOf[x.p.id];
-          const L = schedPos(w, x.start, false), R = schedPos(w, x.end, true), wd = Math.max(0.5, R - L);
+          const L = schedPos(w, x.start, false), R = schedPos(w, x.end, true), wd = Math.max(0.5 / z, R - L);
           const main = x.role === 'main';
           const text = `${main ? '주' : '보조'} · ${escapeHtml(x.p.title)}`;
           const style = main ? `background:${col};color:#fff` : `background:repeating-linear-gradient(135deg, ${col}33 0 4px, #ffffff 4px 8px);box-shadow:inset 0 0 0 1.5px ${col};color:${col}`;
-          return `<button type="button" onclick="openProjectDetail('${x.p.id}')" title="${escapeHtml(`${x.p.title} (${main ? '주업무' : '보조업무'})\n${x.start} ~ ${x.end}`)}" class="absolute h-[18px] rounded text-[10px] font-bold flex items-center px-1.5 overflow-hidden whitespace-nowrap hover:ring-2 hover:ring-slate-900/40" style="left:${L}%;width:${wd}%;top:${4 + x._lane * 22}px;${style}"><span class="${main ? '' : 'bg-white/90 px-0.5 rounded'} truncate">${text}</span></button>`;
+          return `<button type="button" onclick="openProjectDetail('${x.p.id}')" title="${escapeHtml(`${x.p.title} (${main ? '주업무' : '보조업무'})\n${x.start} ~ ${x.end}`)}" class="absolute h-[18px] rounded text-[10px] font-bold flex items-center px-1.5 whitespace-nowrap hover:ring-2 hover:ring-slate-900/40" style="left:${L}%;width:${wd}%;top:${4 + x._lane * 22}px;clip-path:inset(0 round 4px);${style}"><span class="sticky left-[124px] md:left-[234px] ${main ? '' : 'bg-white/90 px-0.5 rounded'}">${text}</span></button>`; // 확대해서 막대 앞부분이 가려져도 이름은 왼쪽 칸 옆에 붙어 보이게
         }).join('');
         const nMain = mine.filter(x => x.role === 'main').length;
+        const cellBg = 'bg-white group-hover:bg-slate-50';
         return `
           <tr class="border-t border-slate-100 group">
-            <td class="sticky left-0 z-10 bg-white group-hover:bg-slate-50 px-3 py-1.5 border-r border-slate-100">
+            <td class="sticky left-0 z-10 ${cellBg} px-3 py-1.5 border-r border-slate-100">
               <div class="flex items-center gap-1.5 text-[13px] font-semibold text-slate-800 whitespace-nowrap"><span class="w-5 h-5 rounded-full ${m.color} text-white text-[10px] font-bold flex items-center justify-center">${escapeHtml(m.initials)}</span>${escapeHtml(m.name)}</div>
             </td>
-            <td class="px-2 text-center text-[11px] text-slate-600 whitespace-nowrap border-r border-slate-100">${mine.length ? `주 <b>${nMain}</b> · 보조 <b>${mine.length - nMain}</b>` : '<span class="text-slate-300">투입 없음</span>'}</td>
-            <td colspan="12" class="p-0"><div class="relative" style="height:${h}px">${schedGrid(w)}${bars}</div></td>
+            <td class="md:sticky md:left-[120px] z-10 ${cellBg} px-2 text-center text-[11px] text-slate-600 whitespace-nowrap border-r border-slate-200">${mine.length ? `주 <b>${nMain}</b> · 보조 <b>${mine.length - nMain}</b>` : '<span class="text-slate-300">투입 없음</span>'}</td>
+            <td colspan="12" class="p-0"><div data-sched-track class="relative cursor-grab" style="height:${h}px">${grid}${bars}</div></td>
           </tr>`;
       }).join('');
+      const fixedL = 230, fixed = 230, minW = 1140;
+      const hb = 'bg-slate-50';
       return `
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
-          <table class="w-full min-w-[1140px] border-collapse table-fixed">
+        <div data-sched-scroll data-fixed-left="${fixedL}" data-fixed="${fixed}" data-minw="${minW}" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+          <table class="border-collapse table-fixed" style="${schedTableStyle(z, fixed, minW)}">
             <colgroup><col class="w-[120px]"><col class="w-[110px]">${w.months.map(() => '<col>').join('')}</colgroup>
-            <thead><tr class="bg-slate-50 text-[11px] font-bold text-slate-600">
-              <th class="sticky left-0 z-10 bg-slate-50 px-3 py-2 text-left border-r border-slate-200">이름</th>
-              <th class="border-r border-slate-200" title="이 기간에 걸친 프로젝트 수">투입</th>
-              ${schedHead(w)}
-            </tr></thead>
+            <thead>
+              <tr class="${hb} text-[11px] font-bold text-slate-600">
+                <th rowspan="${ticks.length ? 2 : 1}" class="sticky left-0 z-20 ${hb} px-3 py-2 text-left border-r border-slate-200">이름</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[120px] z-20 ${hb} border-r border-slate-200" title="이 기간에 걸친 프로젝트 수">투입</th>
+                ${schedHead(w)}
+              </tr>
+              ${ticks.length ? `<tr class="${hb} border-t border-slate-200"><th colspan="12" class="p-0 font-normal">${schedTickHead(w, z, ticks)}</th></tr>` : ''}
+            </thead>
             <tbody>${rows}</tbody>
           </table>
         </div>`;
