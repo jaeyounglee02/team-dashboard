@@ -2398,7 +2398,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261202-172230';
+    const APP_VERSION = '20261202-174251';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2564,6 +2564,10 @@
       const cards = [...box.children];
       const diffs = [...box.querySelectorAll('.clock-diff')];
       const header = box.parentElement;
+      // 돋보기로 연 검색창은 자리를 차지하지 않아서, 연 채로 재면 '자리 남음'으로 잘못 판단함 → 닫고 잰 뒤 다시 엶
+      const sBox = document.getElementById('header-search-box');
+      const wasOpen = sBox && sBox.classList.contains('header-search-open');
+      if (wasOpen) sBox.classList.remove('header-search-open');
       cards.forEach(c => { c.style.display = ''; });
       diffs.forEach(d => { d.style.display = ''; });
       header.classList.remove('clocks-tight');
@@ -2572,6 +2576,8 @@
       if (tooWide()) diffs.forEach(d => { d.style.display = 'none'; });
       if (tooWide()) header.classList.add('clocks-tight');
       for (let i = cards.length - 1; i >= 0 && tooWide(); i--) cards[i].style.display = 'none';
+      const btn = document.getElementById('header-search-btn');
+      if (wasOpen && btn && getComputedStyle(btn).display !== 'none') sBox.classList.add('header-search-open'); // 돋보기 버튼이 보일 때만 다시 엶
     }
     setInterval(renderClocks, 15000);
     // 창 크기·사이드바가 바뀌어 헤더 폭이 달라지면 다시 맞춤
@@ -2587,6 +2593,17 @@
       const open = box.classList.toggle('header-search-open');
       if (open) document.getElementById('global-search').focus();
     }
+    // 돋보기로 연 검색창: 바깥을 누르거나 Esc를 누르면 닫힘
+    function closeHeaderSearch() { document.getElementById('header-search-box')?.classList.remove('header-search-open'); }
+    document.addEventListener('mousedown', e => {
+      const box = document.getElementById('header-search-box');
+      if (!box || !box.classList.contains('header-search-open')) return;
+      if (box.contains(e.target) || e.target.closest('#header-search-btn')) return;
+      closeHeaderSearch();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && document.getElementById('header-search-box')?.classList.contains('header-search-open')) closeHeaderSearch();
+    });
 
     // =========================================================================
     // 2. NAVIGATION & SHELL
