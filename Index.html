@@ -2395,7 +2395,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261202-131103';
+    const APP_VERSION = '20261202-151035';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4221,6 +4221,9 @@
             <button type="button" onclick="exportWeeklyExcel()" title="고른 주차(전체 주차면 주차마다 한 시트)를 사람별로 정리" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs sm:text-sm font-semibold transition whitespace-nowrap">
               <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> 엑셀로 내보내기
             </button>
+            ${isAdmin() ? `<button type="button" onclick="openReportStatusModal('weekly')" title="기간을 골라 주마다 누가 냈는지·안 냈는지, 사람별 미제출 횟수를 엑셀로" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-white hover:bg-emerald-50 text-emerald-700 text-xs sm:text-sm font-semibold transition whitespace-nowrap">
+              <i data-lucide="table-2" class="w-4 h-4"></i> 제출 현황 엑셀
+            </button>` : ''}
             <button type="button" onclick="openWeeklyModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition whitespace-nowrap">
               <i data-lucide="plus" class="w-4 h-4"></i> 주간보고 작성
             </button>
@@ -4313,6 +4316,9 @@
             <button type="button" onclick="exportDailyExcel()" title="고른 날짜(전체 날짜면 날짜마다 한 시트)를 사람별로 정리" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs sm:text-sm font-semibold transition whitespace-nowrap">
               <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> 엑셀로 내보내기
             </button>
+            ${isAdmin() ? `<button type="button" onclick="openReportStatusModal('daily')" title="기간을 골라 날짜마다 누가 냈는지·안 냈는지, 평일 대비 사람별 미제출 횟수를 엑셀로" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-white hover:bg-emerald-50 text-emerald-700 text-xs sm:text-sm font-semibold transition whitespace-nowrap">
+              <i data-lucide="table-2" class="w-4 h-4"></i> 제출 현황 엑셀
+            </button>` : ''}
             <button type="button" onclick="openDailyModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition">
               <i data-lucide="plus" class="w-4 h-4"></i> 일간보고 작성
             </button>
@@ -9365,6 +9371,222 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         const buf = await wb.xlsx.writeBuffer();
         const fileName = dates.length > 1 ? `일간보고_전체_${TODAY}.xlsx` : `일간보고_${dates[0]}.xlsx`;
         downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName);
+        showToast(`${fileName} 파일을 내려받았습니다.`, 'success');
+      } catch (err) {
+        showToast('엑셀 파일을 만들지 못했습니다: ' + err.message, 'error');
+      }
+    }
+
+    // ---- 일간·주간보고 제출 현황 엑셀 (관리자): 기간 안 날짜(주)별 제출 여부 + 사람별 미제출 집계 + 미제출 목록
+    function openReportStatusModal(kind) {
+      if (!isAdmin()) return showToast('제출 현황은 관리자만 내려받을 수 있습니다.', 'error');
+      const daily = kind === 'daily';
+      const [m0] = monthRange(TODAY.slice(0, 7));
+      const pm = parseYmd(m0); pm.setMonth(pm.getMonth() - 1);
+      const [p0, p1] = monthRange(ymd(pm).slice(0, 7));
+      const q = parseYmd(m0); q.setMonth(q.getMonth() - 2);
+      const quick = [['이번 달', m0, TODAY], ['지난 달', p0, p1], ['최근 3개월', ymd(q), TODAY], ['올해', TODAY.slice(0, 4) + '-01-01', TODAY]];
+      openModal(`${daily ? '일간' : '주간'}보고 제출 현황 엑셀`, `
+        <form onsubmit="event.preventDefault(); exportReportStatusExcel('${kind}', this.from.value, this.to.value)" class="space-y-4">
+          <div class="flex flex-wrap gap-1.5">
+            ${quick.map(([l, a, b]) => `<button type="button" onclick="this.form.from.value='${a}'; this.form.to.value='${b}'" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">${l}</button>`).join('')}
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1">시작일</label><input required type="date" name="from" value="${m0}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" /></div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1">끝일</label><input required type="date" name="to" value="${TODAY}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" /></div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 text-[11px] text-slate-600 leading-relaxed space-y-1">
+            ${daily ? `
+            <p>· <b>평일</b> = 주말·공휴일을 뺀 날. 그중 <b>휴가</b>(일정 관리의 휴가/부재)인 날을 빼고 <b>제출 대상일</b>로 셉니다.</p>
+            <p>· 오늘은 ${DAILY_DEADLINE}이 지나야 미제출로 셉니다. 보고 대상에서 제외된 팀원은 집계하지 않습니다.</p>
+            <p>· 시트: <b>요약</b>(사람별 평일·휴가·제출·미제출·제출률·미제출 날짜) / <b>날짜별</b>(✓ 제출, ✕ 미제출, 휴가) / <b>미제출 목록</b></p>` : `
+            <p>· 기간에 걸친 주(월~금)마다 셉니다. 금요일 16:00 마감이 지난 주만 미제출로 봅니다.</p>
+            <p>· 그 주 평일을 모두 휴가로 쉰 주와 평일이 모두 공휴일인 주는 빼고 셉니다. 보고 대상에서 제외된 팀원은 집계하지 않습니다.</p>
+            <p>· 시트: <b>요약</b>(사람별 대상 주·제출·미제출·제출률·미제출 주) / <b>주별</b> / <b>미제출 목록</b></p>`}
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
+            <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"><i data-lucide="download" class="w-4 h-4"></i>엑셀 내려받기</button>
+          </div>
+        </form>`);
+    }
+
+    // 날짜(주) 하나의 상태: 'ok' 제출 | 'miss' 미제출 | 'leave' 휴가 | 'off' 주말·공휴일 | 'offok' 휴일에 제출 | 'wait' 아직 | 'exempt' 보고 제외
+    function dailyStatusOf(m, d, done, cutoff) {
+      if (!isWorkday(d)) return done.has(d) ? 'offok' : 'off';
+      if (done.has(d)) return 'ok';
+      if (m.reportExempt) return 'exempt';
+      if (d > cutoff) return 'wait';
+      if (leaveDaysIn(m.id, d, d) > 0) return 'leave';
+      return 'miss';
+    }
+    function weeklyStatusOf(m, mon, done) {
+      const fri = addDays(mon, 4);
+      if (done.has(getWeekInfo(mon).code)) return 'ok';
+      if (m.reportExempt) return 'exempt';
+      if (fri > TODAY || (fri === TODAY && nowHHMM() < '16:00')) return 'wait';
+      const work = [0, 1, 2, 3, 4].map(i => addDays(mon, i)).filter(isWorkday);
+      if (!work.length) return 'off';
+      if (leaveDaysIn(m.id, work[0], work[work.length - 1]) >= work.length) return 'leave';
+      return 'miss';
+    }
+
+    async function exportReportStatusExcel(kind, from, to) {
+      if (!isAdmin()) return showToast('제출 현황은 관리자만 내려받을 수 있습니다.', 'error');
+      if (!DATE_RE.test(from) || !DATE_RE.test(to)) return showToast('기간을 넣어 주세요.', 'error');
+      if (to < from) return showToast('끝일이 시작일보다 앞입니다.', 'error');
+      if (daysBetween(from, to) > 400) return showToast('기간은 400일까지 고를 수 있습니다.', 'error');
+      const daily = kind === 'daily';
+      showToast('엑셀 파일을 만드는 중입니다...', 'info');
+      try {
+        await loadScriptOnce(EXCELJS_URL);
+        const wb = new window.ExcelJS.Workbook();
+        wb.creator = 'TeamHub';
+        const thin = { style: 'thin', color: { argb: 'FFD0D5DD' } };
+        const border = { top: thin, left: thin, bottom: thin, right: thin };
+        const solid = hex => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: xlsArgb(hex) } });
+        const head = c => { c.font = { bold: true }; c.fill = solid('#f1f5f9'); c.border = border; c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; };
+        const DOW = '일월화수목금토';
+        const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+        const LOOK = {
+          ok: { v: '✓', font: { bold: true, color: { argb: 'FF059669' } } },
+          offok: { v: '✓', font: { bold: true, color: { argb: 'FF059669' } }, fill: '#f1f5f9' },
+          miss: { v: '✕', font: { bold: true, color: { argb: 'FFE11D48' } }, fill: '#ffe4e6' },
+          leave: { v: '휴가', font: { color: { argb: 'FF64748B' } }, fill: '#f1f5f9' },
+          off: { v: '', fill: '#e2e8f0' },
+          wait: { v: '-', font: { color: { argb: 'FF94A3B8' } } },
+          exempt: { v: '', font: { color: { argb: 'FF94A3B8' } } }
+        };
+        const paint = (cell, st) => {
+          const l = LOOK[st];
+          cell.value = l.v || null;
+          cell.border = border;
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          if (l.font) cell.font = l.font;
+          if (l.fill) cell.fill = solid(l.fill);
+        };
+        const reports = daily ? state.dailyReports : state.weeklyReports;
+        // 행: 보고 대상 팀원 + (제외됐어도) 기간 안에 낸 사람
+        const inRange = r => daily ? r.date >= from && r.date <= to : true;
+        const people = state.members.filter(m => !m.reportExempt || reports.some(r => r.authorId === m.id && inRange(r)));
+
+        // 열: 날짜 또는 주(월요일)
+        const cols = [];
+        if (daily) for (let d = from; d <= to; d = addDays(d, 1)) cols.push(d);
+        else for (let mon = ymd(weekMonday(parseYmd(from))); mon <= to; mon = addDays(mon, 7)) {
+          if (mon >= from || addDays(mon, 4) >= from) cols.push(mon); // 월요일이나 금요일이 기간 안에 드는 주만
+        }
+        const cutoff = nowHHMM() >= DAILY_DEADLINE ? TODAY : addDays(TODAY, -1);
+
+        const rows = people.map(m => {
+          const done = new Set(reports.filter(r => r.authorId === m.id).map(r => daily ? r.date : r.week));
+          const sts = cols.map(c => daily ? dailyStatusOf(m, c, done, cutoff) : weeklyStatusOf(m, c, done));
+          const n = k => sts.filter(s => s === k).length;
+          const misses = cols.filter((c, i) => sts[i] === 'miss');
+          if (daily) {
+            const target = n('ok') + n('miss');
+            const workdays = target + n('leave'); // 셈에 들어간 평일 (오늘은 마감 전이면 낸 경우만)
+            return { m, sts, misses, workdays, leave: n('leave'), target, ok: n('ok'), miss: n('miss'), offok: n('offok'), rate: target ? n('ok') / target : null };
+          }
+          const target = n('ok') + n('miss');
+          return { m, sts, misses, weeks: cols.filter((c, i) => sts[i] !== 'wait' && sts[i] !== 'off').length, leave: n('leave'), target, ok: n('ok'), miss: n('miss'), rate: target ? n('ok') / target : null };
+        });
+        const title = `${daily ? '일간' : '주간'}보고 제출 현황 · ${from} ~ ${to}`;
+        const pct = { numFmt: '0%' };
+
+        // 1) 요약
+        const s1 = wb.addWorksheet('요약', { views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }] });
+        const h1 = daily
+          ? ['이름', '직급', '평일', '휴가', '제출 대상일', '제출', '미제출', '제출률', '주말·공휴일 제출', '미제출 날짜']
+          : ['이름', '직급', '마감 지난 주', '휴가 주', '제출 대상 주', '제출', '미제출', '제출률', '미제출 주'];
+        s1.mergeCells(1, 1, 1, h1.length);
+        Object.assign(s1.getCell(1, 1), { value: title, font: { bold: true, size: 14 } });
+        s1.mergeCells(2, 1, 2, h1.length);
+        Object.assign(s1.getCell(2, 1), {
+          value: daily ? `평일 = 주말·공휴일 제외, 오늘은 ${DAILY_DEADLINE} 지나야 셈 · 제출 대상일 = 평일 − 휴가 · 만든 날 ${TODAY}` : `금 16:00 마감이 지난 주만 셈 · 평일을 모두 휴가로 쉰 주는 제외 · 만든 날 ${TODAY}`,
+          font: { size: 9, color: { argb: 'FF64748B' } }
+        });
+        s1.getRow(3).values = h1;
+        s1.getRow(3).eachCell(head);
+        rows.forEach(r => {
+          const missText = r.misses.map(c => daily ? `${md(c)}(${DOW[parseYmd(c).getDay()]})` : `${md(c)}주`).join(', ');
+          const vals = r.m.reportExempt
+            ? [r.m.name, r.m.role, '보고 제외', '', '', r.ok || null, '', '', ...(daily ? [r.offok || null, ''] : [''])]
+            : daily
+              ? [r.m.name, r.m.role, r.workdays, r.leave || 0, r.target, r.ok, r.miss, r.rate, r.offok || null, missText || null]
+              : [r.m.name, r.m.role, r.weeks, r.leave || 0, r.target, r.ok, r.miss, r.rate, missText || null];
+          const row = s1.addRow(vals);
+          row.eachCell({ includeEmpty: true }, (c, i) => {
+            c.border = border;
+            c.alignment = { vertical: 'middle', horizontal: i <= 2 || i === h1.length ? 'left' : 'center', wrapText: i === h1.length };
+          });
+          row.getCell(8).numFmt = pct.numFmt;
+          if (!r.m.reportExempt && r.miss) {
+            row.getCell(7).font = { bold: true, color: { argb: 'FFE11D48' } };
+            row.getCell(7).fill = solid('#ffe4e6');
+          }
+          if (r.rate !== null && r.rate < 0.8) row.getCell(8).font = { bold: true, color: { argb: 'FFE11D48' } };
+        });
+        // 팀 합계
+        const counted = rows.filter(r => !r.m.reportExempt);
+        const sum = k => counted.reduce((a, r) => a + (r[k] || 0), 0);
+        const tot = s1.addRow(daily
+          ? ['팀 전체', '', '', sum('leave'), sum('target'), sum('ok'), sum('miss'), sum('target') ? sum('ok') / sum('target') : null, sum('offok') || null, '']
+          : ['팀 전체', '', '', sum('leave'), sum('target'), sum('ok'), sum('miss'), sum('target') ? sum('ok') / sum('target') : null, '']);
+        tot.eachCell({ includeEmpty: true }, c => { c.border = border; c.font = { bold: true }; c.fill = solid('#f8fafc'); c.alignment = { horizontal: 'center', vertical: 'middle' }; });
+        tot.getCell(1).alignment = { horizontal: 'left' };
+        tot.getCell(8).numFmt = pct.numFmt;
+        (daily ? [10, 7, 7, 7, 10, 7, 8, 8, 10, 60] : [10, 7, 11, 8, 11, 7, 8, 8, 50]).forEach((w, i) => { s1.getColumn(i + 1).width = w; });
+
+        // 2) 날짜별 / 주별 표
+        const s2 = wb.addWorksheet(daily ? '날짜별' : '주별', { views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }] });
+        s2.mergeCells(1, 1, 1, Math.min(cols.length + 2, 40));
+        Object.assign(s2.getCell(1, 1), { value: `${title}   ✓ 제출  ✕ 미제출  휴가  - 아직(마감 전)  회색 = ${daily ? '주말·공휴일' : '평일이 모두 공휴일'}`, font: { bold: true, size: 12 } });
+        // 2줄: 월(일간) 또는 연도, 3줄: 날짜·요일 / 주 시작일
+        s2.getRow(2).values = ['', '', ...cols.map((c, i) => (i === 0 || c.slice(8) === '01' || (!daily && c.slice(5, 7) !== cols[i - 1].slice(5, 7)) ? `${Number(c.slice(5, 7))}월` : ''))];
+        s2.getRow(3).values = ['이름', '직급', ...cols.map(c => daily ? `${Number(c.slice(8))}\n${DOW[parseYmd(c).getDay()]}` : `${md(c)}~\n${md(addDays(c, 4))}`)];
+        s2.getRow(2).eachCell(c => { c.font = { bold: true, color: { argb: 'FF475569' } }; });
+        s2.getRow(3).eachCell(head);
+        s2.getRow(3).height = 28;
+        cols.forEach((c, i) => {
+          const cell = s2.getCell(3, i + 3);
+          if (daily && !isWorkday(c)) { cell.fill = solid('#e2e8f0'); cell.font = { bold: true, color: { argb: 'FF94A3B8' } }; if (holidayName(c)) cell.note = holidayName(c); }
+          if (daily && c === TODAY) cell.font = { bold: true, color: { argb: 'FFE11D48' } };
+          if (!daily) cell.note = getWeekInfo(c).label;
+        });
+        rows.forEach(r => {
+          const row = s2.addRow([r.m.name, r.m.role]);
+          row.getCell(1).border = border; row.getCell(2).border = border;
+          r.sts.forEach((st, i) => paint(row.getCell(i + 3), st));
+        });
+        // 맨 아래: 그날(주) 제출 인원 / 대상 인원
+        const foot = s2.addRow(['제출 / 대상', '', ...cols.map((c, i) => {
+          const tgt = rows.filter(r => r.sts[i] === 'ok' || r.sts[i] === 'miss').length;
+          const ok = rows.filter(r => r.sts[i] === 'ok' || r.sts[i] === 'offok').length;
+          return tgt ? `${ok}/${tgt}` : ok ? `${ok}` : '';
+        })]);
+        foot.eachCell({ includeEmpty: true }, c => { c.border = border; c.font = { bold: true, size: 9 }; c.fill = solid('#f8fafc'); c.alignment = { horizontal: 'center', vertical: 'middle' }; });
+        s2.getColumn(1).width = 10; s2.getColumn(2).width = 7;
+        cols.forEach((_, i) => { s2.getColumn(i + 3).width = daily ? 4.5 : 9; });
+
+        // 3) 미제출 목록
+        const s3 = wb.addWorksheet('미제출 목록', { views: [{ state: 'frozen', ySplit: 1 }] });
+        s3.getRow(1).values = daily ? ['날짜', '요일', '이름', '직급'] : ['주차', '기간', '이름', '직급'];
+        s3.getRow(1).eachCell(head);
+        const list = [];
+        rows.forEach(r => r.misses.forEach(c => list.push({ c, m: r.m })));
+        list.sort((a, b) => a.c.localeCompare(b.c) || a.m.name.localeCompare(b.m.name));
+        list.forEach(x => {
+          const row = s3.addRow(daily ? [x.c, DOW[parseYmd(x.c).getDay()], x.m.name, x.m.role] : [getWeekInfo(x.c).code, `${x.c} ~ ${addDays(x.c, 4)}`, x.m.name, x.m.role]);
+          row.eachCell(c => { c.border = border; });
+        });
+        if (!list.length) s3.addRow(['미제출 없음']);
+        [daily ? 12 : 14, daily ? 6 : 24, 10, 8].forEach((w, i) => { s3.getColumn(i + 1).width = w; });
+
+        const buf = await wb.xlsx.writeBuffer();
+        const fileName = `${daily ? '일간' : '주간'}보고_제출현황_${from}~${to}.xlsx`;
+        downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName);
+        closeModal();
         showToast(`${fileName} 파일을 내려받았습니다.`, 'success');
       } catch (err) {
         showToast('엑셀 파일을 만들지 못했습니다: ' + err.message, 'error');
