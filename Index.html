@@ -2397,7 +2397,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261202-153646';
+    const APP_VERSION = '20261202-154644';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3701,13 +3701,19 @@
       const sp = projectSpan(p);
       const due = DATE_RE.test(p.dueDate || '') ? p.dueDate : '';
       const lo = due && due < sp.start ? due : sp.start, hi = due && due > sp.end ? due : sp.end;
-      const a = parseYmd(lo); a.setDate(1);
-      const b = parseYmd(hi); b.setDate(1); b.setMonth(b.getMonth() + 1);
+      // 기간은 일정에 딱 맞게: 첫 날 앞 주 월요일 ~ 마지막 날 뒤 주 일요일 (4개월 넘게 길면 달 단위)
+      const a = parseYmd(lo), b = parseYmd(hi);
+      if (daysBetween(lo, hi) > 120) { a.setDate(1); b.setDate(1); b.setMonth(b.getMonth() + 1); }
+      else {
+        a.setDate(a.getDate() - 2); a.setDate(a.getDate() - ((a.getDay() + 6) % 7));
+        b.setDate(b.getDate() + 2); b.setDate(b.getDate() + (7 - b.getDay()) % 7 + 1);
+      }
       const months = [];
-      for (const d = new Date(a); d < b; d.setMonth(d.getMonth() + 1)) months.push(ymd(d).slice(0, 7));
+      for (const d = new Date(a.getFullYear(), a.getMonth(), 1); d < b; d.setMonth(d.getMonth() + 1)) months.push(ymd(d).slice(0, 7));
       const w = { months, start: ymd(a), endEx: ymd(b) };
       const pos = (s, eod) => schedPos(w, s, eod);
-      const daily = months.length <= 1, weekly = !daily && months.length <= 8, weekLabel = months.length <= 4;
+      const totalDays = Math.round((b - a) / 86400000);
+      const daily = totalDays <= 45, weekly = !daily && totalDays <= 250, weekLabel = totalDays <= 130;
       const ticks = [];
       for (const d = new Date(a); d < b; d.setDate(d.getDate() + 1)) {
         const s = ymd(d), dow = d.getDay();
@@ -3725,7 +3731,7 @@
       const head = months.map((m, i) => {
         const L = pos(m + '-01'), R = i < months.length - 1 ? pos(months[i + 1] + '-01') : 100;
         const y = i === 0 || m.endsWith('-01') ? `${m.slice(0, 4)}년 ` : '';
-        return `<div class="absolute top-0 h-6 flex items-center justify-center text-[11px] font-bold ${m === TODAY.slice(0, 7) ? 'text-rose-600' : 'text-slate-600'} border-l border-slate-300 first:border-l-0" style="left:${L}%;width:${R - L}%">${y}${Number(m.slice(5))}월</div>`;
+        return `<div class="absolute top-0 h-6 flex items-center justify-center overflow-hidden whitespace-nowrap text-[11px] font-bold ${m === TODAY.slice(0, 7) ? 'text-rose-600' : 'text-slate-600'} border-l border-slate-300 first:border-l-0" style="left:${L}%;width:${R - L}%">${y}${Number(m.slice(5))}월</div>`;
       }).join('');
       const tickHead = daily || weekLabel ? ticks.map(t => daily
         ? `<span class="absolute text-center text-[10px] tabular-nums ${t.s === TODAY ? 'text-rose-600 font-extrabold' : t.wkend ? 'text-slate-400' : 'text-slate-500'}" style="left:${pos(t.s)}%;width:${pos(t.s, true) - pos(t.s)}%">${t.day}</span>`
@@ -3740,9 +3746,12 @@
           : ph.start <= TODAY ? '<span class="text-[10px] font-bold text-rose-600">진행 중</span>'
           : `<span class="text-[10px] font-semibold text-indigo-600">D-${days(TODAY, ph.start) - 1}</span>`;
         const text = ph.note ? escapeHtml(ph.note) : `${n}일`;
-        const inside = wd >= 14;
-        const outside = inside ? '' : `<span class="absolute top-1/2 -translate-y-1/2 text-[10px] text-slate-500 whitespace-nowrap ${L + wd > 70 ? 'pr-1.5 -translate-x-full' : 'pl-1.5'}" style="left:${L + wd > 70 ? L : L + wd}%">${text}</span>`;
-        return `<div class="flex items-stretch border-t border-slate-100 ${ph.end < TODAY ? 'opacity-60' : ''}">
+        // 막대 안에 다 들어갈 때만 안에, 아니면 넓은 쪽 옆에 (선이 지나가도 읽히게 흰 바탕). 글자는 완료돼도 흐리지 않음
+        const textPx = s => [...s].reduce((a, c) => a + (/[가-힣]/.test(c) ? 10.5 : 6.2), 0) + 14;
+        const inside = wd / 100 * 600 >= textPx(ph.note || `${n}일`); // 날짜 칸 너비는 약 600px로 잡음
+        const right = 100 - (L + wd), toLeft = L > right;
+        const outside = inside ? '' : `<span class="absolute top-1/2 -translate-y-1/2 ${toLeft ? '-translate-x-full -ml-1' : 'ml-1'} px-1 py-0.5 rounded bg-white/95 text-[10px] font-semibold text-slate-700 leading-tight w-max" style="left:${toLeft ? L : L + wd}%;max-width:${Math.max(toLeft ? L : right, 10) - 1}%">${text}</span>`;
+        return `<div class="flex items-stretch border-t border-slate-100">
           <div class="w-[150px] shrink-0 px-2 py-1.5 space-y-0.5 bg-white">
             <div class="flex items-center gap-1.5">${phaseTag(ph)}${state}</div>
             <p class="text-[11px] tabular-nums text-slate-600 whitespace-nowrap">${span(ph.start, ph.end)} <span class="text-slate-400">· ${n}일</span></p>
@@ -3861,7 +3870,7 @@
             : x._in === 'name' ? `<span class="truncate">${name}</span>` : '';
           const tip = `${phaseName(x)}\n${x.start} ~ ${x.end} (${daysBetween(x.start, x.end)}일)${x.note ? '\n' + x.note : ''}`;
           const top = 4 + x._lane * 24;
-          const out = x._out ? `<span class="absolute h-5 flex items-center text-[10px] font-bold text-slate-700 whitespace-nowrap pointer-events-none ${x._left ? '-translate-x-full pr-1' : 'pl-1'} ${x.end < TODAY ? 'opacity-50' : ''}" style="left:${x._left ? L : L + wd}%;top:${top}px">${escapeHtml(x._out)}</span>` : '';
+          const out = x._out ? `<span class="absolute h-5 flex items-center text-[10px] font-bold text-slate-700 whitespace-nowrap pointer-events-none ${x._left ? '-translate-x-full pr-1' : 'pl-1'}" style="left:${x._left ? L : L + wd}%;top:${top}px">${escapeHtml(x._out)}</span>` : '';
           return `<button type="button" onclick="openProjectDetail('${p.id}')" title="${escapeHtml(tip)}" class="absolute h-5 rounded-md text-[10px] font-bold flex items-center justify-between px-1.5 overflow-hidden whitespace-nowrap shadow-sm hover:ring-2 hover:ring-slate-900/40 ${x.end < TODAY ? 'opacity-50' : ''}" style="left:${L}%;width:${wd}%;top:${top}px;background:${st.bg};color:${st.fg}">${label}</button>${out}`;
         }).join('');
         const empty = !(p.phases || []).length
