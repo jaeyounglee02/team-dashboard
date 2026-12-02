@@ -2397,7 +2397,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261202-154644';
+    const APP_VERSION = '20261202-155719';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3672,7 +3672,7 @@
       }).join('');
       return `<div class="absolute inset-0 flex pointer-events-none">${w.months.map((m, i) => `<div class="flex-1 border-r border-slate-200/80 last:border-r-0 ${i % 2 ? 'bg-slate-50/60' : ''} ${m === thisMonth ? '!bg-rose-50/40' : ''}"></div>`).join('')}</div>
         ${lines ? `<div class="absolute inset-0 pointer-events-none">${lines}</div>` : ''}
-        ${today >= 0 ? `<div class="absolute top-0 bottom-0 w-px bg-rose-500/70 pointer-events-none" style="left:${today}%"></div>` : ''}`;
+        ${today >= 0 ? `<div class="absolute top-0 bottom-0 w-px bg-rose-500 z-[6] pointer-events-none" style="left:${today}%"></div>` : ''}`; // 오늘 선은 막대 위에
     }
     function schedHead(w) {
       const thisMonth = TODAY.slice(0, 7);
@@ -3725,9 +3725,11 @@
       const lines = `
         ${ticks.map(t => daily && t.wkend ? `<div class="absolute top-0 bottom-0 bg-slate-100/80" style="left:${pos(t.s)}%;width:${pos(t.s, true) - pos(t.s)}%"></div>` : '').join('')}
         ${ticks.map(t => `<div class="absolute top-0 bottom-0 border-l ${t.mon ? 'border-slate-200' : 'border-slate-100'}" style="left:${pos(t.s)}%"></div>`).join('')}
-        ${months.slice(1).map(m => `<div class="absolute top-0 bottom-0 border-l border-slate-300" style="left:${pos(m + '-01')}%"></div>`).join('')}
-        ${TODAY >= w.start && TODAY < w.endEx ? `<div class="absolute top-0 bottom-0 w-0.5 bg-rose-500/80" style="left:${(pos(TODAY) + pos(TODAY, true)) / 2}%"></div>` : ''}
-        ${due ? `<div class="absolute top-0 bottom-0 border-l-2 border-dashed border-amber-500 ${pos(due, true) > 99 ? '-translate-x-full' : ''}" style="left:${pos(due, true)}%"></div>` : ''}`;
+        ${months.slice(1).map(m => `<div class="absolute top-0 bottom-0 border-l border-slate-300" style="left:${pos(m + '-01')}%"></div>`).join('')}`;
+      // 오늘·마감 선은 막대 위에 그림
+      const topLines = `
+        ${due ? `<div class="absolute top-0 bottom-0 border-l-2 border-dashed border-amber-500 ${pos(due, true) > 99 ? '-translate-x-full' : ''}" style="left:${pos(due, true)}%"></div>` : ''}
+        ${TODAY >= w.start && TODAY < w.endEx ? `<div class="absolute top-0 bottom-0 w-0.5 bg-rose-500" style="left:${(pos(TODAY) + pos(TODAY, true)) / 2}%"></div>` : ''}`;
       const head = months.map((m, i) => {
         const L = pos(m + '-01'), R = i < months.length - 1 ? pos(months[i + 1] + '-01') : 100;
         const y = i === 0 || m.endsWith('-01') ? `${m.slice(0, 4)}년 ` : '';
@@ -3781,6 +3783,7 @@
               <div class="relative">
                 <div class="absolute top-0 bottom-0 right-0 left-[150px] pointer-events-none">${lines}</div>
                 <div class="relative">${phases.map(row).join('')}</div>
+                <div class="absolute top-0 bottom-0 right-0 left-[150px] pointer-events-none">${topLines}</div>
               </div>
             </div>
           </div>
@@ -3818,7 +3821,7 @@
             </div>
           </div>
           ${person
-            ? `<p class="text-[11px] text-slate-500">진한 막대 = 주업무, 빗금 = 보조업무 · 막대 길이는 그 프로젝트의 첫 단계 시작부터 마지막 단계 끝까지 · 빨간 세로줄 = 오늘</p>`
+            ? `<p class="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-1">${roleBadge(true)}<span class="inline-block w-6 h-[14px] rounded bg-indigo-500 align-middle"></span>굵은 막대 = 주업무 · ${roleBadge(false)}<span class="inline-block w-6 h-[10px] rounded align-middle" style="background:repeating-linear-gradient(135deg,#6366f133 0 4px,#fff 4px 8px);box-shadow:inset 0 0 0 1.5px #6366f1"></span>얇은 빗금 막대 = 보조업무 · 막대 길이는 그 프로젝트의 첫 단계 시작부터 마지막 단계 끝까지 · 빨간 세로줄 = 오늘</p>`
             : `<div class="flex flex-wrap gap-1.5 items-center">${legend}<span class="text-[11px] text-slate-500 ml-1">지난 단계는 흐리게 · 빨간 세로줄 = 오늘</span></div>`}
         </div>`;
       setTimeout(restoreSchedScroll, 0);
@@ -3918,10 +3921,14 @@
         </div>`;
     }
 
+    // 사람별 표의 주업무/보조업무 표시: 주 = 주황 바탕(흰 테두리), 보조 = 흰 바탕 회색 테두리
+    function roleBadge(main) {
+      return `<span class="inline-flex items-center justify-center px-1 rounded text-[9px] font-extrabold leading-[14px] shrink-0 ${main ? 'bg-orange-500 text-white ring-1 ring-white' : 'bg-white text-slate-500 ring-1 ring-inset ring-slate-400'}">${main ? '주' : '보조'}</span>`;
+    }
     function renderScheduleByPerson(projects, w, z = 1) {
       const ticks = schedTicks(w, z);
       const grid = schedGrid(w, z, ticks);
-      const palette = ['#6366f1', '#f59e0b', '#10b981', '#ec4899', '#0ea5e9', '#8b5cf6', '#ef4444', '#14b8a6', '#84cc16', '#f97316'];
+      const palette = ['#6366f1', '#c026d3', '#10b981', '#ec4899', '#0ea5e9', '#8b5cf6', '#ef4444', '#14b8a6', '#84cc16', '#2563eb']; // 주황 계열은 빼 둠 ([주] 표시 색)
       const colorOf = {};
       projects.forEach((p, i) => { colorOf[p.id] = palette[i % palette.length]; });
       const rows = workMembers().map(m => {
@@ -3937,9 +3944,21 @@
           const col = colorOf[x.p.id];
           const L = schedPos(w, x.start, false), R = schedPos(w, x.end, true), wd = Math.max(0.5 / z, R - L);
           const main = x.role === 'main';
-          const text = `${main ? '주' : '보조'} · ${escapeHtml(x.p.title)}`;
+          const raw = `${main ? '주' : '보조'}  ${x.p.title}`; // 너비 계산용
+          const badge = roleBadge(main);
+          const text = `${badge}<span class="${main ? '' : 'font-semibold'}">${escapeHtml(x.p.title)}</span>`;
           const style = main ? `background:${col};color:#fff` : `background:repeating-linear-gradient(135deg, ${col}33 0 4px, #ffffff 4px 8px);box-shadow:inset 0 0 0 1.5px ${col};color:${col}`;
-          return `<button type="button" onclick="openProjectDetail('${x.p.id}')" title="${escapeHtml(`${x.p.title} (${main ? '주업무' : '보조업무'})\n${x.start} ~ ${x.end}`)}" class="absolute h-[18px] rounded text-[10px] font-bold flex items-center px-1.5 whitespace-nowrap hover:ring-2 hover:ring-slate-900/40" style="left:${L}%;width:${wd}%;top:${4 + x._lane * 22}px;clip-path:inset(0 round 4px);${style}"><span class="sticky left-[124px] md:left-[234px] ${main ? '' : 'bg-white/90 px-0.5 rounded'}">${text}</span></button>`; // 확대해서 막대 앞부분이 가려져도 이름은 왼쪽 칸 옆에 붙어 보이게
+          // 막대 안에 다 들어갈 때만 안에, 아니면 막대 옆에 이름 + 기간 (날짜 칸 최소 너비 기준으로 추정)
+          const pxPct = 100 / ((1140 - 230) * z);
+          const textPx = s => [...s].reduce((a, c) => a + (/[가-힣]/.test(c) ? 10.5 : 6.2), 0) + 14;
+          const inside = wd / pxPct >= textPx(raw);
+          const dates = x.start === x.end ? mdLabel(x.start) : `${mdLabel(x.start)}~${mdLabel(x.end)}`;
+          const toLeft = !inside && L + wd + textPx(`${raw} ${dates}`) * pxPct > 100 && L > 100 - (L + wd);
+          const top = 4 + x._lane * 22;
+          // 주업무: 굵은 꽉 찬 막대 · 보조업무: 얇은 빗금 막대
+          const barTop = main ? top : top + 3, barH = main ? 18 : 12;
+          const out = inside ? '' : `<span class="absolute h-[18px] flex items-center gap-1 px-1 rounded bg-white/95 text-[10px] font-bold whitespace-nowrap pointer-events-none ${toLeft ? '-translate-x-full -ml-0.5' : 'ml-0.5'}" style="left:${toLeft ? L : L + wd}%;top:${top}px;color:${col}">${text}<span class="font-semibold text-slate-500">${dates}</span></span>`;
+          return `<button type="button" onclick="openProjectDetail('${x.p.id}')" title="${escapeHtml(`${x.p.title} (${main ? '주업무' : '보조업무'})\n${x.start} ~ ${x.end}`)}" class="absolute rounded text-[10px] font-bold flex items-center px-1.5 whitespace-nowrap hover:ring-2 hover:ring-slate-900/40" style="left:${L}%;width:${wd}%;top:${barTop}px;height:${barH}px;clip-path:inset(0 round 4px);${style}">${inside ? `<span class="sticky left-[124px] md:left-[234px] flex items-center gap-1 ${main ? '' : 'bg-white/90 px-0.5 rounded'}">${text}</span>` : ''}</button>${out}`; // 확대해서 막대 앞부분이 가려져도 이름은 왼쪽 칸 옆에 붙어 보이게
         }).join('');
         const nMain = mine.filter(x => x.role === 'main').length;
         const cellBg = 'bg-white group-hover:bg-slate-50';
@@ -3948,7 +3967,7 @@
             <td class="sticky left-0 z-10 ${cellBg} px-3 py-1.5 border-r border-slate-100">
               <div class="flex items-center gap-1.5 text-[13px] font-semibold text-slate-800 whitespace-nowrap"><span class="w-5 h-5 rounded-full ${m.color} text-white text-[10px] font-bold flex items-center justify-center">${escapeHtml(m.initials)}</span>${escapeHtml(m.name)}</div>
             </td>
-            <td class="md:sticky md:left-[120px] z-10 ${cellBg} px-2 text-center text-[11px] text-slate-600 whitespace-nowrap border-r border-slate-200">${mine.length ? `주 <b>${nMain}</b> · 보조 <b>${mine.length - nMain}</b>` : '<span class="text-slate-300">투입 없음</span>'}</td>
+            <td class="md:sticky md:left-[120px] z-10 ${cellBg} px-2 text-center text-[11px] text-slate-600 whitespace-nowrap border-r border-slate-200">${mine.length ? `<span class="inline-flex items-center gap-1.5">${roleBadge(true)}<b>${nMain}</b>${roleBadge(false)}<b>${mine.length - nMain}</b></span>` : '<span class="text-slate-300">투입 없음</span>'}</td>
             <td colspan="12" class="p-0"><div data-sched-track class="relative cursor-grab" style="height:${h}px">${grid}${bars}</div></td>
           </tr>`;
       }).join('');
