@@ -2398,7 +2398,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261202-174251';
+    const APP_VERSION = '20261203-091633';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4086,7 +4086,13 @@
       { key: 'name', label: '이름순' },
       { key: 'progress', label: '진행률순' }
     ];
+    // 완료된 프로젝트는 정렬과 상관없이 맨 아래, 그 안에서는 등록순(오래된 것 먼저)
     function sortProjects(list) {
+      const done = list.filter(p => p.status === '완료');
+      const open = list.filter(p => p.status !== '완료');
+      return [...sortOpenProjects(open), ...done];
+    }
+    function sortOpenProjects(list) {
       const key = state.projectSort || 'created';
       if (key === 'created') return list;
       const last = '￿';
