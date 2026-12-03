@@ -2504,7 +2504,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-132017';
+    const APP_VERSION = '20261203-133731';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -9592,8 +9592,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             </div>
             <div class="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
               ${inp(i, 'name', '이름 *', 40, 'font-semibold')}
-              ${inp(i, 'dept', '부서', 60)}
               ${inp(i, 'title', '직함', 40)}
+              ${inp(i, 'dept', '부서', 60)}
               ${inp(i, 'mobile', '휴대폰', 40)}
               ${inp(i, 'phone', '회사 전화', 40)}
               ${inp(i, 'email', '이메일', 100)}
