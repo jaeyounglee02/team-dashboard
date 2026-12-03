@@ -259,7 +259,7 @@
     const API_KEY_STORAGE = 'teamhub_api_key_v1';
     const AUTO_REFRESH_MS = 60000;
 
-    const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls'];
+    const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls', 'contacts'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
     const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
@@ -288,6 +288,10 @@
     const PART_CATEGORIES = ['카메라', '렌즈', '조명', '조명 컨트롤러', '프레임 그래버·보드', 'PC·노트북', '케이블·커넥터', '센서·엔코더', '지그·브래킷', '계측 장비', 'SW 라이선스·동글', '기타'];
     const PART_STATUSES = ['보관 중', '사내 사용 중', '현장 반출', '수리 중', '반납 완료', '폐기'];
     const PART_OWNERSHIP = ['보유', '대여'];
+    // 명함첩: 구분(우리와의 관계)은 고정, 품목 카테고리는 팀원이 자유롭게 추가
+    const CONTACT_KINDS = ['고객사', '협력사', '공급사', '기타'];
+    const CONTACT_KIND_STYLE = { '고객사': 'bg-sky-100 text-sky-700', '협력사': 'bg-emerald-100 text-emerald-700', '공급사': 'bg-amber-100 text-amber-700', '기타': 'bg-slate-100 text-slate-600' };
+    const CONTACT_CAT_SEED = ['카메라', '렌즈', '조명', 'PC', '프레임 그래버', '모터·스테이지'];
     const PART_STATUS_STYLE = { '보관 중': 'bg-slate-100 text-slate-600', '사내 사용 중': 'bg-sky-100 text-sky-700', '현장 반출': 'bg-indigo-100 text-indigo-700', '수리 중': 'bg-amber-100 text-amber-700', '반납 완료': 'bg-emerald-100 text-emerald-700', '폐기': 'bg-slate-200 text-slate-400' };
     const PART_DUE_WARN_DAYS = 7;   // 대여품 반납 기한이 이 날 수 안으로 들어오면 표시
     // 회의록
@@ -588,6 +592,7 @@
         weeklyMonth: TODAY.slice(0, 7),
         issueFilter: { status: '열린 이슈' },
         partFilter: {},
+        contactFilter: {},
         meetingFilter: {}
       };
     }
@@ -1082,6 +1087,22 @@
           note: str(t.note), authorId: idOr(t.authorId), createdAt: dateOr(t.createdAt), updatedAt: dateOr(t.updatedAt),
           logs: (Array.isArray(t.logs) ? t.logs : []).filter(l => l && typeof l === 'object' && ID_RE.test(str(l.id))).slice(-300)
             .map(l => ({ id: str(l.id), at: str(l.at).slice(0, 30), authorId: idOr(l.authorId), type: 'status', text: str(l.text).slice(0, 1000) }))
+        };
+      },
+      contacts: t => {
+        const URL_OK = v => (URL_RE.test(str(v).trim()) ? str(v).trim().slice(0, 300) : '');
+        const seen = new Set();
+        return {
+          id: t.id, name: str(t.name).trim().slice(0, 80) || '이름 없는 회사', kind: CONTACT_KINDS.includes(str(t.kind)) ? str(t.kind) : '기타',
+          cats: (Array.isArray(t.cats) ? t.cats : []).map(x => str(x).replace(/\s+/g, ' ').trim().slice(0, 20)).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, 12),
+          phone: str(t.phone).slice(0, 40), address: str(t.address).slice(0, 200), website: URL_OK(t.website), note: str(t.note).slice(0, 2000), siteId: idOr(t.siteId),
+          people: (Array.isArray(t.people) ? t.people : []).filter(p => p && typeof p === 'object' && ID_RE.test(str(p.id))).slice(0, 50)
+            .map(p => ({
+              id: str(p.id), name: str(p.name).trim().slice(0, 40), dept: str(p.dept).slice(0, 60), title: str(p.title).slice(0, 40),
+              mobile: str(p.mobile).slice(0, 40), phone: str(p.phone).slice(0, 40), email: str(p.email).trim().slice(0, 100), note: str(p.note).slice(0, 300),
+              main: p.main === true, former: p.former === true, photo: FILE_ID_RE.test(str(p.photo)) ? str(p.photo) : ''
+            })),
+          authorId: idOr(t.authorId), createdAt: dateOr(t.createdAt), updatedBy: idOr(t.updatedBy), updatedAt: dateOr(t.updatedAt)
         };
       },
       meetings: t => ({
@@ -2483,7 +2504,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-103002';
+    const APP_VERSION = '20261203-132017';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2706,6 +2727,7 @@
       { id: 'members', label: '인원 관리', icon: 'users' },
       { id: 'trips', label: '출장 계획', icon: 'plane' },
       { id: 'parts', label: 'Parts 관리', icon: 'package' },
+      { id: 'contacts', label: '명함첩', icon: 'contact' },
       { id: 'pool', label: '업무 Pool (매뉴얼/이슈)', icon: 'book-open' }
     ];
 
@@ -2741,7 +2763,8 @@
         issues: state.issues.filter(i => !ISSUE_CLOSED.includes(i.status)).length,
         meetings: state.meetings.length,
         parts: state.parts.filter(p => p.status !== '반납 완료' && p.status !== '폐기').length,
-        sw: state.swAssets.length
+        sw: state.swAssets.length,
+        contacts: state.contacts.length
       };
 
       const checkCount = computeOverview().checkCount;
@@ -2886,6 +2909,9 @@
           break;
         case 'sw':
           main.innerHTML = renderSw();
+          break;
+        case 'contacts':
+          main.innerHTML = renderContacts();
           break;
         case 'meetings':
           main.innerHTML = renderMeetings();
@@ -7627,7 +7653,12 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const staffRows = TRIP_STAFF_ROWS.map((r, i) => footRow(r.label, staff ? staff.rows[r.key] : MONTHS.map(() => null), { strong: i === TRIP_STAFF_ROWS.length - 1 })).join('');
 
       const legend = sites.length
-        ? sites.map(s => { const c = tripColor(s); return `<span class="inline-flex items-center px-2 py-1 rounded-md text-[11px] font-bold" style="background:${c.bg};color:${c.fg}">${escapeHtml(s.name)}</span>`; }).join('')
+        ? sites.map(s => {
+          const c = tripColor(s), n = contactsForSite(s.id).length;
+          return n
+            ? `<button type="button" onclick="openSiteContacts('${s.id}')" title="현장 담당자 보기 (명함첩)" class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold hover:ring-2 hover:ring-slate-900/20" style="background:${c.bg};color:${c.fg}">${escapeHtml(s.name)}<span class="opacity-80">📇${n}</span></button>`
+            : `<span class="inline-flex items-center px-2 py-1 rounded-md text-[11px] font-bold" style="background:${c.bg};color:${c.fg}">${escapeHtml(s.name)}</span>`;
+        }).join('')
         : `<span class="text-xs text-slate-400">등록된 사이트가 없습니다.${editable ? ' [사이트 관리]에서 먼저 추가하세요.' : ''}</span>`;
 
       return `
@@ -9090,6 +9121,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             ${p.ownership === '대여' ? field('대여처', escapeHtml(p.vendor || '-')) + field('대여 기간 · 반납 기한', `${p.rentStart || '?'} ~ <b class="${partDueDays(p) !== null && partDueDays(p) < 0 ? 'text-rose-600' : ''}">${p.rentEnd || '?'}</b>${p.returnedAt ? `<br><span class="text-emerald-700">${p.returnedAt} 반납함</span>` : ''}`) : field('소유', '팀 보유')}
           </div>
           ${p.note ? `<div><p class="text-xs font-bold text-slate-600 mb-1">메모</p><p class="text-sm text-slate-700 whitespace-pre-line">${escapeHtml(p.note)}</p></div>` : ''}
+          ${partContactsHtml(p)}
           <form onsubmit="changePartStatus(event, '${p.id}')" class="p-3 rounded-xl border border-slate-200 space-y-2">
             <p class="text-xs font-bold text-slate-600">상태 바꾸기 (반출·복귀·반납)</p>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -9294,6 +9326,417 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         const buf = await wb.xlsx.writeBuffer();
         downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Parts목록_${TODAY}.xlsx`);
         showToast(`Parts목록_${TODAY}.xlsx 파일을 내려받았습니다.`, 'success');
+      } catch (err) {
+        showToast('엑셀 파일을 만들지 못했습니다: ' + err.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // 7-0. 명함첩 (회사 → 담당자 여러 명, 품목 카테고리, 출장 현장·Parts 연결)
+    //      팀원 누구나 등록·수정·삭제. 회사마다 마지막 수정한 사람·날짜를 남김
+    // =========================================================================
+    let contactDraft = null; // 편집 중인 회사 (담당자 목록 포함)
+
+    function setContactFilter(key, val) {
+      state.contactFilter = { ...state.contactFilter, [key]: val };
+      if (key === 'q') keepInputNext = 'contact-search';
+      renderAll();
+    }
+    // 팀에서 쓰는 카테고리 (많이 쓴 순, 기본 카테고리 포함)
+    function contactCatsAll() {
+      const count = new Map();
+      CONTACT_CAT_SEED.forEach(c => count.set(c, 0));
+      state.contacts.forEach(co => (co.cats || []).forEach(c => count.set(c, (count.get(c) || 0) + 1)));
+      return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
+    }
+    function contactSearchText(co) {
+      return [co.name, co.kind, ...(co.cats || []), co.phone, co.address, co.note, issueSiteName(co.siteId),
+        ...(co.people || []).flatMap(p => [p.name, p.dept, p.title, p.mobile, p.phone, p.email, p.note])].join(' ').toLowerCase();
+    }
+    function filteredContacts() {
+      const f = state.contactFilter, q = (f.q || '').trim().toLowerCase();
+      return state.contacts.filter(co => (!f.kind || co.kind === f.kind) && (!f.cat || (co.cats || []).includes(f.cat)) && (!q || contactSearchText(co).includes(q)))
+        .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    }
+    // 담당자 순서: 주 담당 → 일반 → 이전 담당
+    function contactPeopleSorted(co) {
+      const rank = p => (p.former ? 2 : p.main ? 0 : 1);
+      return [...(co.people || [])].sort((a, b) => rank(a) - rank(b));
+    }
+    function contactKindBadge(kind) { return `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${CONTACT_KIND_STYLE[kind] || CONTACT_KIND_STYLE['기타']}">${escapeHtml(kind)}</span>`; }
+    function contactCatChip(c) { return `<span class="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-semibold">${escapeHtml(c)}</span>`; }
+    function contactPhotoThumb(p, cls) {
+      return p.photo
+        ? `<span data-photo="${p.photo}" class="block ${cls} rounded overflow-hidden bg-slate-200 shrink-0 [&_img]:w-full [&_img]:h-full [&_img]:object-cover"></span>`
+        : `<span class="flex ${cls} rounded border border-dashed border-slate-200 text-[9px] text-slate-300 items-center justify-center shrink-0">명함</span>`;
+    }
+    function contactsForSite(siteId) { return siteId ? state.contacts.filter(co => co.siteId === siteId) : []; }
+    function contactByName(name) {
+      const n = String(name || '').trim().toLowerCase();
+      return n ? state.contacts.find(co => co.name.toLowerCase() === n) : null;
+    }
+    // 다른 화면에 붙는 짧은 담당자 목록 (주 담당·일반만, 이전 담당 제외)
+    function contactsBriefHtml(companies, title) {
+      const rows = companies.flatMap(co => contactPeopleSorted(co).filter(p => !p.former).map(p => ({ co, p })));
+      if (!companies.length) return '';
+      return `
+        <div class="rounded-xl bg-slate-50 p-3 text-sm">
+          <p class="text-[11px] font-semibold text-slate-500 mb-1.5 flex items-center gap-1"><i data-lucide="contact" class="w-3.5 h-3.5"></i>${title} (명함첩)</p>
+          ${rows.length ? rows.map(({ co, p }) => `
+            <button type="button" onclick="openContactModal('${co.id}')" class="block w-full text-left py-0.5 hover:text-indigo-700">
+              ${p.main ? '<span class="text-amber-500">★</span>' : ''}<b>${escapeHtml(p.name)}</b> <span class="text-xs text-slate-500">${escapeHtml([p.title, co.name].filter(Boolean).join(' · '))}</span>${p.mobile || p.phone ? ` <span class="text-xs text-slate-700">· ${escapeHtml(p.mobile || p.phone)}</span>` : ''}
+            </button>`).join('') : companies.map(co => `<button type="button" onclick="openContactModal('${co.id}')" class="text-xs text-indigo-600 hover:underline">${escapeHtml(co.name)} (담당자 없음)</button>`).join(' ')}
+        </div>`;
+    }
+    function partContactsHtml(p) {
+      const vendor = p.ownership === '대여' ? contactByName(p.vendor) : null;
+      return (vendor ? contactsBriefHtml([vendor], '대여처 담당자') : '') + (p.status === '현장 반출' ? contactsBriefHtml(contactsForSite(p.siteId), '현장 담당자') : '');
+    }
+    function openSiteContacts(siteId) {
+      const s = tripSite(siteId);
+      openModal(`${s.name} 담당자`, `
+        <div class="space-y-3">
+          ${contactsBriefHtml(contactsForSite(siteId), '현장 담당자')}
+          <div class="flex justify-end"><button type="button" onclick="closeModal(); state.contactFilter = { q: ${escapeHtml(JSON.stringify(s.name))} }; setActiveTab('contacts')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 hover:bg-indigo-50">명함첩에서 보기 →</button></div>
+        </div>`);
+    }
+
+    function renderContacts() {
+      const f = state.contactFilter;
+      const list = filteredContacts();
+      const people = list.reduce((s, co) => s + (co.people || []).filter(p => !p.former).length, 0);
+      const kindChip = (k, label, n) => `<button type="button" onclick="setContactFilter('kind', '${f.kind === k ? '' : k}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold border ${(f.kind || '') === k ? 'bg-slate-900 text-white border-transparent' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">${label} <span class="opacity-70">${n}</span></button>`;
+      const cats = contactCatsAll().filter(([, n]) => n > 0);
+      return `
+        <div class="space-y-4">
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="relative">
+                  <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                  <input type="search" data-keep="contact-search" value="${escapeHtml(f.q || '')}" oninput="setContactFilter('q', this.value)" placeholder="회사·이름·전화·이메일·메모 검색" class="w-64 pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white" />
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${kindChip('', '전체', state.contacts.length)}
+                  ${CONTACT_KINDS.map(k => kindChip(k, k, state.contacts.filter(co => co.kind === k).length)).join('')}
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="exportContactsExcel()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold whitespace-nowrap"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>엑셀로 내보내기</button>
+                <button type="button" onclick="openContactEdit()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold whitespace-nowrap"><i data-lucide="plus" class="w-3.5 h-3.5"></i>회사 등록</button>
+              </div>
+            </div>
+            ${cats.length ? `
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-semibold text-slate-400 mr-0.5">품목</span>
+              ${cats.map(([c, n]) => `<button type="button" data-cat="${escapeHtml(c)}" onclick="setContactFilter('cat', state.contactFilter.cat === this.dataset.cat ? '' : this.dataset.cat)" class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${f.cat === c ? 'bg-indigo-600 text-white border-transparent' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">${escapeHtml(c)} <span class="opacity-70">${n}</span></button>`).join('')}
+              <span class="text-xs text-slate-400 ml-1">회사 ${list.length}곳 · 담당자 ${people}명</span>
+            </div>` : ''}
+          </div>
+          ${list.length ? `
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            ${list.map(co => {
+              const ps = contactPeopleSorted(co);
+              return `
+              <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <button type="button" onclick="openContactModal('${co.id}')" class="w-full text-left flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 bg-slate-50 border-b border-slate-100 hover:bg-indigo-50/50">
+                  <span class="text-sm font-bold text-slate-900">${escapeHtml(co.name)}</span>${contactKindBadge(co.kind)}
+                  ${(co.cats || []).map(contactCatChip).join('')}
+                  <span class="ml-auto text-[11px] text-slate-500">${co.siteId ? `📍 ${escapeHtml(issueSiteName(co.siteId))} · ` : ''}${ps.filter(p => !p.former).length}명</span>
+                </button>
+                ${ps.length ? `<div class="divide-y divide-slate-100">${ps.map(p => `
+                  <button type="button" onclick="openContactModal('${co.id}')" class="w-full text-left flex items-center gap-3 px-4 py-2 hover:bg-slate-50 ${p.former ? 'opacity-50' : ''}">
+                    ${contactPhotoThumb(p, 'w-14 h-9')}
+                    <span class="min-w-0 flex-1">
+                      <span class="block text-sm font-semibold text-slate-900 truncate">${p.main ? '<span class="text-amber-500" title="주 담당">★</span> ' : ''}${escapeHtml(p.name || '(이름 없음)')} <span class="text-xs font-normal text-slate-500">${escapeHtml([p.dept, p.title].filter(Boolean).join(' · '))}</span>${p.former ? ' <span class="text-[10px] font-semibold text-slate-500">이전 담당</span>' : ''}</span>
+                      <span class="block text-xs text-slate-500 truncate">${escapeHtml([p.mobile || p.phone, p.email].filter(Boolean).join(' · ') || '-')}</span>
+                    </span>
+                  </button>`).join('')}</div>` : '<p class="px-4 py-3 text-xs text-slate-400">등록된 담당자가 없습니다.</p>'}
+              </div>`;
+            }).join('')}
+          </div>` : `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">${state.contacts.length ? '조건에 맞는 회사가 없습니다.' : '아직 등록된 명함이 없습니다. [회사 등록]으로 시작하세요.'}</div>`}
+        </div>`;
+    }
+
+    function openContactModal(id) {
+      const co = state.contacts.find(x => x.id === id);
+      if (!co) return;
+      const field = (label, value) => value ? `<div><p class="text-[11px] font-semibold text-slate-400">${label}</p><p class="text-sm text-slate-800 mt-0.5 break-words">${value}</p></div>` : '';
+      const tel = v => `<a href="tel:${escapeHtml(v.replace(/[^0-9+]/g, ''))}" class="text-indigo-700 hover:underline">${escapeHtml(v)}</a>`;
+      const ps = contactPeopleSorted(co);
+      openModal('명함첩', `
+        <div class="space-y-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">${contactKindBadge(co.kind)}${(co.cats || []).map(contactCatChip).join('')}</div>
+            <h3 class="text-lg font-bold text-slate-900 mt-1">${escapeHtml(co.name)}</h3>
+          </div>
+          ${co.phone || co.address || co.website || co.siteId ? `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50">
+            ${field('대표 전화', co.phone ? tel(co.phone) : '')}
+            ${field('출장 현장', co.siteId ? issueSiteChip(co.siteId) : '')}
+            ${field('주소', escapeHtml(co.address))}
+            ${field('홈페이지', co.website ? `<a href="${escapeHtml(co.website)}" target="_blank" rel="noopener noreferrer" class="text-indigo-700 hover:underline break-all">${escapeHtml(co.website)}</a>` : '')}
+          </div>` : ''}
+          ${co.note ? `<div><p class="text-xs font-bold text-slate-600 mb-1">메모</p><p class="text-sm text-slate-700 whitespace-pre-line">${escapeHtml(co.note)}</p></div>` : ''}
+          <div>
+            <p class="text-xs font-bold text-slate-600 mb-2">담당자 ${ps.length}명</p>
+            <div class="space-y-2">
+              ${ps.length ? ps.map(p => `
+                <div class="flex gap-3 p-3 rounded-xl border ${p.main ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200'} ${p.former ? 'opacity-60' : ''}">
+                  ${p.photo ? `<button type="button" onclick="openInlinePhoto('${p.photo}')" title="명함 크게 보기" class="shrink-0">${contactPhotoThumb(p, 'w-28 h-[4.25rem]')}</button>` : contactPhotoThumb(p, 'w-28 h-[4.25rem]')}
+                  <div class="min-w-0 flex-1 space-y-0.5">
+                    <p class="text-sm font-bold text-slate-900">${p.main ? '<span class="text-amber-500">★</span> ' : ''}${escapeHtml(p.name || '(이름 없음)')} <span class="text-xs font-normal text-slate-500">${escapeHtml([p.dept, p.title].filter(Boolean).join(' · '))}</span>${p.former ? ' <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-semibold">이전 담당</span>' : ''}</p>
+                    ${p.mobile ? `<p class="text-xs"><span class="text-slate-400">휴대폰</span> ${tel(p.mobile)}</p>` : ''}
+                    ${p.phone ? `<p class="text-xs"><span class="text-slate-400">전화</span> ${tel(p.phone)}</p>` : ''}
+                    ${p.email ? `<p class="text-xs"><span class="text-slate-400">이메일</span> <a href="mailto:${escapeHtml(p.email)}" class="text-indigo-700 hover:underline break-all">${escapeHtml(p.email)}</a></p>` : ''}
+                    ${p.note ? `<p class="text-xs text-slate-600 whitespace-pre-line">${escapeHtml(p.note)}</p>` : ''}
+                  </div>
+                  <button type="button" onclick="downloadContactVcard('${co.id}', '${p.id}')" title="휴대폰 연락처로 저장 (.vcf)" class="self-start shrink-0 px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50">📇 연락처 저장</button>
+                </div>`).join('') : '<p class="text-xs text-slate-400">등록된 담당자가 없습니다. [수정]에서 추가하세요.</p>'}
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="deleteItem('contacts', '${co.id}')" class="px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">삭제</button>
+              <span class="text-[11px] text-slate-400">${co.updatedBy || co.authorId ? `마지막 수정: ${escapeHtml(getMember(co.updatedBy || co.authorId).name)} · ${escapeHtml(co.updatedAt || co.createdAt || '')}` : ''}</span>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">닫기</button>
+              <button type="button" onclick="openContactEdit('${co.id}')" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white">수정</button>
+            </div>
+          </div>
+        </div>`);
+      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-3xl');
+    }
+
+    // --- 회사 등록·수정 (담당자 여러 명을 한 화면에서) ---
+    function blankPerson() { return { id: uid('cp'), name: '', dept: '', title: '', mobile: '', phone: '', email: '', note: '', main: false, former: false, photo: '' }; }
+    function openContactEdit(id = '') {
+      const co = id ? state.contacts.find(x => x.id === id) : null;
+      if (!myMemberId() && !isAdmin()) return showToast('팀원으로 로그인해야 등록할 수 있습니다.', 'error');
+      contactDraft = co ? clone(co) : { id: '', name: '', kind: '공급사', cats: [], phone: '', address: '', website: '', note: '', siteId: '', people: [{ ...blankPerson(), main: true }] };
+      const v = contactDraft;
+      openModal(co ? '명함첩 · 회사 수정' : '명함첩 · 회사 등록', `
+        <form onsubmit="saveContact(event, '${id}')" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="col-span-2 sm:col-span-1">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">회사명 *</label>
+              <input required name="name" maxlength="80" value="${escapeHtml(v.name)}" placeholder="예: OO옵틱스" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">구분</label>
+              <div class="flex flex-wrap gap-1.5 pt-0.5">${CONTACT_KINDS.map(k => `<label class="cursor-pointer"><input type="radio" name="kind" value="${k}" ${v.kind === k ? 'checked' : ''} class="sr-only peer" /><span class="block px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 peer-checked:bg-slate-900 peer-checked:text-white peer-checked:border-transparent">${k}</span></label>`).join('')}</div>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">품목 카테고리 <span class="font-normal text-slate-400">(여러 개 가능 · 쉼표나 Enter로 새 카테고리 추가 · 비워도 됨)</span></label>
+            <input type="hidden" name="cats" value="${escapeHtml(JSON.stringify(v.cats || []))}" />
+            <div class="flex flex-wrap items-center gap-1 border border-slate-200 rounded-lg px-2 py-1.5 bg-white focus-within:border-indigo-300">
+              <span id="cat-chips" class="contents"></span>
+              <input type="text" maxlength="20" placeholder="예: 카메라" onkeydown="catKey(event)" onblur="catAdd(this.value); this.value = ''" class="flex-1 min-w-[8rem] text-sm outline-none py-0.5" />
+            </div>
+            <div id="cat-suggest" class="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">대표 전화</label>
+              <input name="phone" maxlength="40" value="${escapeHtml(v.phone)}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">출장 현장 연결</label>
+              <select name="siteId" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                <option value="">연결 안 함</option>
+                ${tripSitesSorted().map(s => `<option value="${s.id}" ${v.siteId === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">주소</label>
+              <input name="address" maxlength="200" value="${escapeHtml(v.address)}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">홈페이지</label>
+              <input name="website" maxlength="300" value="${escapeHtml(v.website)}" placeholder="https://" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">회사 메모</label>
+            <textarea name="note" rows="2" maxlength="2000" placeholder="예: 견적은 영업부로, 출입 신청은 하루 전까지" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.note)}</textarea>
+          </div>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <p class="text-xs font-bold text-slate-700">담당자</p>
+              <button type="button" onclick="contactAddPerson()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"><i data-lucide="user-plus" class="w-3.5 h-3.5"></i>담당자 추가</button>
+            </div>
+            <div id="contact-people" class="space-y-2"></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-1">
+            <button type="button" onclick="${co ? `openContactModal('${co.id}')` : 'closeModal()'}" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
+            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">저장</button>
+          </div>
+        </form>`);
+      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-3xl');
+      renderCatChips();
+      renderContactPeople();
+    }
+    function renderContactPeople() {
+      const box = document.getElementById('contact-people');
+      if (!box || !contactDraft) return;
+      const inp = (i, k, ph, max, cls = '') => `<input value="${escapeHtml(contactDraft.people[i][k] || '')}" maxlength="${max}" placeholder="${ph}" oninput="contactDraft.people[${i}].${k} = this.value" class="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white ${cls}" />`;
+      box.innerHTML = contactDraft.people.map((p, i) => `
+        <div class="p-3 rounded-xl border ${p.main ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200 bg-slate-50/60'} space-y-2">
+          <div class="flex gap-3">
+            <div class="shrink-0 w-28 space-y-1">
+              ${p.uploading ? '<span class="flex w-28 h-[4.25rem] rounded border border-slate-200 text-[10px] text-slate-400 items-center justify-center">올리는 중...</span>' : contactPhotoThumb(p, 'w-28 h-[4.25rem]')}
+              <label class="block text-center text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer">${p.photo ? '사진 바꾸기' : '명함 사진'}<input type="file" accept="image/*" class="hidden" onchange="contactUploadPhoto(${i}, this)" /></label>
+              ${p.photo ? `<button type="button" onclick="contactDraft.people[${i}].photo = ''; renderContactPeople()" class="block w-full text-center text-[11px] text-slate-400 hover:text-rose-600">사진 빼기</button>` : ''}
+            </div>
+            <div class="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+              ${inp(i, 'name', '이름 *', 40, 'font-semibold')}
+              ${inp(i, 'dept', '부서', 60)}
+              ${inp(i, 'title', '직함', 40)}
+              ${inp(i, 'mobile', '휴대폰', 40)}
+              ${inp(i, 'phone', '회사 전화', 40)}
+              ${inp(i, 'email', '이메일', 100)}
+              <input value="${escapeHtml(p.note || '')}" maxlength="300" placeholder="메모 (예: 렌즈 견적 담당)" oninput="contactDraft.people[${i}].note = this.value" class="col-span-2 sm:col-span-3 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" ${p.main ? 'checked' : ''} onchange="contactSetMain(${i}, this.checked)" class="rounded text-amber-500" />★ 주 담당</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" ${p.former ? 'checked' : ''} onchange="contactDraft.people[${i}].former = this.checked; if (this.checked) contactDraft.people[${i}].main = false; renderContactPeople()" class="rounded text-slate-500" />이전 담당 (퇴사·변경)</label>
+            <button type="button" onclick="contactRemovePerson(${i})" class="ml-auto text-rose-500 hover:text-rose-700 font-semibold">담당자 빼기</button>
+          </div>
+        </div>`).join('') || '<p class="text-xs text-slate-400">담당자가 없습니다. [담당자 추가]를 누르세요.</p>';
+      hydrateInlinePhotos(box);
+      lucide.createIcons();
+    }
+    function contactAddPerson() { contactDraft.people.push(blankPerson()); renderContactPeople(); }
+    function contactRemovePerson(i) { contactDraft.people.splice(i, 1); renderContactPeople(); }
+    function contactSetMain(i, on) {
+      contactDraft.people.forEach((p, j) => { if (j === i) { p.main = on; if (on) p.former = false; } });
+      renderContactPeople();
+    }
+    async function contactUploadPhoto(i, input) {
+      const person = contactDraft && contactDraft.people[i];
+      if (!person) return;
+      const slots = [];
+      await uploadFilesInto(slots, input, () => { person.uploading = slots.some(s => s.uploading); renderContactPeople(); });
+      const ok = slots.find(s => s.fileId);
+      if (ok) person.photo = ok.fileId;
+      delete person.uploading;
+      renderContactPeople();
+    }
+    // 품목 카테고리 입력 (칩)
+    function catInput() { return document.querySelector('input[name="cats"]'); }
+    function catList() { try { return JSON.parse(catInput().value || '[]'); } catch (e) { return []; } }
+    function catSet(list) {
+      const seen = new Set(), out = [];
+      list.map(x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 20)).forEach(x => { if (x && !seen.has(x.toLowerCase()) && out.length < 12) { seen.add(x.toLowerCase()); out.push(x); } });
+      catInput().value = JSON.stringify(out);
+      renderCatChips();
+    }
+    function catAdd(text) { const add = String(text || '').split(/[,\n]/).filter(s => s.trim()); if (add.length) catSet([...catList(), ...add]); }
+    function catKey(e) {
+      if (e.isComposing) return;
+      if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); catAdd(e.target.value); e.target.value = ''; }
+      else if (e.key === 'Backspace' && !e.target.value) { const l = catList(); l.pop(); catSet(l); }
+    }
+    function renderCatChips() {
+      const chips = document.getElementById('cat-chips'), sug = document.getElementById('cat-suggest');
+      if (!chips) return;
+      const list = catList();
+      chips.innerHTML = list.map((c, i) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold whitespace-nowrap">${escapeHtml(c)}<button type="button" onclick="const l = catList(); l.splice(${i}, 1); catSet(l)" class="text-indigo-400 hover:text-rose-600">✕</button></span>`).join('');
+      const rest = contactCatsAll().map(([c]) => c).filter(c => !list.some(x => x.toLowerCase() === c.toLowerCase())).slice(0, 16);
+      sug.innerHTML = rest.length ? `<span class="text-slate-400">팀에서 쓰는 카테고리:</span>${rest.map(c => `<button type="button" data-cat="${escapeHtml(c)}" onmousedown="event.preventDefault()" onclick="catAdd(this.dataset.cat)" class="px-1.5 py-0.5 rounded border border-dashed border-slate-300 text-slate-500 hover:border-indigo-300 hover:text-indigo-600">+ ${escapeHtml(c)}</button>`).join('')}` : '';
+    }
+
+    function saveContact(e, id) {
+      e.preventDefault();
+      if (!contactDraft) return;
+      if (contactDraft.people.some(p => p.uploading)) return showToast('명함 사진을 올리는 중입니다. 잠시 뒤 저장해 주세요.', 'info');
+      const fd = new FormData(e.target);
+      const prev = id ? state.contacts.find(x => x.id === id) : null;
+      const name = (fd.get('name') || '').trim().slice(0, 80);
+      if (!name) return showToast('회사명을 넣어 주세요.', 'error');
+      const dup = state.contacts.find(x => x.id !== id && x.name.trim().toLowerCase() === name.toLowerCase());
+      if (dup) return showToast(`"${dup.name}"은(는) 이미 명함첩에 있습니다. 그 회사에 담당자를 추가해 주세요.`, 'error');
+      const website = (fd.get('website') || '').trim();
+      if (website && !URL_RE.test(website)) return showToast('홈페이지는 http:// 또는 https:// 로 시작하게 넣어 주세요.', 'error');
+      const people = contactDraft.people
+        .map(p => ({ ...p, name: (p.name || '').trim() }))
+        .filter(p => p.name || p.mobile || p.phone || p.email || p.photo);
+      if (people.some(p => !p.name)) return showToast('담당자 이름을 넣어 주세요. (이름이 빈 담당자가 있습니다)', 'error');
+      people.forEach(p => { delete p.uploading; });
+      const me = myMemberId();
+      const data = {
+        ...(prev ? clone(prev) : { authorId: me, createdAt: TODAY }),
+        id: id || uid('co'),
+        name,
+        kind: CONTACT_KINDS.includes(fd.get('kind')) ? fd.get('kind') : '기타',
+        cats: catList(),
+        phone: (fd.get('phone') || '').trim().slice(0, 40),
+        address: (fd.get('address') || '').trim().slice(0, 200),
+        website: website.slice(0, 300),
+        note: (fd.get('note') || '').trim().slice(0, 2000),
+        siteId: idOr(fd.get('siteId')),
+        people,
+        updatedBy: me,
+        updatedAt: TODAY
+      };
+      if (!commit([{ op: 'upsert', collection: 'contacts', item: data, position: 'end' }])) return;
+      contactDraft = null;
+      renderAll();
+      openContactModal(data.id);
+      showToast(prev ? '저장했습니다.' : '명함첩에 등록했습니다.', 'success');
+    }
+
+    // 휴대폰 연락처 파일 (vCard 3.0)
+    function downloadContactVcard(coId, pId) {
+      const co = state.contacts.find(x => x.id === coId);
+      const p = co && co.people.find(x => x.id === pId);
+      if (!p) return;
+      const esc = v => String(v || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+      const lines = ['BEGIN:VCARD', 'VERSION:3.0', `N:${esc(p.name)};;;;`, `FN:${esc(p.name)}`, `ORG:${esc(co.name)}${p.dept ? ';' + esc(p.dept) : ''}`];
+      if (p.title) lines.push(`TITLE:${esc(p.title)}`);
+      if (p.mobile) lines.push(`TEL;TYPE=CELL:${esc(p.mobile)}`);
+      if (p.phone || co.phone) lines.push(`TEL;TYPE=WORK:${esc(p.phone || co.phone)}`);
+      if (p.email) lines.push(`EMAIL;TYPE=INTERNET:${esc(p.email)}`);
+      if (co.address) lines.push(`ADR;TYPE=WORK:;;${esc(co.address)};;;;`);
+      if (co.website) lines.push(`URL:${esc(co.website)}`);
+      if (p.note) lines.push(`NOTE:${esc(p.note)}`);
+      lines.push('END:VCARD');
+      downloadBlob(new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/vcard;charset=utf-8' }), `${(p.name || '연락처').replace(/[\\/:*?"<>|]/g, '')}_${co.name.replace(/[\\/:*?"<>|]/g, '')}.vcf`);
+      showToast('연락처 파일(.vcf)을 내려받았습니다. 휴대폰에서 열면 연락처에 저장됩니다.', 'success');
+    }
+
+    async function exportContactsExcel() {
+      const list = filteredContacts();
+      if (!list.length) return showToast('내보낼 명함이 없습니다.', 'info');
+      showToast('엑셀 파일을 만드는 중입니다...', 'info');
+      try {
+        await loadScriptOnce(EXCELJS_URL);
+        const wb = new window.ExcelJS.Workbook();
+        const thin = { style: 'thin', color: { argb: 'FFD0D5DD' } };
+        const border = { top: thin, left: thin, bottom: thin, right: thin };
+        const ws = wb.addWorksheet('명함첩', { views: [{ state: 'frozen', ySplit: 1, xSplit: 2 }] });
+        ws.columns = [
+          { header: '구분', width: 8 }, { header: '회사', width: 20 }, { header: '품목', width: 18 }, { header: '이름', width: 12 }, { header: '부서', width: 14 }, { header: '직함', width: 10 },
+          { header: '휴대폰', width: 15 }, { header: '회사 전화', width: 15 }, { header: '이메일', width: 24 }, { header: '담당', width: 9 }, { header: '대표 전화', width: 15 },
+          { header: '주소', width: 28 }, { header: '홈페이지', width: 22 }, { header: '출장 현장', width: 14 }, { header: '회사 메모', width: 28 }, { header: '담당자 메모', width: 24 }, { header: '마지막 수정', width: 16 }
+        ];
+        ws.getRow(1).eachCell(c => { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } }; c.border = border; c.alignment = { horizontal: 'center' }; });
+        list.forEach(co => {
+          const ps = contactPeopleSorted(co);
+          const who = `${getMember(co.updatedBy || co.authorId).name} ${co.updatedAt || ''}`.trim();
+          (ps.length ? ps : [null]).forEach(p => {
+            const row = ws.addRow([co.kind, co.name, (co.cats || []).join(', '), p ? p.name : '', p ? p.dept : '', p ? p.title : '', p ? p.mobile : '', p ? p.phone : '', p ? p.email : '',
+              p ? (p.former ? '이전 담당' : p.main ? '주 담당' : '') : '', co.phone, co.address, co.website, co.siteId ? issueSiteName(co.siteId) : '', co.note, p ? p.note : '', who]);
+            row.eachCell({ includeEmpty: true }, c => { c.border = border; c.alignment = { vertical: 'top', wrapText: true }; });
+            if (p && p.former) row.font = { color: { argb: 'FF94A3B8' } };
+          });
+        });
+        const buf = await wb.xlsx.writeBuffer();
+        downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `명함첩_${TODAY}.xlsx`);
+        showToast(`명함첩_${TODAY}.xlsx 파일을 내려받았습니다.`, 'success');
       } catch (err) {
         showToast('엑셀 파일을 만들지 못했습니다: ' + err.message, 'error');
       }
@@ -9912,7 +10355,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     const COLLECTION_LABELS = {
       members: '팀원', projects: '프로젝트', weeklyReports: '주간보고',
       dailyReports: '일간보고', schedules: '일정', knowledgePool: '업무 Pool 문서', notices: '공지·News',
-      tripPlans: '출장 계획', tripSites: '출장 사이트', tripStaffing: '월별 인력 현황', issues: '이슈', parts: 'Parts', meetings: '회의록', swAssets: 'SW', polls: '투표'
+      tripPlans: '출장 계획', tripSites: '출장 사이트', tripStaffing: '월별 인력 현황', issues: '이슈', parts: 'Parts', meetings: '회의록', swAssets: 'SW', polls: '투표', contacts: '명함첩 회사'
     };
 
     function describeItem(collectionKey, item) {
@@ -9922,6 +10365,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (collectionKey === 'dailyReports') return `${getMember(item.authorId).name} · ${item.date}`;
       if (collectionKey === 'parts') return `${item.name}${item.serial ? ' · ' + item.serial : ''}`;
       if (collectionKey === 'swAssets') return item.name;
+      if (collectionKey === 'contacts') return `${item.name} (담당자 ${(item.people || []).length}명)`;
       if (collectionKey === 'tripPlans') return `${tripPersonName(item)} · ${tripSite(item.siteId).name} · ${item.start} ~ ${item.end}`;
       return item.title || '';
     }
@@ -10258,6 +10702,11 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         if ([pt.name, pt.maker, pt.serial, pt.vendor, pt.note].join(' ').toLowerCase().includes(q)) {
           hits.push({ type: 'Parts', title: `${pt.name}${pt.serial ? ' · ' + pt.serial : ''}`, action: `setActiveTab('parts'); openPartModal('${pt.id}')` });
         }
+      });
+      state.contacts.forEach(co => {
+        if (!contactSearchText(co).includes(q)) return;
+        const who = (co.people || []).filter(p => [p.name, p.dept, p.title, p.mobile, p.phone, p.email, p.note].join(' ').toLowerCase().includes(q)).map(p => p.name);
+        hits.push({ type: '명함첩', title: `${co.name}${who.length ? ' · ' + who.join(', ') : ''}`, action: `setActiveTab('contacts'); openContactModal('${co.id}')` });
       });
       state.meetings.forEach(mt => {
         if ([mt.title, mt.agenda, mt.notes, mt.decisions, ...mt.actions.map(a => a.text)].join(' ').toLowerCase().includes(q)) {

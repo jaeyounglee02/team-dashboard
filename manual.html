@@ -107,6 +107,7 @@
       <a class="sub" href="#members">인원 관리</a>
       <a class="sub" href="#trips">출장 계획</a>
       <a class="sub" href="#parts">Parts 관리</a>
+      <a class="sub" href="#contacts">명함첩</a>
       <a class="sub" href="#pool">업무 Pool</a>
       <a class="sub" href="#chat">팀 대화방</a>
       <a href="#mail">5. 알림 메일</a>
@@ -139,6 +140,7 @@
           <option value="#sw">　SW 개발 관리</option>
           <option value="#trips">　출장 계획</option>
           <option value="#parts">　Parts 관리</option>
+          <option value="#contacts">　명함첩</option>
           <option value="#pool">　업무 Pool</option>
           <option value="#chat">　팀 대화방</option>
           <option value="#mail">5. 알림 메일</option>
@@ -471,7 +473,21 @@
           <li>상태: <span class="tag">보관 중</span><span class="tag">사내 사용 중</span><span class="tag">현장 반출</span><span class="tag">수리 중</span><span class="tag">반납 완료</span><span class="tag">폐기</span></li>
           <li>대여품은 반납 기한을 넣으면 기한 지난 항목이 따로 표시됩니다.</li>
           <li>품명·모델로 검색하고, 엑셀로 내보낼 수 있습니다.</li>
+          <li>대여처 이름이 명함첩의 회사명과 같으면, 상세 화면에 <b>대여처 담당자</b>가 보입니다. 현장 반출 중이면 그 현장의 담당자도 보입니다.</li>
         </ul>
+
+        <h3 id="contacts">명함첩</h3>
+        <p>거래처(고객사·협력사·공급사) 연락처를 팀이 함께 씁니다. <b>팀원 누구나 등록·수정·삭제</b>할 수 있고, 회사마다 마지막으로 고친 사람과 날짜가 남습니다.</p>
+        <ul>
+          <li><b>회사 → 담당자 여러 명</b>: 회사 정보(구분, 품목, 대표 전화, 주소, 홈페이지, 메모, 출장 현장)는 한 번만 적고, 담당자는 회사 안에 여러 명 넣습니다. <b>★ 주 담당</b>은 맨 위에, <b>이전 담당</b>(퇴사·변경)은 흐리게 맨 아래에 남습니다.</li>
+          <li><b>구분</b>: <span class="tag">고객사</span><span class="tag">협력사</span><span class="tag">공급사</span><span class="tag">기타</span> 중 하나.</li>
+          <li><b>품목 카테고리</b>: 카메라, 렌즈, 조명, PC 등 여러 개를 고를 수 있습니다. 없는 카테고리는 입력칸에 쓰고 Enter로 바로 만들고, 아래 '팀에서 쓰는 카테고리'를 누르면 같은 이름으로 들어갑니다. 목록 위 <span class="btn">품목</span> 버튼으로 거를 수 있습니다.</li>
+          <li><b>명함 사진</b>: 담당자마다 앞면 사진 1장을 올릴 수 있습니다. 누르면 크게 보입니다.</li>
+          <li><span class="btn">📇 연락처 저장</span>: 휴대폰 연락처 파일(.vcf)을 받습니다. 휴대폰에서 열면 연락처에 저장됩니다.</li>
+          <li><b>출장 현장 연결</b>: 회사에 출장 현장을 고르면, 출장 계획 화면의 사이트 이름 옆에 📇 숫자가 붙고 누르면 현장 담당자가 보입니다.</li>
+          <li>위쪽 전체 검색에서 회사명·담당자 이름·전화·이메일로 찾을 수 있고, 엑셀로 내보낼 수 있습니다(담당자 한 명당 한 줄).</li>
+        </ul>
+        <div class="warn"><b>⚠️</b>명함첩은 외부 사람의 개인정보입니다. 로그인한 팀원만 볼 수 있으니, 엑셀로 받은 파일은 외부로 보내지 마세요.</div>
 
         <h3 id="pool">업무 Pool (매뉴얼/이슈)</h3>
         <ul>
