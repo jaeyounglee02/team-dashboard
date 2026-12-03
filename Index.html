@@ -991,7 +991,8 @@
         tripPlace: str(m.tripPlace), tripStart: dateOr(m.tripStart), tripReturn: dateOr(m.tripReturn),
         awayScheduleId: idOr(m.awayScheduleId), tripReturnTime: TIME_RE.test(str(m.tripReturnTime)) ? str(m.tripReturnTime) : '',
         reportExempt: m.reportExempt === true || m.executive === true, tripExempt: m.tripExempt === true || m.executive === true,
-        executive: m.executive === true, visa: str(m.visa).trim().slice(0, 20)
+        executive: m.executive === true, visa: str(m.visa).trim().slice(0, 20),
+        duties: cleanDutyList(m.duties) // 담당 업무 (라이선스 키 관리, Parts 관리 …)
       }),
       projects: p => ({
         id: p.id, title: str(p.title), category: str(p.category), status: str(p.status), priority: str(p.priority),
@@ -1814,15 +1815,81 @@
         <form onsubmit="saveMyStatus(event)" class="space-y-4">
           <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
             <span class="w-9 h-9 rounded-xl ${me.color} text-white text-xs font-bold flex items-center justify-center">${escapeHtml(me.initials)}</span>
-            <div><p class="text-sm font-bold text-slate-900">${escapeHtml(me.name)} ${escapeHtml(me.role)}</p><p class="text-[11px] text-slate-400">상태와 출장·외근 정보만 바꿀 수 있습니다</p></div>
+            <div><p class="text-sm font-bold text-slate-900">${escapeHtml(me.name)} ${escapeHtml(me.role)}</p><p class="text-[11px] text-slate-400">상태·출장·외근 정보와 담당 업무(추가)를 바꿀 수 있습니다</p></div>
           </div>
           ${renderStatusFields(me)}
+          ${renderDutyField(me, false)}
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
             <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">저장</button>
           </div>
         </form>
       `);
+      renderDutyChips();
+    }
+
+    // --- 담당 업무 (팀원마다 맡은 고정 업무) ---
+    function cleanDuty(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 30); }
+    function cleanDutyList(v) {
+      const out = [];
+      (Array.isArray(v) ? v : []).forEach(x => {
+        const d = cleanDuty(x);
+        if (d && out.length < 20 && !out.some(y => y.toLowerCase() === d.toLowerCase())) out.push(d);
+      });
+      return out;
+    }
+    function parseDuties(v) { try { return cleanDutyList(JSON.parse(v || '[]')); } catch (e) { return []; } }
+    function allDuties() { return [...new Set(state.members.flatMap(m => m.duties || []))].sort((a, b) => a.localeCompare(b, 'ko')); }
+    // canRemove: 관리자는 있던 업무도 뺄 수 있음. 팀원 본인은 추가만 (이번에 새로 넣은 것만 다시 뺄 수 있음)
+    function renderDutyField(item, canRemove) {
+      const cur = (item && item.duties) || [];
+      return `
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">담당 업무 <span class="font-normal text-slate-400">(쉼표나 Enter로 구분${canRemove ? '' : ' · 추가만 할 수 있고, 빼기는 관리자에게 요청'})</span></label>
+          <input type="hidden" name="duties" value="${escapeHtml(JSON.stringify(cur))}" data-locked="${canRemove ? '[]' : escapeHtml(JSON.stringify(cur))}" />
+          <div class="flex flex-wrap items-center gap-1 border border-slate-200 rounded-lg px-2 py-1.5 bg-white focus-within:border-indigo-300">
+            <span id="duty-chips" class="contents"></span>
+            <input id="duty-input" type="text" maxlength="30" placeholder="예: 라이선스 키 관리" onkeydown="dutyKey(event)" onblur="dutyAdd(this.value); this.value = ''" class="flex-1 min-w-[9rem] text-sm outline-none py-0.5" />
+          </div>
+          <div id="duty-suggest" class="mt-1.5 flex flex-wrap items-center gap-1 text-[11px]"></div>
+        </div>`;
+    }
+    function dutyInput() { return document.querySelector('input[name="duties"]'); }
+    function dutyList() { const h = dutyInput(); return h ? parseDuties(h.value) : []; }
+    function dutyLocked() { const h = dutyInput(); return h ? parseDuties(h.dataset.locked) : []; }
+    function dutySet(list) { const h = dutyInput(); if (!h) return; h.value = JSON.stringify(cleanDutyList(list)); renderDutyChips(); }
+    function dutyAdd(text) {
+      const add = String(text || '').split(/[,\n]/).map(cleanDuty).filter(Boolean);
+      if (add.length) dutySet([...dutyList(), ...add]);
+    }
+    function dutyRemove(i) {
+      const list = dutyList();
+      if (dutyLocked().includes(list[i])) return;
+      list.splice(i, 1);
+      dutySet(list);
+    }
+    function dutyKey(e) {
+      if (e.isComposing) return; // 한글 조합 중 Enter는 무시 (글자가 두 번 들어가는 것 방지)
+      if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); dutyAdd(e.target.value); e.target.value = ''; }
+      else if (e.key === 'Backspace' && !e.target.value) { const l = dutyList(); if (l.length) dutyRemove(l.length - 1); }
+    }
+    function renderDutyChips() {
+      const chips = document.getElementById('duty-chips'), sug = document.getElementById('duty-suggest');
+      if (!chips) return;
+      const list = dutyList(), locked = dutyLocked();
+      chips.innerHTML = list.map((d, i) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold whitespace-nowrap" ${locked.includes(d) ? 'title="빼기는 관리자만 할 수 있습니다"' : ''}>${escapeHtml(d)}${locked.includes(d) ? '' : `<button type="button" onclick="dutyRemove(${i})" title="빼기" class="text-indigo-400 hover:text-rose-600">✕</button>`}</span>`).join('');
+      const rest = allDuties().filter(d => !list.some(x => x.toLowerCase() === d.toLowerCase())).slice(0, 12);
+      if (sug) sug.innerHTML = rest.length ? `<span class="text-slate-400">팀에서 쓰는 업무:</span>${rest.map(d => `<button type="button" data-duty="${escapeHtml(d)}" onmousedown="event.preventDefault()" onclick="dutyAdd(this.dataset.duty)" class="px-1.5 py-0.5 rounded border border-dashed border-slate-300 text-slate-500 hover:border-indigo-300 hover:text-indigo-600">+ ${escapeHtml(d)}</button>`).join('')}` : '';
+    }
+    // 인원 카드의 담당 업무 태그 (4개까지, 나머지는 +N. 마우스를 올리면 전부)
+    function dutyTagsHtml(m) {
+      const list = m.duties || [];
+      if (!list.length) return '';
+      return `
+        <div class="rounded-xl bg-slate-50 px-3 py-2" title="담당 업무: ${escapeHtml(list.join(', '))}">
+          <p class="text-[11px] font-semibold text-slate-500 mb-1">담당 업무</p>
+          <div class="flex flex-wrap gap-1">${list.slice(0, 4).map(d => `<span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold">${escapeHtml(d)}</span>`).join('')}${list.length > 4 ? `<span class="px-2 py-0.5 rounded-md bg-slate-200 text-slate-600 text-[11px] font-semibold">+${list.length - 4}</span>` : ''}</div>
+        </div>`;
     }
 
     function readStatusFields(fd, target) {
@@ -1894,7 +1961,9 @@
       e.preventDefault();
       const me = state.members.find(m => m.id === myMemberId());
       if (!me) return;
-      const data = readStatusFields(new FormData(e.target), clone(me));
+      const fd = new FormData(e.target);
+      const data = readStatusFields(fd, clone(me));
+      data.duties = cleanDutyList([...(me.duties || []), ...parseDuties(fd.get('duties'))]); // 본인은 추가만
       if (saveMemberWithSchedule(me, data, '내 상태가 저장되었습니다.')) renderUserChip();
     }
 
@@ -2414,7 +2483,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-101942';
+    const APP_VERSION = '20261203-103002';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4346,6 +4415,7 @@
                     ${m.executive ? '' : renderMemberStatusBadge(m.status)}
                   </div>
                 </div>
+                ${dutyTagsHtml(m)}
                 ${!m.executive && ABSENCE_STATUSES.includes(m.status) && (m.tripPlace || m.tripReturn || m.tripStart) ? `
                   <div class="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ${m.status === '외근' ? 'bg-teal-50 text-teal-800' : m.status === '휴가' ? 'bg-amber-50 text-amber-800' : 'bg-purple-50 text-purple-800'}">
                     <i data-lucide="${m.status === '휴가' ? 'palmtree' : 'map-pin'}" class="w-3.5 h-3.5 shrink-0"></i>
@@ -6401,6 +6471,7 @@
             </div>
           </div>
           ${renderStatusFields(item)}
+          ${renderDutyField(item, true)}
           <label class="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
             <input type="checkbox" name="executive" ${item && item.executive ? 'checked' : ''} class="rounded text-indigo-600 mt-0.5" onchange="if (this.checked) { this.form.reportExempt.checked = true; this.form.tripExempt.checked = true; }" />
             <span>최상위 관리자 (임원) <span class="block text-[11px] text-slate-400">프로젝트·이슈 담당, 출장, 일간·주간보고, 팀원 상태·연차 현황에서 빠집니다. 대화·공지·회의 참석은 그대로.</span></span>
@@ -6433,6 +6504,7 @@
           </div>
         </form>
       `);
+      renderDutyChips();
     }
 
     function saveMember(e, id) {
@@ -6454,7 +6526,8 @@
         executive: fd.get('executive') === 'on',
         reportExempt: fd.get('reportExempt') === 'on' || fd.get('executive') === 'on',
         tripExempt: fd.get('tripExempt') === 'on' || fd.get('executive') === 'on',
-        visa: (fd.get('visa') || '').trim().slice(0, 20)
+        visa: (fd.get('visa') || '').trim().slice(0, 20),
+        duties: parseDuties(fd.get('duties'))
       };
       if (data.email && state.members.some(m => m.id !== data.id && (m.email === data.email || m.workEmail === data.email))) {
         return showToast('이 Google 계정은 이미 다른 팀원에게 등록되어 있습니다.', 'error');
@@ -10171,8 +10244,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         }
       });
       state.members.forEach(m => {
-        if (m.name.toLowerCase().includes(q) || m.role.toLowerCase().includes(q) || m.part.toLowerCase().includes(q)) {
-          hits.push({ type: '인원', title: `${m.name} (${m.role})`, action: `setActiveTab('members'); openMemberModal('${m.id}')` });
+        const duty = (m.duties || []).filter(d => d.toLowerCase().includes(q));
+        if (duty.length || m.name.toLowerCase().includes(q) || m.role.toLowerCase().includes(q) || m.part.toLowerCase().includes(q)) {
+          hits.push({ type: '인원', title: `${m.name} (${m.role})${duty.length ? ' · 담당: ' + duty.join(', ') : ''}`, action: `setActiveTab('members'); openMemberModal('${m.id}')` });
         }
       });
       state.knowledgePool.forEach(k => {
