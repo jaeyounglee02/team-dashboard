@@ -1444,7 +1444,7 @@
     //    - 실제 권한 검사는 서버(Code.gs)가 함. 화면은 버튼을 숨겨 헷갈리지 않게 할 뿐
     // =========================================================================
     const SESSION_STORAGE_KEY = 'teamhub_session_v1';
-    const auth = { session: '', user: null, clientId: '', gisLoaded: false, joinRequests: [], pendingIdToken: '' };
+    const auth = { session: '', user: null, clientId: '', gisLoaded: false, joinRequests: [], pendingIdToken: '', adminIds: [] };
     try {
       const saved = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || 'null');
       if (saved && typeof saved.session === 'string') {
@@ -1470,8 +1470,18 @@
     }
 
     // 서버 응답에 들어 있는 내 정보와 (관리자라면) 가입 요청 목록 반영
+    // 서버가 알려준 관리자 팀원 id (인원 관리 '관리자' 표시용)
+    function captureAdminIds(res) {
+      if (!res || !Array.isArray(res.adminIds)) return false;
+      const next = res.adminIds.map(String).filter(x => ID_RE.test(x));
+      if (JSON.stringify(next) === JSON.stringify(auth.adminIds)) return false;
+      auth.adminIds = next;
+      return true;
+    }
+    function isAdminMember(id) { return auth.adminIds.includes(id); }
     function captureServerMeta(res) {
       if (!res) return;
+      if (captureAdminIds(res) && document.getElementById('sidebar-nav')) renderAll();
       setAuthUser(res.user);
       const next = Array.isArray(res.joinRequests) ? res.joinRequests : [];
       if (JSON.stringify(next) !== JSON.stringify(auth.joinRequests)) {
@@ -1635,6 +1645,7 @@
           auth.session = res.session;
           auth.user = res.user;
           auth.joinRequests = Array.isArray(res.joinRequests) ? res.joinRequests : [];
+          captureAdminIds(res);
           saveSession();
           sync.ready = true;
           sync.lastError = '';
@@ -2403,7 +2414,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-094800';
+    const APP_VERSION = '20261203-101118';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4330,7 +4341,10 @@
                       <p class="text-xs text-slate-500 truncate">${escapeHtml(m.role)} · ${escapeHtml(m.part)}</p>
                     </div>
                   </div>
-                  ${m.executive ? '<span class="shrink-0 px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">최상위 관리자</span>' : renderMemberStatusBadge(m.status)}
+                  <div class="shrink-0 flex flex-col items-end gap-1">
+                    ${m.executive || isAdminMember(m.id) ? '<span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">관리자</span>' : ''}
+                    ${m.executive ? '' : renderMemberStatusBadge(m.status)}
+                  </div>
                 </div>
                 ${!m.executive && ABSENCE_STATUSES.includes(m.status) && (m.tripPlace || m.tripReturn || m.tripStart) ? `
                   <div class="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ${m.status === '외근' ? 'bg-teal-50 text-teal-800' : m.status === '휴가' ? 'bg-amber-50 text-amber-800' : 'bg-purple-50 text-purple-800'}">
