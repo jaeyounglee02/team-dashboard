@@ -2414,7 +2414,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-101118';
+    const APP_VERSION = '20261203-101712';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -6560,6 +6560,7 @@
       renderAll();
     }
 
+    const WEEKLY_CONTENT_KEYS = ['week', 'weekLabel', 'projectId', 'completed', 'nextPlan', 'blockers'];
     function saveWeekly(e, id) {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -6573,10 +6574,14 @@
         completed: fd.get('completed').trim(),
         nextPlan: fd.get('nextPlan').trim(),
         blockers: fd.get('blockers').trim(),
-        createdAt: prev && prev.createdAt ? prev.createdAt : TODAY,
-        checks: prev ? prev.checks || [] : [] // 고쳐도 확인 표시는 그대로
+        createdAt: prev && prev.createdAt ? prev.createdAt : TODAY
       };
-      saveItem('weeklyReports', data, 'start', '주간보고가 저장되었습니다.');
+      // 작성자 본인이 내용을 고치면 ✓ 확인이 풀림 (관리자가 남의 보고를 고칠 때는 그대로)
+      const changed = !!prev && WEEKLY_CONTENT_KEYS.some(k => String(prev[k] || '') !== String(data[k] || ''));
+      const byAuthor = !!prev && prev.authorId === myMemberId();
+      data.checks = !prev ? [] : byAuthor && changed ? [] : prev.checks || [];
+      const unchecked = !!prev && (prev.checks || []).length > 0 && !data.checks.length;
+      saveItem('weeklyReports', data, 'start', unchecked ? '주간보고가 저장되었습니다. 내용이 바뀌어 관리자 확인 표시가 해제되었습니다.' : '주간보고가 저장되었습니다.');
     }
 
     // --- Daily Report Modal ---
