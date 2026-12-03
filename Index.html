@@ -261,7 +261,7 @@
 
     const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls', 'contacts'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
-    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
+    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory', 'contactSort'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
     const AWAY_STATUSES = ['국내 출장 중', '해외 출장 중', '외근'];
     // SW 개발 관리 (팀원이 만든 라이브러리·SW + 재사용 기록)
@@ -597,6 +597,7 @@
         issueFilter: { status: '열린 이슈' },
         partFilter: {},
         contactFilter: {},
+        contactSort: 'name',         // 명함첩 정렬 (기본 이름순: 가나다 → ABC)
         meetingFilter: {}
       };
     }
@@ -2508,7 +2509,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-134517';
+    const APP_VERSION = '20261203-135623';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -9360,10 +9361,24 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       return [co.name, co.kind, ...(co.cats || []), co.phone, co.address, co.note, issueSiteName(co.siteId),
         ...(co.people || []).flatMap(p => [p.name, p.dept, p.title, p.mobile, p.phone, p.email, p.note])].join(' ').toLowerCase();
     }
+    // 정렬: 이름순(한글 가나다 → 영문 ABC), 구분순, 최근 수정순, 최근 등록순
+    const CONTACT_SORTS = [
+      { v: 'name', label: '이름순 (가나다 → ABC)' },
+      { v: 'kind', label: '구분순 (고객사 → 협력사 → 공급사)' },
+      { v: 'recent', label: '최근 수정순' },
+      { v: 'created', label: '최근 등록순' }
+    ];
     function filteredContacts() {
       const f = state.contactFilter, q = (f.q || '').trim().toLowerCase();
+      const order = new Map(state.contacts.map((co, i) => [co.id, i]));
+      const byName = (a, b) => a.name.localeCompare(b.name, 'ko');
+      const sorts = {
+        kind: (a, b) => CONTACT_KINDS.indexOf(a.kind) - CONTACT_KINDS.indexOf(b.kind) || byName(a, b),
+        recent: (a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || order.get(b.id) - order.get(a.id),
+        created: (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || order.get(b.id) - order.get(a.id)
+      };
       return state.contacts.filter(co => (!f.kind || co.kind === f.kind) && (!f.cat || (co.cats || []).includes(f.cat)) && (!q || contactSearchText(co).includes(q)))
-        .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+        .sort(sorts[state.contactSort] || byName);
     }
     // 담당자 순서: 주 담당 → 일반 → 이전 담당
     function contactPeopleSorted(co) {
@@ -9429,6 +9444,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                 </div>
               </div>
               <div class="flex flex-wrap gap-2">
+                <select onchange="state.contactSort = this.value; renderAll()" aria-label="정렬" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-slate-50 outline-none">
+                  ${CONTACT_SORTS.map(o => `<option value="${o.v}" ${(state.contactSort || 'name') === o.v ? 'selected' : ''}>${o.label}</option>`).join('')}
+                </select>
                 <button type="button" onclick="exportContactsExcel()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold whitespace-nowrap"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>엑셀로 내보내기</button>
                 <button type="button" onclick="openContactEdit()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold whitespace-nowrap"><i data-lucide="plus" class="w-3.5 h-3.5"></i>회사 등록</button>
               </div>
