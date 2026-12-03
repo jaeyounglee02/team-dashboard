@@ -261,7 +261,7 @@
 
     const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
-    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
+    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
     const AWAY_STATUSES = ['국내 출장 중', '해외 출장 중', '외근'];
     // SW 개발 관리 (팀원이 만든 라이브러리·SW + 재사용 기록)
@@ -564,7 +564,8 @@
       projectFilterStatus: '전체',
       projectFilterPriority: '전체',
       projectFilterCategory: '전체',
-      projectSort: 'created',      // 프로젝트 정렬 (등록순·시작일·마감일·우선순위·이름·진행률)
+      projectSort: 'priority',     // 프로젝트 정렬 (기본 우선순위순, 같으면 등록순)
+      projectSortV: '2',           // 기본 정렬을 우선순위순으로 바꾼 표시 (예전 저장값을 한 번만 바꿈)
       weeklyFilterMember: '전체',
       dailyFilterMember: '전체',
       memberFilterStatus: '전체',
@@ -1151,6 +1152,7 @@
         if (ui && typeof ui === 'object') {
           UI_PERSIST_KEYS.forEach(k => { if (typeof ui[k] === 'string') s[k] = ui[k]; });
           if (ui.projectSchedZoomV !== '2') { s.projectSchedZoom = '2'; s.projectSchedZoomV = '2'; } // 기본 6개월 화면으로 한 번 맞춤
+          if (ui.projectSortV !== '2') { s.projectSort = 'priority'; s.projectSortV = '2'; } // 기본 정렬을 우선순위순으로 한 번 맞춤
         }
       } catch (e) {}
 
@@ -2398,7 +2400,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-092058';
+    const APP_VERSION = '20261203-092754';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3902,14 +3904,14 @@
         const cellBg = `${rowStripe(ri)} group-hover:bg-indigo-50`;
         return `
           <tr class="border-t border-slate-100 align-top group ${rowStripe(ri)}">
-            <td class="sticky left-0 z-10 ${cellBg} px-3 py-2 border-r border-slate-200">
+            <td class="sticky left-0 z-10 ${cellBg} px-3 py-2 border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]">
               <button type="button" onclick="openProjectDetail('${p.id}')" class="text-left text-[13px] font-bold text-slate-900 leading-tight hover:text-indigo-600 line-clamp-2">${escapeHtml(p.title)}</button>
               <div class="flex items-center gap-1 mt-1">${renderStatusBadge(p.status)}<span class="text-[10px] text-slate-400 truncate">${escapeHtml(p.category)}</span></div>
             </td>
-            <td class="md:sticky md:left-[280px] z-10 ${cellBg} px-1 py-2 text-center border-r border-slate-200">${p.priority ? renderPriorityBadge(p.priority) : '<span class="text-[11px] text-slate-300">-</span>'}</td>
-            <td class="md:sticky md:left-[336px] z-10 ${cellBg} px-2 py-2 border-r border-slate-200"><div class="flex flex-col gap-1 items-start">${(p.assigneeIds || []).map(id => memberChip(id)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
-            <td class="md:sticky md:left-[420px] z-10 ${cellBg} px-2 py-2 border-r border-slate-200"><div class="flex flex-col gap-1 items-start">${subs.map(id => memberChip(id, true)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
-            <td class="md:sticky md:left-[504px] z-10 ${cellBg} px-1 py-2 text-center text-sm font-bold text-slate-700 border-r border-slate-200">${(p.assigneeIds || []).length + subs.length || ''}</td>
+            <td class="md:sticky md:left-[280px] z-10 ${cellBg} px-1 py-2 text-center border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]">${p.priority ? renderPriorityBadge(p.priority) : '<span class="text-[11px] text-slate-300">-</span>'}</td>
+            <td class="md:sticky md:left-[336px] z-10 ${cellBg} px-2 py-2 border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]"><div class="flex flex-col gap-1 items-start">${(p.assigneeIds || []).map(id => memberChip(id)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
+            <td class="md:sticky md:left-[420px] z-10 ${cellBg} px-2 py-2 border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]"><div class="flex flex-col gap-1 items-start">${subs.map(id => memberChip(id, true)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
+            <td class="md:sticky md:left-[504px] z-10 ${cellBg} px-1 py-2 text-center text-sm font-bold text-slate-700 border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]">${(p.assigneeIds || []).length + subs.length || ''}</td>
             <td colspan="12" class="p-0"><div data-sched-track class="relative cursor-grab" style="height:${h}px">${grid}${bars}${empty}</div></td>
             <td class="md:sticky md:right-0 z-10 ${cellBg} px-2 py-2 border-l border-slate-200">${nextCell}</td>
           </tr>`;
@@ -3922,11 +3924,11 @@
             <colgroup><col class="w-[280px]"><col class="w-[56px]"><col class="w-[84px]"><col class="w-[84px]"><col class="w-[40px]">${w.months.map(() => '<col>').join('')}<col class="w-[130px]"></colgroup>
             <thead>
               <tr class="${hb} text-[11px] font-bold text-slate-600">
-                <th rowspan="${ticks.length ? 2 : 1}" class="sticky left-0 z-20 ${hb} px-3 py-2 text-left border-r border-slate-200">프로젝트</th>
-                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[280px] z-20 ${hb} px-1 text-center border-r border-slate-200">우선순위</th>
-                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[336px] z-20 ${hb} px-2 text-left border-r border-slate-200">주업무</th>
-                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[420px] z-20 ${hb} px-2 text-left border-r border-slate-200">보조업무</th>
-                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[504px] z-20 ${hb} border-r border-slate-200">인원</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="sticky left-0 z-20 ${hb} px-3 py-2 text-left border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]">프로젝트</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[280px] z-20 ${hb} px-1 text-center border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]">우선순위</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[336px] z-20 ${hb} px-2 text-left border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]">주업무</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[420px] z-20 ${hb} px-2 text-left border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]">보조업무</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[504px] z-20 ${hb} border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]">인원</th>
                 ${schedHead(w)}
                 <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:right-0 z-20 ${hb} px-2 text-left border-l border-slate-200">지금 · 다음 단계</th>
               </tr>
@@ -4067,7 +4069,7 @@
       if (type === 'status') state.projectFilterStatus = val;
       if (type === 'priority') state.projectFilterPriority = val;
       if (type === 'category') state.projectFilterCategory = val;
-      if (type === 'sort') state.projectSort = PROJECT_SORTS.some(s => s.key === val) ? val : 'created';
+      if (type === 'sort') state.projectSort = PROJECT_SORTS.some(s => s.key === val) ? val : 'priority';
       saveUi();
       renderAll();
     }
@@ -4081,10 +4083,10 @@
 
     // 정렬 기준 (칸반·테이블·스케줄 모두 같은 순서). 값이 없는 프로젝트는 맨 뒤
     const PROJECT_SORTS = [
+      { key: 'priority', label: '우선순위순' },
       { key: 'created', label: '등록순' },
       { key: 'start', label: '시작일순' },
       { key: 'due', label: '마감일순' },
-      { key: 'priority', label: '우선순위순' },
       { key: 'name', label: '이름순' },
       { key: 'progress', label: '진행률순' }
     ];
@@ -4095,7 +4097,7 @@
       return [...sortOpenProjects(open), ...done];
     }
     function sortOpenProjects(list) {
-      const key = state.projectSort || 'created';
+      const key = state.projectSort || 'priority';
       if (key === 'created') return list;
       const last = '￿';
       const val = {
@@ -4136,7 +4138,7 @@
               ${projectCategoryOptions().map(c => `<option value="${escapeHtml(c)}" ${state.projectFilterCategory === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
             </select>
             <select onchange="setProjectFilter('sort', this.value)" title="칸반·테이블·스케줄 모두 이 순서로 보입니다" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
-              ${PROJECT_SORTS.map(s => `<option value="${s.key}" ${(state.projectSort || 'created') === s.key ? 'selected' : ''}>정렬: ${s.label}</option>`).join('')}
+              ${PROJECT_SORTS.map(s => `<option value="${s.key}" ${(state.projectSort || 'priority') === s.key ? 'selected' : ''}>정렬: ${s.label}</option>`).join('')}
             </select>
           </div>
           <div class="flex items-center gap-2">
