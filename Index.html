@@ -1924,7 +1924,7 @@
       target.tripPlace = absent ? (fd.get('tripPlace') || '').trim() : '';
       target.tripStart = absent ? (DATE_RE.test(fd.get('tripStart') || '') ? fd.get('tripStart') : TODAY) : '';
       target.tripReturn = absent && DATE_RE.test(fd.get('tripReturn') || '') ? fd.get('tripReturn') : '';
-      target.tripReturnTime = absent && TIME_RE.test(fd.get('tripReturnTime') || '') ? fd.get('tripReturnTime') : '';
+      target.tripReturnTime = absent && target.status !== '휴가' && TIME_RE.test(fd.get('tripReturnTime') || '') ? fd.get('tripReturnTime') : ''; // 휴가는 복귀 시간 없음
       if (target.tripReturn && target.tripReturn < target.tripStart) target.tripReturn = target.tripStart;
       return target;
     }
@@ -1993,12 +1993,24 @@
       if (saveMemberWithSchedule(me, data, '내 상태가 저장되었습니다.')) renderUserChip();
     }
 
+    // 상태를 바꾸면: 출장·외근·휴가 칸 보이기, 휴가면 복귀 시간 숨기고 '종료일'로 표시
+    function statusFieldsChanged(sel) {
+      const box = document.getElementById('trip-fields');
+      if (!box) return;
+      const vac = sel.value === '휴가';
+      box.classList.toggle('hidden', !ABSENCE_STATUSES.includes(sel.value));
+      document.getElementById('trip-return-time').classList.toggle('hidden', vac);
+      document.getElementById('trip-date-grid').classList.toggle('grid-cols-3', !vac);
+      document.getElementById('trip-date-grid').classList.toggle('grid-cols-2', vac);
+      document.getElementById('trip-return-label').textContent = vac ? '종료일 (마지막 휴가일)' : '복귀 예정일';
+    }
     // 상태 + 출장·외근 입력칸 (관리자 팀원 수정 창과 내 상태 창이 같이 씀)
     function renderStatusFields(item) {
+      const vac = !!item && item.status === '휴가';
       return `
         <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">현재 상태</label>
-          <select name="status" onchange="document.getElementById('trip-fields').classList.toggle('hidden', !ABSENCE_STATUSES.includes(this.value))" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
+          <select name="status" onchange="statusFieldsChanged(this)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
             ${MEMBER_STATUSES.map(s => `<option value="${s}" ${item && item.status === s ? 'selected' : ''}>${s}</option>`).join('')}
           </select>
         </div>
@@ -2008,16 +2020,16 @@
             <label class="block text-xs font-semibold text-slate-600 mb-1">행선지 · 용무 (휴가는 비워도 됨)</label>
             <input name="tripPlace" value="${item ? escapeHtml(item.tripPlace || '') : ''}" placeholder="예: 오하이오 고객사 현장 셋업" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white" />
           </div>
-          <div class="grid grid-cols-3 gap-3">
+          <div id="trip-date-grid" class="grid ${vac ? 'grid-cols-2' : 'grid-cols-3'} gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">시작일</label>
               <input type="date" name="tripStart" value="${item && item.tripStart ? escapeHtml(item.tripStart) : TODAY}" class="w-full border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white" />
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">복귀 예정일</label>
+              <label id="trip-return-label" class="block text-xs font-semibold text-slate-600 mb-1">${vac ? '종료일 (마지막 휴가일)' : '복귀 예정일'}</label>
               <input type="date" name="tripReturn" value="${item ? escapeHtml(item.tripReturn || '') : ''}" class="w-full border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white" />
             </div>
-            <div>
+            <div id="trip-return-time" class="${vac ? 'hidden' : ''}">
               <label class="block text-xs font-semibold text-slate-600 mb-1">복귀 시간 (선택)</label>
               <input type="time" name="tripReturnTime" value="${item ? escapeHtml(item.tripReturnTime || '') : ''}" class="w-full border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white" />
             </div>
@@ -2509,7 +2521,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-135623';
+    const APP_VERSION = '20261203-174131';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
