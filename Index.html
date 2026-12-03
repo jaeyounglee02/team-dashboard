@@ -2575,7 +2575,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-193439';
+    const APP_VERSION = '20261203-200824';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5803,6 +5803,32 @@
       if (!ok && p.onCancel) p.onCancel();
     }
 
+    // 처리·진행 기록 지우기 (관리자만). 서버(Code.gs applyLogRemovals_)가 지운 기록으로 남겨 되살아나지 않음
+    function logDelBtn(collection, itemId, logId, reopen) {
+      if (!isAdmin()) return '';
+      return `<button type="button" onclick="deleteLog('${collection}', '${itemId}', '${logId}', '${reopen}')" title="기록 삭제 (관리자)" class="p-0.5 -mt-0.5 rounded text-slate-300 hover:text-rose-600 hover:bg-rose-50 shrink-0"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`;
+    }
+    function deleteLog(collection, itemId, logId, reopen) {
+      if (!isAdmin()) return showToast('기록 삭제는 관리자만 할 수 있습니다.', 'error');
+      const cur = (state[collection] || []).find(x => x.id === itemId);
+      const log = cur && (cur.logs || []).find(l => l.id === logId);
+      if (!log) return;
+      const back = () => { if (typeof window[reopen] === 'function') window[reopen](itemId); };
+      askConfirm({
+        title: '기록 삭제',
+        message: `이 기록을 지울까요? 되돌릴 수 없습니다.\n\n${getMember(log.authorId).name} · ${fmtLogTime(log.at)}\n${String(log.text || '').slice(0, 120)}`,
+        confirmLabel: '삭제',
+        onConfirm: () => {
+          const next = clone(cur);
+          next.logs = (next.logs || []).filter(l => l.id !== logId);
+          next.removeLogIds = [logId];
+          if (commit([{ op: 'upsert', collection, item: next, position: 'end' }])) { renderAll(); showToast('기록을 지웠습니다.'); }
+          back();
+        },
+        onCancel: back
+      });
+    }
+
     function openQuickAddModal() {
       openModal('빠른 등록', `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -6095,7 +6121,7 @@
                 <div class="flex gap-2.5">
                   <span class="w-7 h-7 rounded-lg ${m.color} text-white text-[10px] font-bold flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>
                   <div class="min-w-0 flex-1 p-2.5 rounded-xl bg-slate-50">
-                    <p class="text-[11px] text-slate-500"><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>
+                    <div class="flex items-start gap-1"><p class="flex-1 text-[11px] text-slate-500"><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>${logDelBtn('projects', p.id, l.id, 'openProjectDetail')}</div>
                     <div class="text-sm text-slate-800 whitespace-pre-line mt-0.5 break-words">${richText(l.text)}</div>
                   </div>
                 </div>`; }).join('') : '<p class="text-xs text-slate-400">아직 기록이 없습니다. 진행 상황을 날짜별로 남겨 두세요.</p>'}
@@ -6372,7 +6398,7 @@
                 <div class="flex gap-2.5">
                   <span class="w-7 h-7 rounded-lg ${m.color} text-white text-[10px] font-bold flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>
                   <div class="min-w-0 flex-1 p-2.5 rounded-xl ${reuse ? 'bg-emerald-50/70 border border-emerald-100' : 'bg-slate-50'}">
-                    <p class="text-[11px] text-slate-500"><span class="px-1.5 py-px rounded ${reuse ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'} font-bold mr-1">${escapeHtml(l.type)}</span><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>
+                    <div class="flex items-start gap-1"><p class="flex-1 text-[11px] text-slate-500"><span class="px-1.5 py-px rounded ${reuse ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'} font-bold mr-1">${escapeHtml(l.type)}</span><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>${logDelBtn('swAssets', s.id, l.id, 'openSwDetail')}</div>
                     ${tgt ? `<p class="text-sm font-semibold text-slate-800 mt-1">→ ${escapeHtml(tgt)}</p>` : ''}
                     ${l.text ? `<p class="text-sm text-slate-700 whitespace-pre-line mt-0.5 break-words">${escapeHtml(l.text)}</p>` : ''}
                   </div>
@@ -8843,7 +8869,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                 <div class="flex gap-2.5">
                   <span class="w-7 h-7 rounded-lg ${m.color} text-white text-[10px] font-bold flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>
                   <div class="min-w-0 flex-1 p-2.5 rounded-xl ${l.type === 'status' ? 'bg-indigo-50/70 border border-indigo-100' : 'bg-slate-50'}">
-                    <p class="text-[11px] text-slate-500"><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>
+                    <div class="flex items-start gap-1"><p class="flex-1 text-[11px] text-slate-500"><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>${logDelBtn('issues', i.id, l.id, 'openIssueModal')}</div>
                     <p class="text-sm text-slate-800 whitespace-pre-line mt-0.5">${escapeHtml(l.text)}</p>
                   </div>
                 </div>`; }).join('') : '<p class="text-xs text-slate-400">아직 기록이 없습니다.</p>'}
@@ -9276,7 +9302,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           <div>
             <p class="text-xs font-bold text-slate-600 mb-2 flex items-center gap-1.5"><i data-lucide="history" class="w-3.5 h-3.5"></i>이력 ${p.logs.length}건</p>
             <div class="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-              ${p.logs.length ? [...p.logs].reverse().map(l => `<div class="text-xs text-slate-700 flex gap-2"><span class="text-slate-400 shrink-0 tabular-nums">${fmtLogTime(l.at)}</span><span class="font-semibold shrink-0">${escapeHtml(getMember(l.authorId).name)}</span><span class="whitespace-pre-line">${escapeHtml(l.text)}</span></div>`).join('') : '<p class="text-xs text-slate-400">이력이 없습니다.</p>'}
+              ${p.logs.length ? [...p.logs].reverse().map(l => `<div class="text-xs text-slate-700 flex gap-2"><span class="text-slate-400 shrink-0 tabular-nums">${fmtLogTime(l.at)}</span><span class="font-semibold shrink-0">${escapeHtml(getMember(l.authorId).name)}</span><span class="whitespace-pre-line flex-1">${escapeHtml(l.text)}</span>${logDelBtn('parts', p.id, l.id, 'openPartModal')}</div>`).join('') : '<p class="text-xs text-slate-400">이력이 없습니다.</p>'}
             </div>
           </div>
           <div class="flex items-center justify-between pt-1">
