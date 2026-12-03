@@ -2398,7 +2398,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-091633';
+    const APP_VERSION = '20261203-092058';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3854,7 +3854,7 @@
       const rows = list.map((p, ri) => {
         const ph = [...(p.phases || [])].filter(x => x.end >= w.start && x.start < w.endEx).sort((a, b) => a.start.localeCompare(b.start)).map(x => ({ ...x }));
         // 막대가 짧아 이름이 안 들어가면 막대 옆에 글자로 (단계 이름 + 날짜). 글자 자리까지 겹치지 않게 줄을 나눔
-        const pxPct = 100 / ((1330 - 618) * z); // 1px이 날짜 칸에서 몇 % 인지 (최소 너비 기준 추정)
+        const pxPct = 100 / ((1386 - 674) * z); // 1px이 날짜 칸에서 몇 % 인지 (최소 너비 기준 추정)
         const textPx = s => [...s].reduce((a, c) => a + (/[가-힣]/.test(c) ? 10.5 : 6.2), 0) + 8;
         ph.forEach(x => {
           x._L = schedPos(w, x.start, false);
@@ -3906,31 +3906,33 @@
               <button type="button" onclick="openProjectDetail('${p.id}')" class="text-left text-[13px] font-bold text-slate-900 leading-tight hover:text-indigo-600 line-clamp-2">${escapeHtml(p.title)}</button>
               <div class="flex items-center gap-1 mt-1">${renderStatusBadge(p.status)}<span class="text-[10px] text-slate-400 truncate">${escapeHtml(p.category)}</span></div>
             </td>
-            <td class="md:sticky md:left-[280px] z-10 ${cellBg} px-2 py-2 border-r border-slate-200"><div class="flex flex-col gap-1 items-start">${(p.assigneeIds || []).map(id => memberChip(id)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
-            <td class="md:sticky md:left-[364px] z-10 ${cellBg} px-2 py-2 border-r border-slate-200"><div class="flex flex-col gap-1 items-start">${subs.map(id => memberChip(id, true)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
-            <td class="md:sticky md:left-[448px] z-10 ${cellBg} px-1 py-2 text-center text-sm font-bold text-slate-700 border-r border-slate-200">${(p.assigneeIds || []).length + subs.length || ''}</td>
+            <td class="md:sticky md:left-[280px] z-10 ${cellBg} px-1 py-2 text-center border-r border-slate-200">${p.priority ? renderPriorityBadge(p.priority) : '<span class="text-[11px] text-slate-300">-</span>'}</td>
+            <td class="md:sticky md:left-[336px] z-10 ${cellBg} px-2 py-2 border-r border-slate-200"><div class="flex flex-col gap-1 items-start">${(p.assigneeIds || []).map(id => memberChip(id)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
+            <td class="md:sticky md:left-[420px] z-10 ${cellBg} px-2 py-2 border-r border-slate-200"><div class="flex flex-col gap-1 items-start">${subs.map(id => memberChip(id, true)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
+            <td class="md:sticky md:left-[504px] z-10 ${cellBg} px-1 py-2 text-center text-sm font-bold text-slate-700 border-r border-slate-200">${(p.assigneeIds || []).length + subs.length || ''}</td>
             <td colspan="12" class="p-0"><div data-sched-track class="relative cursor-grab" style="height:${h}px">${grid}${bars}${empty}</div></td>
             <td class="md:sticky md:right-0 z-10 ${cellBg} px-2 py-2 border-l border-slate-200">${nextCell}</td>
           </tr>`;
       }).join('');
-      const fixedL = 488, fixed = 488 + 130, minW = 1330; // 프로젝트 칸 280px
+      const fixedL = 544, fixed = 544 + 130, minW = 1386; // 프로젝트 칸 280px + 우선순위 56px
       const hb = 'bg-slate-50';
       return `
         <div data-sched-scroll data-fixed-left="${fixedL}" data-fixed="${fixed}" data-minw="${minW}" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
           <table class="border-collapse table-fixed" style="${schedTableStyle(z, fixed, minW)}">
-            <colgroup><col class="w-[280px]"><col class="w-[84px]"><col class="w-[84px]"><col class="w-[40px]">${w.months.map(() => '<col>').join('')}<col class="w-[130px]"></colgroup>
+            <colgroup><col class="w-[280px]"><col class="w-[56px]"><col class="w-[84px]"><col class="w-[84px]"><col class="w-[40px]">${w.months.map(() => '<col>').join('')}<col class="w-[130px]"></colgroup>
             <thead>
               <tr class="${hb} text-[11px] font-bold text-slate-600">
                 <th rowspan="${ticks.length ? 2 : 1}" class="sticky left-0 z-20 ${hb} px-3 py-2 text-left border-r border-slate-200">프로젝트</th>
-                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[280px] z-20 ${hb} px-2 text-left border-r border-slate-200">주업무</th>
-                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[364px] z-20 ${hb} px-2 text-left border-r border-slate-200">보조업무</th>
-                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[448px] z-20 ${hb} border-r border-slate-200">인원</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[280px] z-20 ${hb} px-1 text-center border-r border-slate-200">우선순위</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[336px] z-20 ${hb} px-2 text-left border-r border-slate-200">주업무</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[420px] z-20 ${hb} px-2 text-left border-r border-slate-200">보조업무</th>
+                <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:left-[504px] z-20 ${hb} border-r border-slate-200">인원</th>
                 ${schedHead(w)}
                 <th rowspan="${ticks.length ? 2 : 1}" class="md:sticky md:right-0 z-20 ${hb} px-2 text-left border-l border-slate-200">지금 · 다음 단계</th>
               </tr>
               ${ticks.length ? `<tr class="${hb} border-t border-slate-200"><th colspan="12" class="p-0 font-normal">${schedTickHead(w, z, ticks)}</th></tr>` : ''}
             </thead>
-            <tbody>${rows || `<tr><td colspan="17" class="py-10 text-center text-sm text-slate-400">조건에 맞는 프로젝트가 없습니다.</td></tr>`}</tbody>
+            <tbody>${rows || `<tr><td colspan="18" class="py-10 text-center text-sm text-slate-400">조건에 맞는 프로젝트가 없습니다.</td></tr>`}</tbody>
           </table>
         </div>`;
     }
