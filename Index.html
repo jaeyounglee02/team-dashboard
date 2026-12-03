@@ -2403,7 +2403,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-094234';
+    const APP_VERSION = '20261203-094800';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3263,11 +3263,13 @@
       const todaySchedules = state.schedules
         .filter(s => scheduleOn(s, TODAY) && s.auto !== 'absence') // 부재는 출장·외근/팀원 상태 카드에서 보여 줌
         .sort((a, b) => a.time.localeCompare(b.time));
-      const upcoming = state.schedules
+      // 다가오는 일정: 내일부터 이번 달 말일까지만 (12월이면 12월 일정까지)
+      const monthEnd = TODAY.slice(0, 7) + '-31';
+      const upcomingAll = state.schedules
         .map(s => ({ ...s, occ: nextOccurrence(s, addDays(TODAY, 1)) }))
-        .filter(s => s.occ && (s.repeat || s.date > TODAY))
-        .sort((a, b) => a.occ.localeCompare(b.occ) || a.time.localeCompare(b.time))
-        .slice(0, 6);
+        .filter(s => s.occ && s.occ <= monthEnd && (s.repeat || s.date > TODAY))
+        .sort((a, b) => a.occ.localeCompare(b.occ) || a.time.localeCompare(b.time));
+      const upcoming = upcomingAll.slice(0, 8);
       const openProjects = state.projects
         .filter(p => p.status !== '완료')
         .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
@@ -3423,7 +3425,7 @@
             </div>
           </div>
           <div class="${card}">
-            <div class="flex items-center gap-2 mb-3"><i data-lucide="calendar-range" class="w-4 h-4 text-indigo-600"></i><h3 class="text-sm font-bold text-slate-900">다가오는 일정</h3>${linkBtn('schedule', '일정 관리')}</div>
+            <div class="flex items-center gap-2 mb-3"><i data-lucide="calendar-range" class="w-4 h-4 text-indigo-600"></i><h3 class="text-sm font-bold text-slate-900">다가오는 일정</h3><span class="text-[11px] text-slate-400">${Number(TODAY.slice(5, 7))}월 말까지</span>${linkBtn('schedule', '일정 관리')}</div>
             <div class="space-y-2 text-xs">
               ${upcoming.length ? upcoming.map(s => `
                 <div onclick="openScheduleModal('${s.id}')" class="px-2 py-1.5 -mx-1 rounded-lg hover:bg-slate-50 cursor-pointer">
@@ -3432,7 +3434,8 @@
                     <span class="ml-auto shrink-0">${renderScheduleBadge(s.category)}</span>
                   </div>
                   <p class="text-sm text-slate-800 truncate mt-0.5">${escapeHtml(s.title)}</p>
-                </div>`).join('') : '<p class="text-slate-400 py-4 text-center">예정된 일정 없음</p>'}
+                </div>`).join('') : `<p class="text-slate-400 py-4 text-center">이번 달 남은 일정 없음</p>`}
+              ${upcomingAll.length > upcoming.length ? `<button type="button" onclick="setActiveTab('schedule')" class="w-full text-center text-[11px] text-indigo-600 hover:underline pt-1">외 ${upcomingAll.length - upcoming.length}건 더 보기 →</button>` : ''}
             </div>
           </div>
           <div class="bg-white rounded-2xl border-2 ${away.length ? 'border-purple-200' : 'border-slate-200'} shadow-sm p-5">
