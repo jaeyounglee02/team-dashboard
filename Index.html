@@ -304,6 +304,7 @@
     // 일정 분류 (고정). 휴가/부재는 연차 계산·팀원 상태 자동 일정이 쓰므로 유지, 휴일은 관리자만
     const SCHEDULE_CATEGORIES = ['보고', '미팅', '회의', '출장', '교육', '기타', '휴가/부재', '휴일'];
     const TRIP_CATEGORY = '출장';
+    const LEAVE_CATEGORY = '휴가/부재';
     // 예전 분류 이름 → 새 이름 (마감일·배포/릴리스 같은 예전 분류는 그대로 보여 줌)
     const SCHEDULE_CATEGORY_ALIAS = { '팀 회의': '회의', '출장/외근': '출장' };
     const HOLIDAY_CATEGORY = '휴일'; // 관리자만 등록. 임시공휴일·회사 휴무 → 공휴일과 똑같이 처리
@@ -506,8 +507,12 @@
     }
     // 3일 이상 국내·해외 출장: 달력 칸에는 시작일·종료일에만 표시 (외근·휴가는 그대로)
     const LONG_TRIP_DAYS = 3;
+    // 출장 일정의 구분: 저장된 구분 → 없으면 제목으로 (예전 일정)
+    function tripKindOf(sch) {
+      return sch.awayStatus || (/외근/.test(sch.title) ? '외근' : /해외/.test(sch.title) ? '해외 출장 중' : '국내 출장 중');
+    }
     function isLongTrip(sch) {
-      if (sch.repeat || sch.category !== TRIP_CATEGORY || /외근/.test(sch.title)) return false;
+      if (sch.repeat || sch.category !== TRIP_CATEGORY || tripKindOf(sch) === '외근') return false;
       return Math.round((parseYmd(scheduleEnd(sch)) - parseYmd(sch.date)) / 86400000) + 1 >= LONG_TRIP_DAYS;
     }
     function showInCalendarCell(sch, d) {
@@ -1035,6 +1040,7 @@
       schedules: s => ({
         id: s.id, title: str(s.title), date: dateOr(s.date), endDate: dateOr(s.endDate), time: str(s.time), category: SCHEDULE_CATEGORY_ALIAS[str(s.category)] || str(s.category),
         auto: s.auto === 'absence' ? 'absence' : '',
+        awayStatus: AWAY_STATUSES.includes(str(s.awayStatus)) ? str(s.awayStatus) : '', // 출장 일정의 구분 (외근·국내·해외)
         attendeeIds: idList(s.attendeeIds), description: str(s.description),
         repeat: REPEAT_KEYS.includes(str(s.repeat)) && s.auto !== 'absence' ? str(s.repeat) : '',
         repeatUntil: dateOr(s.repeatUntil),
@@ -1959,7 +1965,8 @@
             date: next.tripStart || TODAY,
             endDate: next.tripReturn && next.tripReturn > (next.tripStart || TODAY) ? next.tripReturn : '',
             time: '종일',
-            category: next.status === '휴가' ? '휴가/부재' : TRIP_CATEGORY,
+            category: next.status === '휴가' ? LEAVE_CATEGORY : TRIP_CATEGORY,
+            awayStatus: next.status === '휴가' ? '' : next.status,
             attendeeIds: [next.id],
             description: `팀원 상태에서 자동 등록${next.tripReturnTime ? ` · 복귀 ${next.tripReturnTime}` : ''}`,
             auto: 'absence'
@@ -2041,6 +2048,37 @@
               <input type="time" name="tripReturnTime" value="${item ? escapeHtml(item.tripReturnTime || '') : ''}" class="w-full border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white" />
             </div>
           </div>
+        </div>
+        ${item && item.id && !item.executive ? renderUpcomingAway(item) : ''}`;
+    }
+
+    // 일정 관리에 이 팀원으로 넣은 앞으로의 출장·외근·휴가 (오늘 포함)
+    function upcomingAwaySchedules(memberId) {
+      return state.schedules
+        .filter(s => s.auto !== 'absence' && !s.repeat && (s.category === TRIP_CATEGORY || s.category === LEAVE_CATEGORY)
+          && (s.attendeeIds || []).includes(memberId) && scheduleEnd(s) >= TODAY)
+        .sort((a, b) => a.date.localeCompare(b.date));
+    }
+    // 상태 창 아래: 예정된 출장·휴가 목록 + 일정으로 추가 (여러 건은 일정으로 저장)
+    function renderUpcomingAway(m) {
+      const list = upcomingAwaySchedules(m.id);
+      const range = s => { const e = scheduleEnd(s); return e === s.date ? shortDateWithDay(s.date) : `${shortDateWithDay(s.date)} ~ ${shortDateWithDay(e)}`; };
+      return `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-indigo-500"></i>예정된 출장·휴가 <span class="font-normal text-slate-400">(일정 관리)</span></p>
+            <button type="button" onclick="openScheduleModal('', TODAY, { category: TRIP_CATEGORY, memberId: '${m.id}' })" title="이 창에서 바꾼 내용은 저장되지 않으니 먼저 저장하세요" class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:border-indigo-200 text-xs font-semibold text-indigo-600">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>출장·휴가 일정 추가
+            </button>
+          </div>
+          ${list.length ? `<ul class="space-y-1">${list.map(s => {
+            const kind = s.category === LEAVE_CATEGORY ? '휴가' : tripKindOf(s);
+            return `<li><button type="button" onclick="openScheduleModal('${s.id}')" class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-100 hover:border-indigo-200 text-left text-xs">
+              <span class="px-1.5 py-px rounded ${MEMBER_STATUS_STYLE[kind] || 'bg-slate-100 text-slate-700'} text-[10px] font-bold shrink-0">${statusShort(kind)}</span>
+              <b class="shrink-0 text-slate-700">${range(s)}</b>
+              <span class="truncate text-slate-500">${escapeHtml(s.title)}</span>
+            </button></li>`;
+          }).join('')}</ul>` : '<p class="text-[11px] text-slate-400">없음. 여러 건(예: 4일 외근, 7~11일 출장)은 여기서 일정으로 추가하면 그날 자동으로 상태에 표시됩니다.</p>'}
         </div>`;
     }
 
@@ -2528,7 +2566,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-174513';
+    const APP_VERSION = '20261203-192158';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3025,7 +3063,31 @@
       return `<span class="${size} rounded-full ${m.color} text-white font-bold flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>`;
     }
     // 오늘 기준 상태: 출장·외근·휴가가 아직 시작 전(시작일이 내일 이후)이거나 복귀일이 지났으면 오늘은 본사로 봄
+    //  + 본인 상태가 오늘 해당 없으면, 일정 탭에 그 팀원으로 넣은 출장·외근·휴가 일정을 봄
     function statusToday(m) {
+      const own = ownStatusToday(m);
+      if (own !== '본사') return own;
+      const a = scheduleAbsence(m);
+      return a ? a.status : own;
+    }
+    // 일정 탭의 출장·휴가 일정 중 이 팀원을 고른 것이 오늘(day)에 걸리면 { status, place, start, end }
+    function scheduleAbsence(m, day = TODAY) {
+      if (!m || !stateReady()) return null;
+      const hits = (state.schedules || []).filter(s => s.auto !== 'absence' && !s.repeat && (s.category === TRIP_CATEGORY || s.category === LEAVE_CATEGORY)
+        && (s.attendeeIds || []).includes(m.id) && s.date <= day && scheduleEnd(s) >= day);
+      if (!hits.length) return null;
+      const s = hits.find(x => x.category === LEAVE_CATEGORY) || hits[0];
+      const place = String(s.title).replace(m.name, '').replace(/^\s*(외근|국내\s*출장|해외\s*출장|출장|휴가)\s*/, '').replace(/^[\s·:,-]+/, '').trim();
+      return { status: s.category === LEAVE_CATEGORY ? '휴가' : tripKindOf(s), place, start: s.date, end: scheduleEnd(s), schId: s.id };
+    }
+    // 화면 표시용 팀원: 본인 상태가 오늘 해당 없고 일정에 출장·휴가가 있으면 그 내용으로 보여 줌 (저장된 상태는 안 바꿈)
+    function memberView(m) {
+      if (ownStatusToday(m) !== '본사') return m;
+      const a = scheduleAbsence(m);
+      if (!a) return m;
+      return { ...m, status: a.status, tripPlace: a.place, tripStart: a.start, tripReturn: a.end, tripReturnTime: '', fromScheduleId: a.schId };
+    }
+    function ownStatusToday(m) {
       if (!ABSENCE_STATUSES.includes(m.status)) return m.status;
       if (m.tripStart && m.tripStart > TODAY) return '본사';
       if (m.tripReturn && m.tripReturn < TODAY) return '본사';
@@ -4411,7 +4473,7 @@
       const currentFilter = LEGACY_MEMBER_STATUS[state.memberFilterStatus] || state.memberFilterStatus || '전체';
       const filteredMembers = currentFilter === '전체'
         ? state.members
-        : workMembers().filter(m => m.status === currentFilter);
+        : workMembers().filter(m => memberView(m).status === currentFilter);
 
       return `
         ${renderJoinRequestsPanel()}
@@ -4432,7 +4494,7 @@
           </div>
           <div class="flex flex-wrap gap-1.5">
             ${statuses.map(st => {
-              const cnt = st === '전체' ? state.members.length : workMembers().filter(m => m.status === st).length;
+              const cnt = st === '전체' ? state.members.length : workMembers().filter(m => memberView(m).status === st).length;
               const active = currentFilter === st;
               return `
                 <button type="button" onclick="setMemberStatusFilter('${st}')"
@@ -4445,7 +4507,8 @@
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          ${filteredMembers.length ? filteredMembers.map(m => {
+          ${filteredMembers.length ? filteredMembers.map(m0 => {
+            const m = memberView(m0); // 일정 탭의 출장·휴가도 반영
             const assignedProjects = state.projects.filter(p => (p.assigneeIds || []).includes(m.id) && p.status !== '완료');
             return `
               <div ${canManageMembers() || m.id === myMemberId() ? `onclick="openMemberModal('${m.id}')"` : ''} class="bg-white rounded-2xl border ${m.id === myMemberId() && authOn() ? 'border-indigo-300' : 'border-slate-200'} p-5 shadow-sm ${canManageMembers() || m.id === myMemberId() ? 'hover:border-indigo-300 cursor-pointer' : ''} transition space-y-4">
@@ -4468,8 +4531,9 @@
                 ${!m.executive && ABSENCE_STATUSES.includes(m.status) && (m.tripPlace || m.tripReturn || m.tripStart) ? `
                   <div class="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ${m.status === '외근' ? 'bg-teal-50 text-teal-800' : m.status === '휴가' ? 'bg-amber-50 text-amber-800' : 'bg-purple-50 text-purple-800'}">
                     <i data-lucide="${m.status === '휴가' ? 'palmtree' : 'map-pin'}" class="w-3.5 h-3.5 shrink-0"></i>
-                    ${m.status === '휴가' ? `<span class="truncate"><b>${vacationRangeText(m)}</b> · ${escapeHtml(m.tripPlace || '휴가')}</span>` : `<span class="truncate">${m.tripStart && m.tripStart > TODAY ? `<b>${shortDateWithDay(m.tripStart)}부터</b> · ` : ''}${escapeHtml(m.tripPlace || '행선지 미입력')}</span>`}
-                    ${m.tripReturn && m.status !== '휴가' ? `<span class="ml-auto shrink-0 ${m.tripReturn < TODAY ? 'text-rose-600 font-semibold' : ''}">복귀 ${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''}</span>` : ''}
+                    ${m.status === '휴가' || m.fromScheduleId ? `<span class="truncate"><b>${vacationRangeText(m)}</b> · ${escapeHtml(m.tripPlace || (m.status === '휴가' ? '휴가' : statusShort(m.status)))}</span>` : `<span class="truncate">${m.tripStart && m.tripStart > TODAY ? `<b>${shortDateWithDay(m.tripStart)}부터</b> · ` : ''}${escapeHtml(m.tripPlace || '행선지 미입력')}</span>`}
+                    ${m.fromScheduleId ? '<span class="ml-auto shrink-0 text-[10px] font-semibold opacity-70" title="일정 관리에 등록된 일정으로 표시">일정</span>' : ''}
+                    ${m.tripReturn && m.status !== '휴가' && !m.fromScheduleId ? `<span class="ml-auto shrink-0 ${m.tripReturn < TODAY ? 'text-rose-600 font-semibold' : ''}">복귀 ${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''}</span>` : ''}
                   </div>` : ''}
 
                 <div>
@@ -6897,14 +6961,26 @@
       if (note) note.classList.toggle('hidden', !holiday);
       const rep = document.getElementById('sch-repeat-wrap');
       if (rep) rep.classList.toggle('hidden', holiday);
+      const mem = document.getElementById('sch-members-wrap');
+      if (mem) mem.classList.toggle('hidden', holiday);
+      const kind = document.getElementById('sch-trip-kind');
+      if (kind) kind.classList.toggle('hidden', sel.value !== TRIP_CATEGORY);
+      // 출장·휴가는 보통 하루 종일: 시간이 기본값이면 '종일'로
+      const time = sel.form && sel.form.time;
+      if (time && (sel.value === TRIP_CATEGORY || sel.value === LEAVE_CATEGORY) && time.value === '14:00 - 15:00') time.value = '종일';
     }
 
-    function openScheduleModal(id = '', defaultDate = '') {
+    // preset: 새 일정의 기본값 { category, memberId } (상태 창의 '출장·휴가 일정 추가'에서 씀)
+    function openScheduleModal(id = '', defaultDate = '', preset = null) {
       const item = id ? state.schedules.find(s => s.id === id) : null;
       if (item && item.category === HOLIDAY_CATEGORY && !isAdmin()) return showToast('휴일은 관리자만 고칠 수 있습니다.', 'error');
       const startDate = item ? item.date : (defaultDate || state.selectedDate || TODAY);
       const pickedDays = item && item.repeatDays && item.repeatDays.length ? item.repeatDays : [parseYmd(startDate).getDay()];
       const isHoliday = !!item && item.category === HOLIDAY_CATEGORY;
+      const isAuto = !!item && item.auto === 'absence';
+      const attendees = item ? item.attendeeIds || [] : preset && preset.memberId ? [preset.memberId] : (myMemberId() ? [myMemberId()] : []);
+      const category0 = item ? item.category : preset ? preset.category || '' : '';
+      const tripKind = item && item.category === TRIP_CATEGORY ? tripKindOf(item) : '국내 출장 중';
       openModal(item ? '일정 수정' : '새 일정 등록', `
         <form onsubmit="saveSchedule(event, '${id}')" class="space-y-4">
           <div>
@@ -6925,16 +7001,29 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">시간</label>
-              <input name="time" value="${item ? escapeHtml(item.time) : '14:00 - 15:00'}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              <input name="time" value="${item ? escapeHtml(item.time) : preset ? '종일' : '14:00 - 15:00'}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">분류</label>
               <select name="category" onchange="schCategoryChanged(this)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
-                ${SCHEDULE_CATEGORIES.filter(c => c !== HOLIDAY_CATEGORY || isAdmin() || isHoliday).map(c => `<option value="${c}" ${item && item.category === c ? 'selected' : ''}>${c === HOLIDAY_CATEGORY ? '휴일 (관리자)' : c}</option>`).join('')}
+                ${SCHEDULE_CATEGORIES.filter(c => c !== HOLIDAY_CATEGORY || isAdmin() || isHoliday).map(c => `<option value="${c}" ${category0 === c ? 'selected' : ''}>${c === HOLIDAY_CATEGORY ? '휴일 (관리자)' : c}</option>`).join('')}
                 ${item && item.category && !SCHEDULE_CATEGORIES.includes(item.category) ? `<option value="${escapeHtml(item.category)}" selected>${escapeHtml(item.category)} (예전 분류)</option>` : ''}
               </select>
             </div>
           </div>
+          ${isAuto ? '' : `
+          <div id="sch-trip-kind" class="${category0 === TRIP_CATEGORY ? '' : 'hidden'}">
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">출장 구분</label>
+            <div class="flex flex-wrap gap-1.5">
+              ${AWAY_STATUSES.map(s => `<label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-xs cursor-pointer hover:bg-slate-50"><input type="radio" name="awayStatus" value="${s}" ${tripKind === s ? 'checked' : ''} class="text-indigo-600" /><span>${statusShort(s)}</span></label>`).join('')}
+            </div>
+          </div>
+          <div id="sch-members-wrap" class="${isHoliday ? 'hidden' : ''}">
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">팀원 <span class="font-normal text-slate-400">(출장·휴가 일정은 그날 고른 팀원의 상태로 표시)</span></label>
+            <div class="flex flex-wrap gap-1.5">
+              ${workMembers(attendees).map(mm => `<label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-xs cursor-pointer hover:bg-slate-50"><input type="checkbox" name="attendeeIds" value="${mm.id}" ${attendees.includes(mm.id) ? 'checked' : ''} class="rounded text-indigo-600" /><span>${escapeHtml(mm.name)}</span></label>`).join('')}
+            </div>
+          </div>`}
           <p id="sch-holiday-note" class="${isHoliday ? '' : 'hidden'} text-[11px] text-rose-700 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">휴일로 등록한 날(종료일까지)은 공휴일과 똑같이 달력에 빨간 날로 나오고, 일보 미작성·연차 계산에서 빠지며, 반복 일정은 그 앞 근무일로 당겨집니다. 제목이 휴일 이름으로 표시됩니다(예: 임시공휴일).</p>
           ${item && item.auto === 'absence' ? '' : `
           <div id="sch-repeat-wrap" class="${isHoliday ? 'hidden' : ''} p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
@@ -6997,6 +7086,10 @@
       const repeat = repeatOn && REPEAT_KEYS.includes(fd.get('repeat')) ? fd.get('repeat') : '';
       const repeatUntil = repeat && DATE_RE.test(fd.get('repeatUntil') || '') ? fd.get('repeatUntil') : '';
       if (repeatUntil && repeatUntil < fd.get('date')) return showToast('반복 종료일이 시작 날짜보다 빠릅니다.', 'error');
+      const auto = prev && prev.auto ? prev.auto : '';
+      const attendeeIds = auto || category === HOLIDAY_CATEGORY ? (prev ? prev.attendeeIds || [] : []) : fd.getAll('attendeeIds').filter(x => ID_RE.test(x));
+      if (!auto && (category === TRIP_CATEGORY || category === LEAVE_CATEGORY) && !attendeeIds.length) return showToast('출장·휴가 일정은 팀원을 한 명 이상 골라 주세요.', 'error');
+      const awayStatus = category !== TRIP_CATEGORY ? '' : auto ? (prev.awayStatus || '') : (AWAY_STATUSES.includes(fd.get('awayStatus')) ? fd.get('awayStatus') : '국내 출장 중');
       const weeklyKind = repeat === 'weekly' || repeat === 'biweekly';
       const repeatDays = weeklyKind ? schPickedDays() : [];
       if (weeklyKind && !repeatDays.length) return showToast('반복 요일을 하나 이상 골라 주세요.', 'error');
@@ -7011,9 +7104,9 @@
         weekendShift: repeat ? !!fd.get('weekendShift') : false,
         time: fd.get('time').trim() || '종일',
         category,
-        attendeeIds: prev ? prev.attendeeIds || [] : [],
+        attendeeIds, awayStatus,
         description: fd.get('description').trim(),
-        auto: prev && prev.auto ? prev.auto : ''
+        auto
       };
       if (saveItem('schedules', data, 'end', '일정이 저장되었습니다.')) {
         selectCalendarDate(data.date);
