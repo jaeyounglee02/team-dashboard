@@ -1009,7 +1009,10 @@
       }),
       weeklyReports: w => ({
         id: w.id, week: str(w.week), weekLabel: str(w.weekLabel), authorId: idOr(w.authorId), projectId: idOr(w.projectId),
-        completed: str(w.completed), nextPlan: str(w.nextPlan), blockers: str(w.blockers), createdAt: dateOr(w.createdAt)
+        completed: str(w.completed), nextPlan: str(w.nextPlan), blockers: str(w.blockers), createdAt: dateOr(w.createdAt),
+        // ✓ 확인한 관리자와 날짜 (관리자만 켜고 끌 수 있음)
+        checks: (Array.isArray(w.checks) ? w.checks : []).filter(c => c && typeof c === 'object' && ID_RE.test(str(c.id))).slice(0, 20)
+          .map(c => ({ id: str(c.id), at: dateOr(c.at) }))
       }),
       dailyReports: d => ({
         id: d.id, date: dateOr(d.date), authorId: idOr(d.authorId), condition: str(d.condition),
@@ -2400,7 +2403,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-092754';
+    const APP_VERSION = '20261203-094234';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4443,6 +4446,7 @@
                     </div>
                   </div>
                   <div class="flex items-center gap-1.5">
+                    ${weeklyCheckHtml(r)}
                     ${canEditReport(r) ? `
                     <button type="button" onclick="openWeeklyModal('${r.id}')" class="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">수정</button>` : ''}
                     ${canDeleteReport(r) ? `
@@ -6514,6 +6518,31 @@
       `);
     }
 
+    // 주간보고 ✓ 확인 (관리자만 누를 수 있고, 한 번 더 누르면 취소). 누가 언제 확인했는지 보임
+    function weeklyCheckHtml(r) {
+      const checks = r.checks || [];
+      const me = myMemberId();
+      const mine = !!me && checks.some(c => c.id === me);
+      const who = checks.map(c => `${getMember(c.id).name}${c.at ? ' ' + mdLabel(c.at) : ''}`).join(' · ');
+      const mark = '<svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
+      if (isAdmin() && me) {
+        return `<button type="button" onclick="toggleWeeklyCheck('${r.id}')" title="${mine ? '확인 취소' : '확인했다고 표시'}${who ? ' · ' + escapeHtml(who) : ''}"
+          class="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-xs font-bold transition ${checks.length ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100' : 'text-slate-400 ring-1 ring-slate-200 hover:text-emerald-700 hover:ring-emerald-300 hover:bg-emerald-50'}">
+          ${mark}확인</button>`;
+      }
+      return checks.length ? `<span class="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 text-xs font-bold" title="관리자가 확인함 · ${escapeHtml(who)}">${mark}확인</span>` : '';
+    }
+    function toggleWeeklyCheck(id) {
+      const r = state.weeklyReports.find(x => x.id === id);
+      const me = myMemberId();
+      if (!r || !isAdmin() || !me) return;
+      const next = clone(r);
+      const checks = next.checks || [];
+      next.checks = checks.some(c => c.id === me) ? checks.filter(c => c.id !== me) : [...checks, { id: me, at: TODAY }];
+      if (!commit([{ op: 'upsert', collection: 'weeklyReports', item: next, position: 'start' }])) return;
+      renderAll();
+    }
+
     function saveWeekly(e, id) {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -6527,7 +6556,8 @@
         completed: fd.get('completed').trim(),
         nextPlan: fd.get('nextPlan').trim(),
         blockers: fd.get('blockers').trim(),
-        createdAt: prev && prev.createdAt ? prev.createdAt : TODAY
+        createdAt: prev && prev.createdAt ? prev.createdAt : TODAY,
+        checks: prev ? prev.checks || [] : [] // 고쳐도 확인 표시는 그대로
       };
       saveItem('weeklyReports', data, 'start', '주간보고가 저장되었습니다.');
     }
