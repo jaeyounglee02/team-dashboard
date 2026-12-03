@@ -1993,6 +1993,13 @@
       if (saveMemberWithSchedule(me, data, '내 상태가 저장되었습니다.')) renderUserChip();
     }
 
+    // 휴가 기간 글씨: 하루면 그날만, 이미 시작했으면 '~까지', 아니면 '시작 ~ 끝' (복귀 표시 없음)
+    function vacationRangeText(m) {
+      const s = m.tripStart || TODAY, e = m.tripReturn && m.tripReturn > s ? m.tripReturn : s;
+      const fmt = d => d === TODAY ? '오늘' : shortDateWithDay(d);
+      if (s === e) return fmt(s);
+      return s <= TODAY ? `${fmt(e)}까지` : `${fmt(s)} ~ ${fmt(e)}`;
+    }
     // 상태를 바꾸면: 출장·외근·휴가 칸 보이기, 휴가면 복귀 시간 숨기고 '종료일'로 표시
     function statusFieldsChanged(sel) {
       const box = document.getElementById('trip-fields');
@@ -2521,7 +2528,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-174131';
+    const APP_VERSION = '20261203-174513';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4461,8 +4468,8 @@
                 ${!m.executive && ABSENCE_STATUSES.includes(m.status) && (m.tripPlace || m.tripReturn || m.tripStart) ? `
                   <div class="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg ${m.status === '외근' ? 'bg-teal-50 text-teal-800' : m.status === '휴가' ? 'bg-amber-50 text-amber-800' : 'bg-purple-50 text-purple-800'}">
                     <i data-lucide="${m.status === '휴가' ? 'palmtree' : 'map-pin'}" class="w-3.5 h-3.5 shrink-0"></i>
-                    <span class="truncate">${m.tripStart && m.tripStart > TODAY ? `<b>${shortDateWithDay(m.tripStart)}부터</b> · ` : ''}${escapeHtml(m.tripPlace || (m.status === '휴가' ? '휴가' : '행선지 미입력'))}</span>
-                    ${m.tripReturn ? `<span class="ml-auto shrink-0 ${m.tripReturn < TODAY ? 'text-rose-600 font-semibold' : ''}">복귀 ${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''}</span>` : ''}
+                    ${m.status === '휴가' ? `<span class="truncate"><b>${vacationRangeText(m)}</b> · ${escapeHtml(m.tripPlace || '휴가')}</span>` : `<span class="truncate">${m.tripStart && m.tripStart > TODAY ? `<b>${shortDateWithDay(m.tripStart)}부터</b> · ` : ''}${escapeHtml(m.tripPlace || '행선지 미입력')}</span>`}
+                    ${m.tripReturn && m.status !== '휴가' ? `<span class="ml-auto shrink-0 ${m.tripReturn < TODAY ? 'text-rose-600 font-semibold' : ''}">복귀 ${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''}</span>` : ''}
                   </div>` : ''}
 
                 <div>
