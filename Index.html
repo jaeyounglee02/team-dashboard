@@ -2414,7 +2414,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-101712';
+    const APP_VERSION = '20261203-101942';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -6541,13 +6541,13 @@
       const me = myMemberId();
       const mine = !!me && checks.some(c => c.id === me);
       const who = checks.map(c => `${getMember(c.id).name}${c.at ? ' ' + mdLabel(c.at) : ''}`).join(' · ');
-      const mark = '<svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
+      const mark = '<svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
       if (isAdmin() && me) {
         return `<button type="button" onclick="toggleWeeklyCheck('${r.id}')" title="${mine ? '확인 취소' : '확인했다고 표시'}${who ? ' · ' + escapeHtml(who) : ''}"
-          class="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-xs font-bold transition ${checks.length ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100' : 'text-slate-400 ring-1 ring-slate-200 hover:text-emerald-700 hover:ring-emerald-300 hover:bg-emerald-50'}">
-          ${mark}확인</button>`;
+          aria-label="확인" class="inline-flex items-center justify-center w-7 h-7 rounded-lg transition ${checks.length ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-100' : 'text-slate-400 ring-1 ring-slate-200 hover:text-emerald-700 hover:ring-emerald-300 hover:bg-emerald-50'}">
+          ${mark}</button>`;
       }
-      return checks.length ? `<span class="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 text-xs font-bold" title="관리자가 확인함 · ${escapeHtml(who)}">${mark}확인</span>` : '';
+      return checks.length ? `<span aria-label="관리자 확인" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" title="관리자가 확인함 · ${escapeHtml(who)}">${mark}</span>` : '';
     }
     function toggleWeeklyCheck(id) {
       const r = state.weeklyReports.find(x => x.id === id);
