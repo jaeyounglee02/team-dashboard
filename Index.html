@@ -1046,7 +1046,8 @@
         morning: str(d.morning), afternoon: str(d.afternoon), tomorrow: str(d.tomorrow), blockers: str(d.blockers),
         workplace: WORKPLACES.includes(str(d.workplace)) ? str(d.workplace) : '', siteId: idOr(d.siteId),
         yesterday: str(d.yesterday), today: str(d.today), // 예전 형식(어제 한 일/오늘 할 일) 보고서 읽기용
-        likes: idList(d.likes) // 👍 누른 관리자 (관리자만 켜고 끌 수 있음)
+        likes: idList(d.likes), // 👍 누른 관리자 (관리자만 켜고 끌 수 있음)
+        createdAt: /^\d{4}-\d{2}-\d{2}T/.test(str(d.createdAt)) ? str(d.createdAt) : '' // 처음 등록한 시각 (예전 보고는 없음)
       }),
       schedules: s => ({
         id: s.id, title: str(s.title), date: dateOr(s.date), endDate: dateOr(s.endDate), time: str(s.time), category: normScheduleCategory(s),
@@ -2575,7 +2576,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261203-200824';
+    const APP_VERSION = '20261204-090136';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4698,6 +4699,14 @@
       renderAll();
     }
 
+    // 일간보고 등록 시각: 날짜 옆에 'HH:mm' (다른 날 등록했으면 '(M/D HH:mm 등록)')
+    function dailyRegTime(d) {
+      const t = d.createdAt ? new Date(d.createdAt) : null;
+      if (!t || isNaN(t)) return '';
+      const sameDay = ymd(t) === d.date;
+      const hm = `${pad2(t.getHours())}:${pad2(t.getMinutes())}`;
+      return ` <span class="text-slate-500" title="등록 시각 ${escapeHtml(fmtLogTime(d.createdAt))}">${sameDay ? hm : `(${t.getMonth() + 1}/${t.getDate()} ${hm} 등록)`}</span>`;
+    }
     function renderDailyReports() {
       const filtered = state.dailyReports.filter(d => {
         const matchDate = !state.dailyFilterDate || d.date === state.dailyFilterDate;
@@ -4739,17 +4748,17 @@
             const condColor = d.condition === '집중 필요' ? 'bg-amber-100 text-amber-700' : d.condition === '지원 필요' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700';
             return `
               <div class="bg-white rounded-2xl border ${authOn() && d.authorId === myMemberId() ? 'border-indigo-300' : 'border-slate-200'} p-5 shadow-sm space-y-3.5">
-                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div class="flex items-center gap-2.5">
-                    <span class="w-8 h-8 rounded-xl ${author.color} text-white text-xs font-bold flex items-center justify-center">${escapeHtml(author.initials)}</span>
+                <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-8 h-8 shrink-0 rounded-xl ${author.color} text-white text-xs font-bold flex items-center justify-center">${escapeHtml(author.initials)}</span>
                     <div>
                       <p class="text-sm font-bold text-slate-900">${escapeHtml(author.name)}${authOn() && d.authorId === myMemberId() ? ' <span class="text-[10px] font-bold text-indigo-600">(나)</span>' : ''}</p>
-                      <p class="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap">${d.date}${dailyWorkplaceBadge(d)}</p>
+                      <p class="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap"><span class="whitespace-nowrap">${d.date}${dailyRegTime(d)}</span>${dailyWorkplaceBadge(d)}</p>
                     </div>
                   </div>
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex items-center gap-1.5 shrink-0">
                     ${dailyLikeHtml(d)}
-                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${condColor}">${escapeHtml(d.condition)}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${condColor}">${escapeHtml(d.condition)}</span>
                     ${canEditReport(d) ? `
                     <button type="button" onclick="openDailyModal('${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="수정"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>` : ''}
                     ${canDeleteReport(d) ? `
@@ -6952,7 +6961,8 @@
         workplace: WORKPLACES.includes(fd.get('workplace')) ? fd.get('workplace') : '사내',
         siteId: fd.get('workplace') === '현장' ? idOr(fd.get('siteId')) : '',
         blockers: fd.get('blockers').trim() || '없음',
-        likes: ((id && state.dailyReports.find(x => x.id === id)) || {}).likes || [] // 고쳐도 👍는 그대로
+        likes: ((id && state.dailyReports.find(x => x.id === id)) || {}).likes || [], // 고쳐도 👍는 그대로
+        createdAt: ((id && state.dailyReports.find(x => x.id === id)) || {}).createdAt || (id ? '' : nowIso()) // 등록 시각 (고쳐도 그대로)
       };
       if (!data.morning && !data.afternoon) return showToast('오늘 한 일을 오전이나 오후에 적어 주세요.', 'error');
       saveItem('dailyReports', data, 'start', '일간보고가 저장되었습니다.');
