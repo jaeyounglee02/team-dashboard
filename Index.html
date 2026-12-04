@@ -1066,7 +1066,8 @@
       knowledgePool: k => ({
         id: k.id, title: str(k.title), category: str(k.category), tags: Array.isArray(k.tags) ? k.tags.map(str).filter(Boolean) : [],
         authorId: idOr(k.authorId), updatedAt: dateOr(k.updatedAt), pinned: k.pinned === true, content: str(k.content),
-        attachments: attachList(k.attachments)
+        attachments: attachList(k.attachments),
+        sourceIssueId: idOr(k.sourceIssueId) // 이슈에서 노하우로 옮긴 문서면 그 이슈 id (두 번 만들지 않게)
       }),
       polls: p => {
         const options = (Array.isArray(p.options) ? p.options : []).filter(o => o && typeof o === 'object' && ID_RE.test(str(o.id))).slice(0, 20)
@@ -2579,7 +2580,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261204-192555';
+    const APP_VERSION = '20261204-194336';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3556,6 +3557,7 @@
       return `
         ${renderMobileClocks()}
         ${renderOverviewMyTodos()}
+        ${isAdmin() ? renderAdminBar() : ''}
 
         <!-- ① 오늘 확인 필요 -->
         <section class="bg-white rounded-2xl border ${checkTotal ? 'border-rose-200' : 'border-emerald-200'} shadow-sm">
@@ -6755,7 +6757,13 @@
             </div>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">금주 완료 및 진행 사항 *</label>
+            <div class="flex items-end justify-between gap-2 mb-1">
+              <label class="block text-xs font-semibold text-slate-600">금주 완료 및 진행 사항 *</label>
+              <button type="button" onclick="fillWeeklyFromDaily(this)" title="고른 작성자의 이 주(월~일) 일간보고로 금주 완료·차주 계획·이슈를 채웁니다. 이미 쓴 칸은 그대로 둡니다."
+                class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-[11px] font-semibold text-indigo-700">
+                <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>일간보고에서 채우기
+              </button>
+            </div>
             <textarea data-rich required name="completed" rows="10" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item ? escapeHtml(item.completed) : '• '}</textarea>
           </div>
           <div>
@@ -6797,6 +6805,55 @@
       next.checks = checks.some(c => c.id === me) ? checks.filter(c => c.id !== me) : [...checks, { id: me, at: TODAY }];
       if (!commit([{ op: 'upsert', collection: 'weeklyReports', item: next, position: 'start' }])) return;
       renderAll();
+    }
+
+    // 주차 코드(2026-12-W1) → 그 주 월요일 (W n = 그 달 (n-1)*7+1 ~ n*7일 사이의 월요일)
+    function weekMondayFromCode(code) {
+      const m = /^(\d{4})-(\d{2})-W(\d)$/.exec(String(code || '').trim());
+      if (!m) return '';
+      const y = +m[1], mo = +m[2] - 1, n = +m[3];
+      for (let d = (n - 1) * 7 + 1; d <= n * 7; d++) {
+        const dt = new Date(y, mo, d);
+        if (dt.getMonth() !== mo) break;
+        if (dt.getDay() === 1) return ymd(dt);
+      }
+      return '';
+    }
+    // 일간보고 글머리표 줄 → '• 내용' 줄 목록
+    function dailyBulletLines(t) {
+      return String(cleanBullets(t) || '').split('\n').map(s => s.trim().replace(/^[•\-·*]\s*/, '')).filter(Boolean).map(s => '• ' + s);
+    }
+    // 주간보고 창: 고른 작성자의 그 주 일간보고로 금주 완료·차주 계획·이슈 채우기 (빈 칸·기본값 칸만)
+    function fillWeeklyFromDaily(btn) {
+      const f = btn.form;
+      const mon = weekMondayFromCode(f.week.value);
+      if (!mon) return showToast('주차 코드가 올바르지 않습니다. 보고 주간 날짜를 먼저 골라 주세요.', 'error');
+      const sun = addDays(mon, 6);
+      const author = f.authorId ? f.authorId.value : myMemberId();
+      const list = state.dailyReports.filter(d => d.authorId === author && d.date >= mon && d.date <= sun).sort((a, b) => a.date.localeCompare(b.date));
+      if (!list.length) return showToast(`${getMember(author).name}님의 ${mdLabel(mon)}~${mdLabel(sun)} 일간보고가 없습니다.`, 'info');
+      const uniq = arr => [...new Set(arr)];
+      const done = uniq(list.flatMap(d => [...dailyBulletLines(d.morning), ...dailyBulletLines(d.afternoon), ...dailyBulletLines(d.today)]));
+      const last = list[list.length - 1];
+      const plan = dailyBulletLines(last.tomorrow);
+      const issues = uniq(list.flatMap(d => dailyBulletLines(d.blockers)).filter(s => !/^•\s*(특이\s*사항\s*)?(없음|없습니다|無|-)\.?$/.test(s)));
+      const isDefault = v => /^[\s•\-·]*$/.test(v) || /^특이\s*사항\s*없음\.?$/.test(v.trim());
+      const filled = [], kept = [];
+      const put = (name, label, lines) => {
+        const ta = f[name];
+        if (!ta || !lines.length) return;
+        if (!isDefault(ta.value)) { kept.push(label); return; }
+        ta.value = lines.join('\n');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        filled.push(label);
+      };
+      put('completed', '금주 완료', done);
+      put('nextPlan', '차주 계획', plan);
+      put('blockers', '이슈', issues);
+      const base = `일간보고 ${list.length}건(${mdLabel(list[0].date)}~${mdLabel(last.date)})`;
+      if (filled.length) showToast(`${base}으로 ${filled.join('·')}을 채웠습니다.${kept.length ? ` 이미 쓴 ${kept.join('·')}은 그대로 두었습니다.` : ''} 다듬어서 저장하세요.`, 'success');
+      else if (kept.length) showToast(`${kept.join('·')}에 이미 내용이 있어 그대로 두었습니다. 비우고 다시 누르면 채웁니다.`, 'info');
+      else showToast(`${base}에 채울 내용이 없습니다.`, 'info');
     }
 
     const WEEKLY_CONTENT_KEYS = ['week', 'weekLabel', 'projectId', 'completed', 'nextPlan', 'blockers'];
@@ -8856,6 +8913,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const canDelete = isAdmin() || (!!myMemberId() && i.authorId === myMemberId());
       const proj = getProject(i.projectId);
       const field = (label, value) => `<div><p class="text-[11px] font-semibold text-slate-400">${label}</p><p class="text-sm text-slate-800 mt-0.5">${value}</p></div>`;
+      const poolDoc = issuePoolDoc(i.id);
       openModal('이슈', `
         <div class="space-y-4">
           <div class="space-y-2">
@@ -8876,6 +8934,15 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100"><p class="text-xs font-bold text-emerald-800 mb-1">조치</p><p class="text-sm text-slate-700 whitespace-pre-line">${escapeHtml(i.action || '-')}</p></div>
           </div>` : ''}
           ${renderAttachmentList(i.attachments)}
+          ${!issueOpen(i) && !poolDoc ? `<div class="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-violet-50 border border-violet-100">
+            <i data-lucide="lightbulb" class="w-4 h-4 text-violet-600 shrink-0"></i>
+            <p class="flex-1 min-w-[12rem] text-xs text-violet-900">해결된 이슈입니다. 원인·조치를 <b>노하우</b>(업무 Pool 트러블슈팅 문서)로 남겨 두면 비슷한 일이 생겼을 때 바로 찾을 수 있습니다.</p>
+            <button type="button" onclick="issueToPool('${i.id}')" class="shrink-0 px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold">노하우로 남기기</button>
+          </div>` : ''}
+          ${poolDoc ? `<button type="button" onclick="openPoolDetailModal('${poolDoc.id}')" class="w-full flex items-center gap-2 p-2.5 rounded-xl bg-violet-50 border border-violet-100 hover:border-violet-300 text-left text-xs">
+            <i data-lucide="book-open-check" class="w-4 h-4 text-violet-600 shrink-0"></i><span class="shrink-0 whitespace-nowrap text-violet-900">노하우로 남김:</span><b class="truncate text-violet-900">${escapeHtml(poolDoc.title)}</b><span class="ml-auto shrink-0 font-semibold text-violet-700">보기 →</span>
+          </button>` : ''}
+          ${renderSimilarIssues(similarIssues(i, i.id), '비슷한 이슈', true)}
           <div>
             <p class="text-xs font-bold text-slate-600 mb-2 flex items-center gap-1.5"><i data-lucide="history" class="w-3.5 h-3.5"></i>처리 기록 ${i.logs.length}건</p>
             <div class="space-y-2 max-h-72 overflow-y-auto pr-1">
@@ -8902,7 +8969,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div class="flex gap-1.5">
               ${canDelete ? `<button type="button" onclick="deleteItem('issues', '${i.id}')" class="px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">삭제</button>` : ''}
-              ${!issueOpen(i) ? `<button type="button" onclick="issueToPool('${i.id}')" class="px-3 py-2 rounded-lg text-xs font-semibold text-violet-700 hover:bg-violet-50" title="원인·조치를 트러블슈팅 문서로">업무 Pool로 옮기기</button>` : ''}
+              ${poolDoc ? '' : !issueOpen(i) ? `<button type="button" onclick="issueToPool('${i.id}')" class="px-3 py-2 rounded-lg text-xs font-semibold text-violet-700 hover:bg-violet-50" title="원인·조치를 업무 Pool 트러블슈팅 문서로">노하우로 남기기</button>` : ''}
             </div>
             <div class="flex gap-2">
               <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">닫기</button>
@@ -8954,7 +9021,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         <form onsubmit="saveIssue(event, '${id}')" class="space-y-4">
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">제목 *</label>
-            <input required name="title" maxlength="150" value="${escapeHtml(v.title)}" placeholder="예: 3호기 포일 검사 과검출" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            <input required name="title" maxlength="150" value="${escapeHtml(v.title)}" placeholder="예: 3호기 포일 검사 과검출" oninput="issueSimilarHint(this.form, '${id}')" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            <div id="issue-similar" class="mt-2 empty:hidden"></div>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="col-span-2">
@@ -9071,10 +9139,66 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       showToast(prev ? '이슈를 저장했습니다.' : '이슈를 등록했습니다.', 'success');
     }
 
-    // 해결된 이슈를 업무 Pool 트러블슈팅 문서로
+    // --- 비슷한 이슈 찾기 (제목·내용·장비·원인의 낱말/글자 두 개 묶음이 겹치는 정도) ---
+    function simTokens(text) {
+      const out = new Set();
+      String(text || '').toLowerCase().split(/[^0-9a-z가-힣]+/).filter(w => w.length >= 2).forEach(w => {
+        if (/^[0-9]+$/.test(w)) return;             // 숫자만은 빼고
+        out.add(w);
+        if (/[가-힣]/.test(w)) for (let k = 0; k + 2 <= w.length; k++) out.add('·' + w.slice(k, k + 2)); // 조사가 붙어도 걸리게
+      });
+      return out;
+    }
+    function issueSimText(i) { return [i.title, i.title, i.equipment, i.content, i.cause].filter(Boolean).join(' '); }
+    // base: { title, content, equipment, cause, siteId } · 해결된 이슈(원인·조치 있는 것)를 조금 더 위로
+    function similarIssues(base, excludeId = '', limit = 3) {
+      const a = simTokens(issueSimText(base));
+      if (a.size < 2) return [];
+      return state.issues.filter(x => x.id !== excludeId).map(x => {
+        const b = simTokens(issueSimText(x));
+        let hit = 0;
+        a.forEach(t => { if (b.has(t)) hit++; });
+        let score = hit / Math.sqrt(a.size * b.size || 1);
+        if (base.siteId && x.siteId === base.siteId) score += 0.05;
+        if (!issueOpen(x) && (x.cause || x.action)) score += 0.05;
+        return { x, hit, score };
+      }).filter(r => r.hit >= 2 && r.score >= 0.22).sort((p, q) => q.score - p.score).slice(0, limit).map(r => r.x);
+    }
+    function issuePoolDoc(issueId) { return (state.knowledgePool || []).find(k => k.sourceIssueId === issueId) || null; }
+    // clickable: 상세 창에서는 눌러서 그 이슈로 이동, 등록 창에서는 펼쳐서 원인·조치만 봄 (쓰던 내용 유지)
+    function renderSimilarIssues(list, title, clickable) {
+      if (!list.length) return '';
+      const row = x => {
+        const doc = issuePoolDoc(x.id);
+        const head = `${issueBadge(ISSUE_STATUS_STYLE, x.status)}<b class="truncate text-slate-800">${escapeHtml(x.title)}</b><span class="ml-auto shrink-0 text-[10px] text-slate-400">${escapeHtml(issueSiteName(x.siteId))}${x.closedAt ? ' · ' + mdLabel(x.closedAt) + ' 해결' : ''}</span>`;
+        const body = `${x.cause ? `<p><b class="text-amber-700">원인</b> ${escapeHtml(x.cause.slice(0, 140))}</p>` : ''}${x.action ? `<p><b class="text-emerald-700">조치</b> ${escapeHtml(x.action.slice(0, 140))}</p>` : ''}${doc ? `<button type="button" onclick="openPoolDetailModal('${doc.id}')" class="font-semibold text-violet-700 hover:underline">노하우 문서 보기 →</button>` : ''}`;
+        return clickable
+          ? `<button type="button" onclick="openIssueModal('${x.id}')" class="w-full text-left p-2 rounded-lg bg-white border border-slate-100 hover:border-indigo-200 text-xs space-y-1"><div class="flex items-center gap-1.5 min-w-0">${head}</div>${x.cause || x.action ? `<div class="text-[11px] text-slate-600 space-y-0.5">${body.replace(/<button[\s\S]*<\/button>/, '')}</div>` : ''}</button>`
+          : `<details class="p-2 rounded-lg bg-white border border-slate-100 text-xs"><summary class="flex items-center gap-1.5 min-w-0 cursor-pointer list-none">${head}</summary><div class="mt-1.5 text-[11px] text-slate-600 space-y-0.5">${body || '<p class="text-slate-400">원인·조치가 아직 없습니다.</p>'}</div></details>`;
+      };
+      return `<div class="p-3 rounded-xl bg-sky-50/60 border border-sky-100 space-y-1.5">
+        <p class="text-xs font-bold text-sky-900 flex items-center gap-1.5 whitespace-nowrap"><i data-lucide="search-check" class="w-3.5 h-3.5 shrink-0"></i>${title} <span class="hidden sm:inline font-normal text-sky-700/70">(예전 처리 내용을 참고하세요)</span></p>
+        ${list.map(row).join('')}
+      </div>`;
+    }
+    let issueSimTimer = 0;
+    function issueSimilarHint(form, id) {
+      clearTimeout(issueSimTimer);
+      issueSimTimer = setTimeout(() => {
+        const box = document.getElementById('issue-similar');
+        if (!box || !form) return;
+        const base = { title: form.title.value, equipment: form.equipment ? form.equipment.value : '', content: form.content ? form.content.value : '', siteId: form.siteId ? form.siteId.value : '' };
+        box.innerHTML = String(base.title).trim().length < 3 ? '' : renderSimilarIssues(similarIssues(base, id), '비슷한 이슈가 있습니다', false);
+        if (window.lucide) lucide.createIcons();
+      }, 250);
+    }
+
+    // 해결된 이슈를 업무 Pool 트러블슈팅 문서(노하우)로 — 이미 만든 문서가 있으면 그 문서를 엶
     function issueToPool(id) {
       const i = state.issues.find(x => x.id === id);
       if (!i) return;
+      const existing = issuePoolDoc(id);
+      if (existing) { openPoolDetailModal(existing.id); return showToast('이미 노하우로 남긴 이슈입니다.', 'info'); }
       const content = [
         `## 현상\n${i.content || i.title}`,
         `## 사이트 / 장비\n${issueSiteName(i.siteId)}${i.equipment ? ' · ' + i.equipment : ''}`,
@@ -9085,14 +9209,15 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const doc = {
         id: uid('k'), title: `[트러블슈팅] ${i.title}`, category: '트러블슈팅',
         tags: [issueSiteName(i.siteId), i.category.split('(')[0]].filter(Boolean),
-        authorId: myMemberId() || i.authorId, updatedAt: TODAY, pinned: false, content, attachments: clone(i.attachments)
+        authorId: myMemberId() || i.authorId, updatedAt: TODAY, pinned: false, content, attachments: clone(i.attachments),
+        sourceIssueId: i.id
       };
       if (!commit([{ op: 'upsert', collection: 'knowledgePool', item: doc, position: 'start' }])) return;
       closeModal();
       state.activeTab = 'pool';
       renderAll();
       openPoolDetailModal(doc.id);
-      showToast('업무 Pool에 트러블슈팅 문서로 옮겼습니다. 필요하면 편집해 주세요.', 'success');
+      showToast('노하우(업무 Pool 트러블슈팅 문서)로 남겼습니다. 필요하면 편집해 주세요.', 'success');
     }
 
     // --- 엑셀 내보내기 (지금 거른 목록) ---
@@ -10686,6 +10811,167 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         </div>
       `);
       if (isAdmin() && authOn() && auth.session) loadBackupStatus();
+    }
+
+    // --- 팀 현황 위 관리자 줄: 팀 지표 + 자동 백업 상태 ---
+    let backupStatusCache = null; // { at(ms), st } · 팀 현황을 볼 때 한 번만 불러옴 (10분 동안 재사용)
+    let backupStatusLoading = false;
+    function backupChipHtml() {
+      const c = backupStatusCache;
+      if (!c || !c.st) return '';
+      const st = c.st, last = st.last;
+      const ageH = last ? (Date.now() - new Date(last.at).getTime()) / 3600000 : Infinity;
+      const ok = st.enabled && ageH < 48;
+      const text = !st.enabled ? '자동 백업 꺼짐 · 켜기' : !last ? '아직 백업 없음' : ageH >= 48 ? `마지막 백업 ${Math.floor(ageH / 24)}일 전` : `백업 ${new Date(last.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+      return `<button type="button" onclick="openShareModal()" title="자동 백업 설정 (공유 창)" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${ok ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100' : 'bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100'}"><i data-lucide="${ok ? 'database-backup' : 'alert-triangle'}" class="w-3.5 h-3.5"></i>${escapeHtml(text)}</button>`;
+    }
+    async function loadBackupChip() {
+      if (backupStatusLoading || !(authOn() && auth.session && isAdmin())) return;
+      if (backupStatusCache && Date.now() - backupStatusCache.at < 600000) return;
+      backupStatusLoading = true;
+      try {
+        const api = getApiEndpoint();
+        const res = await fetch(api + (api.includes('?') ? '&' : '?') + 'action=backupStatus&session=' + encodeURIComponent(auth.session), { cache: 'no-store' }).then(r => r.json());
+        backupStatusCache = { at: Date.now(), st: res && res.ok ? res : null };
+      } catch (_) { backupStatusCache = { at: Date.now(), st: null }; }
+      backupStatusLoading = false;
+      const el = document.getElementById('ov-backup-chip');
+      if (el) { el.innerHTML = backupChipHtml(); if (window.lucide) lucide.createIcons(); }
+    }
+    function renderAdminBar() {
+      setTimeout(loadBackupChip, 0);
+      return `
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[11px] font-bold text-slate-400 flex items-center gap-1"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i>관리자</span>
+          <button type="button" onclick="openTeamMetricsModal()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:border-indigo-200 text-[11px] font-semibold text-indigo-700"><i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>팀 지표</button>
+          <span id="ov-backup-chip">${backupChipHtml()}</span>
+        </div>`;
+    }
+
+    // --- 팀 지표 (관리자): 최근 6개월 이슈·출장·일간보고 ---
+    function lastMonths(n) {
+      const d = parseYmd(TODAY), out = [];
+      for (let k = n - 1; k >= 0; k--) { const x = new Date(d.getFullYear(), d.getMonth() - k, 1); out.push(`${x.getFullYear()}-${pad2(x.getMonth() + 1)}`); }
+      return out;
+    }
+    function daysBetween(a, b) { return Math.round((parseYmd(b) - parseYmd(a)) / 86400000); }
+    // 한 달의 일간보고 제출률: 제출(사람·근무일 1건) / 써야 할 날(근무일 − 휴가, 오늘까지)
+    function dailyRateIn(ym, members) {
+      const [mFrom, end] = monthRange(ym);
+      const first = state.dailyReports.reduce((a, d) => (d.date && (!a || d.date < a) ? d.date : a), '');
+      const from = first && first > mFrom ? first : mFrom; // 일간보고를 쓰기 시작한 날 전은 세지 않음
+      const to = end > TODAY ? TODAY : end;
+      if (!first) return null;
+      if (from > to) return null;
+      let need = 0, got = 0;
+      const sent = new Set(state.dailyReports.filter(d => d.date >= from && d.date <= to).map(d => d.authorId + '|' + d.date));
+      members.forEach(m => {
+        for (let d = from; d <= to; d = addDays(d, 1)) {
+          if (!isWorkday(d)) continue;
+          if (sent.has(m.id + '|' + d)) got++;
+          need++;
+        }
+        need -= leaveDaysIn(m.id, from, to);
+      });
+      return need > 0 ? { need, got, rate: Math.min(100, Math.round(got / need * 100)) } : null;
+    }
+    function openTeamMetricsModal() {
+      if (!isAdmin()) return;
+      const months = lastMonths(6);
+      const from = months[0] + '-01';
+      const mLabel = ym => `${+ym.slice(5)}월`;
+      const opened = i => i.openedAt || String(i.createdAt || '').slice(0, 10);
+      // 이슈
+      const iss = months.map(ym => {
+        const op = state.issues.filter(i => opened(i).startsWith(ym)).length;
+        const cl = state.issues.filter(i => !issueOpen(i) && String(i.closedAt || '').startsWith(ym));
+        const days = cl.filter(i => opened(i)).map(i => Math.max(0, daysBetween(opened(i), i.closedAt)));
+        return { ym, op, cl: cl.length, avg: days.length ? days.reduce((a, b) => a + b, 0) / days.length : null };
+      });
+      const allClosed = state.issues.filter(i => !issueOpen(i) && i.closedAt >= from && opened(i));
+      const avgAll = allClosed.length ? allClosed.reduce((a, i) => a + Math.max(0, daysBetween(opened(i), i.closedAt)), 0) / allClosed.length : null;
+      const openNow = state.issues.filter(issueOpen);
+      const oldest = openNow.filter(i => opened(i)).sort((a, b) => opened(a).localeCompare(opened(b)))[0];
+      const issMax = Math.max(1, ...iss.map(r => Math.max(r.op, r.cl)));
+      // 사이트별 이슈 (6개월 안에 발생)
+      const bySite = {};
+      state.issues.filter(i => opened(i) >= from).forEach(i => {
+        const k = i.siteId || '';
+        bySite[k] = bySite[k] || { name: issueSiteName(k), n: 0, open: 0 };
+        bySite[k].n++; if (issueOpen(i)) bySite[k].open++;
+      });
+      const sites = Object.values(bySite).sort((a, b) => b.n - a.n).slice(0, 8);
+      const siteMax = Math.max(1, ...sites.map(s => s.n));
+      // 출장·외근 인·일 (같은 사람 같은 날은 한 번)
+      const TRIP_KINDS = [['국내출장', 'bg-purple-500'], ['해외출장', 'bg-fuchsia-500'], ['외근', 'bg-teal-500']];
+      const trips = months.map(ym => {
+        const [mf, mt] = monthRange(ym);
+        const seen = new Map(); // 사람|날짜 → 분류
+        state.schedules.filter(s => TRIP_KINDS.some(k => k[0] === s.category) && !s.repeat && s.date <= mt && scheduleEnd(s) >= mf).forEach(s => {
+          for (let d = s.date < mf ? mf : s.date; d <= (scheduleEnd(s) > mt ? mt : scheduleEnd(s)); d = addDays(d, 1)) {
+            (s.attendeeIds || []).forEach(id => { if (!seen.has(id + '|' + d)) seen.set(id + '|' + d, s.category); });
+          }
+        });
+        const cnt = Object.fromEntries(TRIP_KINDS.map(k => [k[0], 0]));
+        seen.forEach(c => { cnt[c]++; });
+        return { ym, cnt, total: seen.size };
+      });
+      const tripMax = Math.max(1, ...trips.map(t => t.total));
+      // 일간보고 제출률
+      const rm = reportMembers().filter(m => !m.executive);
+      const rates = months.map(ym => ({ ym, r: dailyRateIn(ym, rm) }));
+      const thisYm = TODAY.slice(0, 7);
+      const perMember = rm.map(m => ({ m, r: dailyRateIn(thisYm, [m]) })).filter(x => x.r).sort((a, b) => a.r.rate - b.r.rate);
+      const rateColor = r => r >= 90 ? 'bg-emerald-500' : r >= 70 ? 'bg-amber-400' : 'bg-rose-500';
+      const bar = (pct, cls, label = '') => `<div class="h-2.5 rounded-full bg-slate-100 overflow-hidden flex-1 min-w-0"><div class="h-full ${cls} rounded-full" style="width:${Math.max(pct > 0 ? 2 : 0, Math.min(100, pct))}%" title="${label}"></div></div>`;
+      const card = (icon, title, body, note = '') => `<section class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
+        <h4 class="text-sm font-bold text-slate-800 flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><i data-lucide="${icon}" class="w-4 h-4 text-indigo-500"></i>${title}${note ? `<span class="basis-full sm:basis-auto sm:ml-auto text-[11px] font-normal text-slate-400">${note}</span>` : ''}</h4>${body}</section>`;
+      const stat = (label, value, sub = '') => `<div class="p-3 rounded-xl bg-slate-50"><p class="text-[11px] font-semibold text-slate-400">${label}</p><p class="text-lg font-bold text-slate-900 leading-tight mt-0.5">${value}</p>${sub ? `<p class="text-[11px] text-slate-500 truncate">${sub}</p>` : ''}</div>`;
+      const curRate = rates[rates.length - 1].r;
+      openModal('팀 지표 (최근 6개월)', `
+        <div class="space-y-3">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            ${stat('열린 이슈', `${openNow.length}건`, oldest ? `가장 오래된 것 ${daysBetween(opened(oldest), TODAY)}일째` : '')}
+            ${stat('평균 해결 기간', avgAll === null ? '-' : `${avgAll.toFixed(1)}일`, `6개월 해결 ${allClosed.length}건`)}
+            ${stat('이번 달 출장·외근', `${trips[trips.length - 1].total}인·일`, TRIP_KINDS.map(k => `${k[0]} ${trips[trips.length - 1].cnt[k[0]]}`).join(' · '))}
+            ${stat('이번 달 일간보고', curRate ? `${curRate.rate}%` : '-', curRate ? `${curRate.got} / ${Math.round(curRate.need * 10) / 10}건 (오늘까지)` : '')}
+          </div>
+          ${card('alert-octagon', '월별 이슈 발생 · 해결', `
+            <div class="flex items-center gap-3 text-[11px] text-slate-500"><span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block"></i>발생</span><span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></i>해결</span><span class="ml-auto">평균 해결 기간</span></div>
+            ${iss.map(r => `<div class="flex items-center gap-2 text-xs">
+              <span class="w-9 shrink-0 font-semibold text-slate-600">${mLabel(r.ym)}</span>
+              <div class="flex-1 min-w-0 space-y-1">
+                <div class="flex items-center gap-2">${bar(r.op / issMax * 100, 'bg-rose-400')}<span class="w-6 text-right tabular-nums text-slate-700">${r.op}</span></div>
+                <div class="flex items-center gap-2">${bar(r.cl / issMax * 100, 'bg-emerald-500')}<span class="w-6 text-right tabular-nums text-slate-700">${r.cl}</span></div>
+              </div>
+              <span class="w-12 shrink-0 text-right text-slate-500 tabular-nums">${r.avg === null ? '-' : r.avg.toFixed(1) + '일'}</span>
+            </div>`).join('')}`, '발생일 · 해결일 기준')}
+          ${card('map-pin', '사이트별 이슈', sites.length ? sites.map(s => `<div class="flex items-center gap-2 text-xs">
+              <span class="w-28 sm:w-36 shrink-0 truncate font-semibold text-slate-700" title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</span>
+              ${bar(s.n / siteMax * 100, 'bg-indigo-500')}
+              <span class="w-20 shrink-0 text-right tabular-nums text-slate-600">${s.n}건${s.open ? ` <b class="text-rose-600">(열림 ${s.open})</b>` : ''}</span>
+            </div>`).join('') : '<p class="text-xs text-slate-400">6개월 동안 이슈가 없습니다.</p>', '6개월 발생 · 상위 8곳')}
+          ${card('plane', '월별 출장·외근 (인·일)', `
+            <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">${TRIP_KINDS.map(k => `<span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full ${k[1]} inline-block"></i>${k[0]}</span>`).join('')}</div>
+            ${trips.map(t => `<div class="flex items-center gap-2 text-xs">
+              <span class="w-9 shrink-0 font-semibold text-slate-600">${mLabel(t.ym)}</span>
+              <div class="h-2.5 rounded-full bg-slate-100 overflow-hidden flex-1 min-w-0 flex"><div class="h-full flex" style="width:${t.total / tripMax * 100}%">${TRIP_KINDS.map(k => t.cnt[k[0]] ? `<div class="h-full ${k[1]}" style="width:${t.cnt[k[0]] / t.total * 100}%" title="${k[0]} ${t.cnt[k[0]]}"></div>` : '').join('')}</div></div>
+              <span class="w-10 shrink-0 text-right tabular-nums text-slate-700">${t.total}</span>
+            </div>`).join('')}`, '일정 관리의 국내출장·해외출장·외근 · 주말·예정 포함')}
+          ${card('clipboard-check', '일간보고 제출률', `
+            ${rates.map(x => `<div class="flex items-center gap-2 text-xs">
+              <span class="w-9 shrink-0 font-semibold text-slate-600">${mLabel(x.ym)}</span>
+              ${x.r ? bar(x.r.rate, rateColor(x.r.rate)) : '<div class="flex-1"></div>'}
+              <span class="w-10 shrink-0 text-right tabular-nums text-slate-700">${x.r ? x.r.rate + '%' : '-'}</span>
+            </div>`).join('')}
+            ${perMember.length ? `<details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">이번 달 팀원별 보기</summary>
+              <div class="mt-2 space-y-1.5">${perMember.map(x => `<div class="flex items-center gap-2 text-xs">
+                <span class="w-16 shrink-0 truncate font-semibold text-slate-700">${escapeHtml(x.m.name)}</span>
+                ${bar(x.r.rate, rateColor(x.r.rate))}
+                <span class="w-24 shrink-0 text-right tabular-nums text-slate-600">${x.r.rate}% <span class="text-slate-400">(${x.r.got}/${Math.round(x.r.need * 10) / 10})</span></span>
+              </div>`).join('')}</div></details>` : ''}`, '근무일 기준 · 휴가 제외 · 보고 대상만 · 첫 일간보고부터')}
+          <div class="flex justify-end pt-1"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">닫기</button></div>
+        </div>`);
     }
 
     // --- 자동 백업 상태 (공유 창 안) ---
