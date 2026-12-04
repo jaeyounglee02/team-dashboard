@@ -2580,7 +2580,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261204-195909';
+    const APP_VERSION = '20261204-201040';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3583,6 +3583,11 @@
                   <p class="text-sm font-semibold text-slate-900 truncate mt-1">${escapeHtml(i.title)}</p>
                   <p class="text-xs text-slate-500 truncate">${escapeHtml(i.status)} · ${escapeHtml(issueAssignees(i))}${i.dueDate ? ` · ~${i.dueDate.slice(5).replace('-', '/')}` : ''}</p>
                 </div>`).join('') + (ov.hotIssues.length > 4 ? `<p class="text-[11px] text-slate-400">외 ${ov.hotIssues.length - 4}건</p>` : '') : '<p class="text-xs text-slate-400 py-2">긴급·기한 지난 이슈 없음</p>'}
+              ${(() => { const dz = dormantIssues(); return dz.length ? `<div class="pt-1 space-y-1">
+                <p class="text-[11px] font-bold text-slate-500">💤 ${ISSUE_DORMANT_DAYS}일 넘게 기록 없는 이슈 ${dz.length}건</p>
+                ${dz.slice(0, 3).map(i => `<div onclick="openIssueModal('${i.id}')" class="flex items-center gap-1.5 text-xs px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 cursor-pointer"><span class="truncate text-slate-700">${escapeHtml(i.title)}</span><span class="ml-auto shrink-0 text-[10px] text-slate-500">${issueDormantDays(i)}일 · ${escapeHtml(issueAssignees(i))}</span></div>`).join('')}
+                ${dz.length > 3 ? `<p class="text-[11px] text-slate-400">외 ${dz.length - 3}건</p>` : ''}
+              </div>` : ''; })()}
             </div>
             <div class="p-4 space-y-2.5 min-w-0">
               <p class="text-xs font-bold ${ov.dailyPastDeadline ? 'text-slate-700' : 'text-slate-500'} flex items-center gap-1.5"><i data-lucide="file-x" class="w-3.5 h-3.5"></i>오늘 일간보고 ${ov.dailyPastDeadline ? '미제출' : '미작성'} <span class="text-slate-400 font-medium">${ov.dailyMissing.length} / ${reporters.length - onLeave}명</span></p>
@@ -4540,6 +4545,7 @@
                   <div class="shrink-0 flex flex-col items-end gap-1">
                     ${m.executive || isAdminMember(m.id) ? '<span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold">관리자</span>' : ''}
                     ${m.executive ? '' : renderMemberStatusBadge(m.status)}
+                    ${isAdmin() && !m.executive ? `<button type="button" onclick="event.stopPropagation(); openMemberMonth('${m.id}')" title="이번 달 출장·연차·보고·이슈 한눈에 (관리자)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-200 text-[11px] font-semibold text-indigo-700"><i data-lucide="id-card" class="w-3 h-3"></i>한 달</button>` : ''}
                   </div>
                 </div>
                 ${dutyTagsHtml(m)}
@@ -7897,8 +7903,10 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                 <span class="text-xs text-slate-500 ml-1">${year}년 계획 ${plans.length}건</span>
               </div>
               <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openSiteBriefPicker()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-700 text-xs font-semibold"><i data-lucide="book-marked" class="w-3.5 h-3.5"></i>사이트 이력</button>
                 <button type="button" onclick="exportTripsExcel()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>엑셀로 내보내기</button>
               ${editable ? `
+                <button type="button" onclick="openTripRecommend()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 text-xs font-semibold"><i data-lucide="user-search" class="w-3.5 h-3.5"></i>출장자 추천</button>
                 <button type="button" onclick="openTripSitesModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i>사이트 관리</button>
                 <button type="button" onclick="openTripStaffingModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold"><i data-lucide="table-2" class="w-3.5 h-3.5"></i>월별 인력 입력</button>
                 <button type="button" onclick="openTripModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"><i data-lucide="plus" class="w-3.5 h-3.5"></i>출장 추가</button>
@@ -7949,7 +7957,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (!item && !editable) return;
       const sites = tripSitesSorted();
       if (!item && !sites.length) { openTripSitesModal(); return showToast('먼저 출장 사이트를 추가해 주세요.', 'info'); }
-      const v = item || { memberId: preset.memberId || '', person: preset.person || '', siteId: sites[0].id, start: preset.start || TODAY, end: preset.start ? addDays(preset.start, 29) : addDays(TODAY, 29), note: '' };
+      const v = item || { memberId: preset.memberId || '', person: preset.person || '', siteId: preset.siteId && sites.some(s => s.id === preset.siteId) ? preset.siteId : sites[0].id, start: preset.start || TODAY, end: preset.end || (preset.start ? addDays(preset.start, 29) : addDays(TODAY, 29)), note: '' };
       if (!editable) {
         const site = tripSite(v.siteId);
         const c = tripColor(site);
@@ -7958,6 +7966,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <p class="text-base font-bold text-slate-900">${escapeHtml(tripPersonName(v))}</p>
             <p><span class="inline-flex px-2 py-1 rounded-md text-xs font-bold" style="background:${c.bg};color:${c.fg}">${escapeHtml(site.name)}</span></p>
             <p class="text-slate-700">${v.start} ~ ${v.end} <span class="text-slate-400">(${daysBetween(v.start, v.end)}일)</span></p>
+            <button type="button" onclick="openSiteBrief('${v.siteId}')" class="text-xs font-semibold text-violet-700 hover:text-violet-900">이 사이트 이력 보기 →</button>
             ${v.note ? `<p class="p-3 rounded-lg bg-slate-50 text-slate-700 whitespace-pre-wrap">${escapeHtml(v.note)}</p>` : ''}
             <p class="text-[11px] text-slate-400">출장 계획은 관리자만 고칠 수 있습니다.</p>
           </div>`);
@@ -8733,6 +8742,25 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
     const issueOpen = i => !ISSUE_CLOSED.includes(i.status);
     const issueOverdue = i => issueOpen(i) && DATE_RE.test(i.dueDate) && i.dueDate < TODAY;
+    // --- 잠든 이슈: 열린 이슈인데 마지막 기록·수정 뒤 ISSUE_DORMANT_DAYS 일 넘게 움직임이 없음 ---
+    const ISSUE_DORMANT_DAYS = 7;
+    function issueLastActivity(i) {
+      return [i.openedAt, i.updatedAt, String(i.createdAt || '').slice(0, 10), ...(i.logs || []).map(l => String(l.at || '').slice(0, 10))]
+        .filter(d => DATE_RE.test(d)).sort().pop() || '';
+    }
+    function issueDormantDays(i) {
+      if (!issueOpen(i)) return 0;
+      const last = issueLastActivity(i);
+      const n = last ? dayGap(last, TODAY) : 0;
+      return n >= ISSUE_DORMANT_DAYS ? n : 0;
+    }
+    function dormantBadge(i) {
+      const n = issueDormantDays(i);
+      return n ? `<span class="inline-flex items-center px-1.5 py-px rounded bg-slate-200 text-slate-600 text-[10px] font-bold whitespace-nowrap" title="마지막 기록 ${issueLastActivity(i)} · 처리 기록을 남기면 사라집니다">💤 ${n}일째</span>` : '';
+    }
+    function dormantIssues() {
+      return state.issues.filter(i => issueDormantDays(i)).sort((a, b) => issueDormantDays(b) - issueDormantDays(a));
+    }
     function issueBadge(map, key) { return `<span class="px-1.5 py-0.5 rounded-md text-[11px] font-bold whitespace-nowrap ${map[key] || 'bg-slate-100 text-slate-600'}">${escapeHtml(key)}</span>`; }
     function issueAssignees(i) { return i.assigneeIds.length ? i.assigneeIds.map(id => getMember(id).name).join(', ') : '미지정'; }
     function nowIso() { return new Date().toISOString(); }
@@ -8817,7 +8845,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         <div class="md:hidden space-y-2">
           ${list.map(i => `
             <div onclick="openIssueModal('${i.id}')" class="bg-white rounded-2xl border ${issueOverdue(i) ? 'border-rose-200' : 'border-slate-200'} p-3.5 shadow-sm active:bg-slate-50 ${issueOpen(i) ? '' : 'opacity-60'}">
-              <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueBadge(ISSUE_STATUS_STYLE, i.status)}${issueSiteChip(i.siteId)}</div>
+              <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueBadge(ISSUE_STATUS_STYLE, i.status)}${issueSiteChip(i.siteId)}${dormantBadge(i)}</div>
               <p class="text-[15px] font-semibold text-slate-900 mt-1.5 leading-snug">${escapeHtml(i.title)}</p>
               <p class="text-xs text-slate-500 mt-1">${i.equipment ? escapeHtml(i.equipment) + ' · ' : ''}${escapeHtml(issueAssignees(i))}${i.dueDate ? ` · <span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : ''}">~${i.dueDate.slice(5).replace('-', '/')}${issueOverdue(i) ? ' 지남' : ''}</span>` : ''}${i.logs.length ? ` · 💬${i.logs.length}` : ''}${i.attachments.length ? ` · 📎${i.attachments.length}` : ''}</p>
             </div>`).join('')}
@@ -8833,7 +8861,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <tr onclick="openIssueModal('${i.id}')" class="border-t border-slate-100 hover:bg-indigo-50/40 cursor-pointer ${issueOpen(i) ? '' : 'opacity-60'}">
                 <td class="px-3 py-2.5">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}</td>
                 <td class="px-3 py-2.5 min-w-0">
-                  <p class="font-semibold text-slate-900 truncate max-w-[360px]">${escapeHtml(i.title)}</p>
+                  <p class="font-semibold text-slate-900 truncate max-w-[360px]">${dormantBadge(i)} ${escapeHtml(i.title)}</p>
                   <p class="text-[11px] text-slate-500 truncate max-w-[360px]">${i.equipment ? escapeHtml(i.equipment) + ' · ' : ''}${i.openedAt} 발생${i.attachments.length ? ` · 📎${i.attachments.length}` : ''}</p>
                 </td>
                 <td class="px-3 py-2.5">${issueSiteChip(i.siteId)}</td>
@@ -8859,7 +8887,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <div class="space-y-2">
                 ${col.map(i => `
                   <div draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${i.id}')" onclick="openIssueModal('${i.id}')" class="bg-white rounded-xl border ${issueOverdue(i) ? 'border-rose-200' : 'border-slate-200'} p-3 shadow-sm hover:border-indigo-300 cursor-pointer space-y-1.5">
-                    <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueSiteChip(i.siteId)}</div>
+                    <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueSiteChip(i.siteId)}${dormantBadge(i)}</div>
                     <p class="text-sm font-semibold text-slate-900 leading-snug">${escapeHtml(i.title)}</p>
                     <p class="text-[11px] text-slate-500">${escapeHtml(issueAssignees(i))}${i.dueDate ? ` · <span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : ''}">~${i.dueDate.slice(5).replace('-', '/')}</span>` : ''}${i.logs.length ? ` · 💬${i.logs.length}` : ''}</p>
                   </div>`).join('') || '<p class="text-[11px] text-slate-400 text-center py-4">없음</p>'}
@@ -8891,7 +8919,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             const overdue = g.list.filter(issueOverdue).length;
             return `
             <div class="bg-white rounded-2xl border ${urgent ? 'border-rose-200' : 'border-slate-200'} p-4 shadow-sm space-y-3">
-              <div class="flex items-center justify-between gap-2">${issueSiteChip(g.id)}<button type="button" onclick="state.issueFilter = { status: '열린 이슈', site: '${g.id || '사내'}' }; setIssueView('list')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">목록 보기 →</button></div>
+              <div class="flex items-center gap-2">${issueSiteChip(g.id)}${g.id ? `<button type="button" onclick="openSiteBrief('${g.id}')" class="ml-auto text-xs font-semibold text-violet-700 hover:text-violet-900">사이트 이력</button>` : '<span class="ml-auto"></span>'}<button type="button" onclick="state.issueFilter = { status: '열린 이슈', site: '${g.id || '사내'}' }; setIssueView('list')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">목록 보기 →</button></div>
               <div class="grid grid-cols-3 gap-2 text-center">
                 <div class="rounded-lg bg-slate-50 py-2"><p class="text-lg font-bold text-slate-900">${open.length}</p><p class="text-[11px] text-slate-500">열린 이슈</p></div>
                 <div class="rounded-lg ${urgent ? 'bg-rose-50' : 'bg-slate-50'} py-2"><p class="text-lg font-bold ${urgent ? 'text-rose-600' : 'text-slate-400'}">${urgent}</p><p class="text-[11px] text-slate-500">긴급</p></div>
@@ -8919,7 +8947,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       openModal('이슈', `
         <div class="space-y-4">
           <div class="space-y-2">
-            <div class="flex flex-wrap items-center gap-1.5">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueBadge(ISSUE_STATUS_STYLE, i.status)}${issueSiteChip(i.siteId)}<span class="text-xs text-slate-500">${escapeHtml(i.category)}</span></div>
+            <div class="flex flex-wrap items-center gap-1.5">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueBadge(ISSUE_STATUS_STYLE, i.status)}${issueSiteChip(i.siteId)}${dormantBadge(i)}<span class="text-xs text-slate-500">${escapeHtml(i.category)}</span>${i.siteId ? `<button type="button" onclick="openSiteBrief('${i.siteId}')" class="ml-auto text-[11px] font-semibold text-indigo-600 hover:text-indigo-800">사이트 이력 →</button>` : ''}</div>
             <h3 class="text-lg font-bold text-slate-900 leading-snug">${escapeHtml(i.title)}</h3>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50">
@@ -10096,7 +10124,10 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                   ${MEETING_TYPES.map(t => `<option value="${t}" ${f.type === t ? 'selected' : ''}>${t}</option>`).join('')}
                 </select>
               </div>
-              <button type="button" onclick="openMeetingEditModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold whitespace-nowrap"><i data-lucide="plus" class="w-3.5 h-3.5"></i>회의록 작성</button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openWeeklyMeetingDraft()" title="이번 주 주간보고·이슈·지난 회의 할 일·다음 주 출장·휴가를 모아 회의록 초안을 만듭니다" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold whitespace-nowrap"><i data-lucide="wand-2" class="w-3.5 h-3.5"></i>주간 회의 자료</button>
+                <button type="button" onclick="openMeetingEditModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold whitespace-nowrap"><i data-lucide="plus" class="w-3.5 h-3.5"></i>회의록 작성</button>
+              </div>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               ${chip('mine', '내 할 일', myOpen.length, 'bg-indigo-600 text-white')}
@@ -10273,9 +10304,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (inputs.length) inputs[inputs.length - 1].focus();
     }
 
-    function openMeetingEditModal(id = '') {
+    function openMeetingEditModal(id = '', preset = null) {
       const m = id ? state.meetings.find(x => x.id === id) : null;
-      const v = m || { title: '', date: TODAY, time: '', type: MEETING_TYPES[0], siteId: '', attendeeIds: myMemberId() ? [myMemberId()] : [], externalAttendees: '', agenda: '', notes: '', decisions: '', actions: [], attachments: [] };
+      const v = m || { title: '', date: TODAY, time: '', type: MEETING_TYPES[0], siteId: '', attendeeIds: myMemberId() ? [myMemberId()] : [], externalAttendees: '', agenda: '', notes: '', decisions: '', actions: [], attachments: [], ...(preset || {}) };
       meetingActionsDraft = clone(v.actions);
       poolDraft = clone(v.attachments || []);
       openModal(m ? '회의록 수정' : '회의록 작성', `
@@ -10993,7 +11024,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             </div>`).join('')}
             ${perMember.length ? `<details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">이번 달 팀원별 보기</summary>
               <div class="mt-2 space-y-1.5">${perMember.map(x => `<div class="flex items-center gap-2 text-xs">
-                <span class="w-16 shrink-0 truncate font-semibold text-slate-700">${escapeHtml(x.m.name)}</span>
+                <button type="button" onclick="openMemberMonth('${x.m.id}')" title="한 달 카드" class="w-16 shrink-0 truncate text-left font-semibold text-indigo-700 hover:underline">${escapeHtml(x.m.name)}</button>
                 ${bar(x.r.rate, rateColor(x.r.rate))}
                 <span class="w-24 shrink-0 text-right tabular-nums text-slate-600">${x.r.rate}% <span class="text-slate-400">(${x.r.got}/${Math.round(x.r.need * 10) / 10})</span></span>
               </div>`).join('')}</div></details>` : ''}`, '근무일 기준 · 휴가 제외 · 보고 대상만 · 첫 일간보고부터')}
@@ -11011,6 +11042,287 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               </div>`).join('')}</div></details>` : ''}`, '월요일 기준 주 · 금 16:00 마감 지난 주만 · 휴가로 쉰 주 제외 · 첫 주간보고부터')}
           <div class="flex justify-end pt-1"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">닫기</button></div>
         </div>`);
+    }
+
+    // =========================================================================
+    // 사이트 이력 (출장 가기 전 브리핑): 출장·이슈·노하우·장비·회의록을 한 화면에
+    // =========================================================================
+    function openSiteBriefPicker() {
+      const sites = tripSitesSorted();
+      if (!sites.length) return showToast('등록된 출장 사이트가 없습니다.', 'info');
+      openModal('사이트 이력', `
+        <div class="space-y-2">
+          <p class="text-xs text-slate-500">사이트를 고르면 출장·이슈·노하우·장비·회의록을 모아 보여 줍니다.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${sites.map(s => {
+            const c = tripColor(s);
+            const open = state.issues.filter(i => i.siteId === s.id && issueOpen(i)).length;
+            const trips = state.tripPlans.filter(p => p.siteId === s.id).length;
+            return `<button type="button" onclick="openSiteBrief('${s.id}')" class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:border-indigo-300 text-left">
+              <span class="px-2 py-1 rounded-md text-xs font-bold shrink-0" style="background:${c.bg};color:${c.fg}">${escapeHtml(s.name)}</span>
+              <span class="ml-auto text-[11px] text-slate-500 whitespace-nowrap">출장 ${trips} · 열린 이슈 <b class="${open ? 'text-rose-600' : ''}">${open}</b></span></button>`;
+          }).join('')}</div>
+        </div>`);
+    }
+    function siteBriefData(siteId) {
+      const site = tripSite(siteId);
+      const trips = state.tripPlans.filter(p => p.siteId === siteId && p.start).sort((a, b) => b.start.localeCompare(a.start));
+      const now = trips.filter(p => p.end >= TODAY).sort((a, b) => a.start.localeCompare(b.start));
+      const past = trips.filter(p => p.end < TODAY);
+      const issues = state.issues.filter(i => i.siteId === siteId);
+      const open = issues.filter(issueOpen).sort((a, b) => ISSUE_SEVERITIES.indexOf(a.severity) - ISSUE_SEVERITIES.indexOf(b.severity));
+      const solved = issues.filter(i => !issueOpen(i)).sort((a, b) => String(b.closedAt || '').localeCompare(String(a.closedAt || '')));
+      const ids = new Set(issues.map(i => i.id));
+      const docs = (state.knowledgePool || []).filter(k => ids.has(k.sourceIssueId) || (k.tags || []).includes(site.name));
+      const parts = (state.parts || []).filter(p => p.siteId === siteId);
+      const meetings = (state.meetings || []).filter(m => m.siteId === siteId).sort((a, b) => b.date.localeCompare(a.date));
+      // 사람별 이 사이트 출장 일수 (지난 것 + 지금)
+      const people = {};
+      trips.filter(p => p.start <= TODAY).forEach(p => {
+        const k = tripPersonKey(p);
+        people[k] = people[k] || { name: tripPersonName(p), days: 0, last: '' };
+        people[k].days += daysBetween(p.start, p.end < TODAY ? p.end : TODAY);
+        if (p.end > people[k].last) people[k].last = p.end;
+      });
+      return { site, now, past, open, solved, docs, parts, meetings, people: Object.values(people).sort((a, b) => b.days - a.days) };
+    }
+    function openSiteBrief(siteId) {
+      const d = siteBriefData(siteId);
+      const c = tripColor(d.site);
+      const range = p => `${mdLabel(p.start)}~${mdLabel(p.end)} (${daysBetween(p.start, p.end)}일)`;
+      const sec = (icon, title, n, body) => `<section class="space-y-1.5"><p class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="${icon}" class="w-3.5 h-3.5 text-indigo-500"></i>${title}<span class="font-normal text-slate-400">${n}</span></p>${body}</section>`;
+      const empty = t => `<p class="text-[11px] text-slate-400">${t}</p>`;
+      const row = (onclick, left, right = '') => `<div ${onclick ? `onclick="${onclick}"` : ''} class="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2.5 py-1.5 rounded-lg bg-slate-50 ${onclick ? 'hover:bg-indigo-50 cursor-pointer' : ''} text-xs min-w-0"><span class="flex items-center gap-2 min-w-0 flex-1 basis-[9rem]">${left}</span>${right ? `<span class="ml-auto shrink-0 text-[11px] text-slate-500">${right}</span>` : ''}</div>`;
+      const localTime = d.site.timeZone ? zoneHHMM(d.site.timeZone) : '';
+      openModal('사이트 이력', `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-1 rounded-lg text-sm font-bold" style="background:${c.bg};color:${c.fg}">${escapeHtml(d.site.name)}</span>
+            ${localTime ? `<span class="text-xs text-slate-500">현지 ${localTime}</span>` : ''}
+            <button type="button" onclick="copySiteBrief('${siteId}')" class="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"><i data-lucide="copy" class="w-3.5 h-3.5"></i>텍스트로 복사</button>
+          </div>
+          <div class="grid grid-cols-4 gap-2 text-center">
+            ${[['열린 이슈', d.open.length, d.open.length ? 'text-rose-600' : 'text-slate-400'], ['해결 이슈', d.solved.length, 'text-emerald-600'], ['출장', d.now.length + d.past.length, 'text-indigo-600'], ['노하우', d.docs.length, 'text-violet-600']]
+              .map(([l, n, cls]) => `<div class="rounded-xl bg-slate-50 py-2"><p class="text-lg font-bold ${cls}">${n}</p><p class="text-[11px] text-slate-500">${l}</p></div>`).join('')}
+          </div>
+          ${sec('plane', '지금·예정 출장', d.now.length, d.now.length ? d.now.map(p => row(canEditTrips() ? `openTripModal('${p.id}')` : '', `<b class="text-slate-800">${escapeHtml(tripPersonName(p))}</b>${p.start <= TODAY ? '<span class="px-1.5 py-px rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">현장</span>' : ''}`, range(p))).join('') : empty('없음'))}
+          ${sec('history', '다녀온 사람', d.people.length, d.people.length ? `<div class="flex flex-wrap gap-1.5">${d.people.map(x => `<span class="px-2 py-1 rounded-lg bg-slate-50 text-xs"><b class="text-slate-800">${escapeHtml(x.name)}</b> <span class="text-slate-500">${x.days}일 · 마지막 ${mdLabel(x.last)}</span></span>`).join('')}</div>
+            ${d.past.slice(0, 5).map(p => row(canEditTrips() ? `openTripModal('${p.id}')` : '', `<span class="text-slate-700">${escapeHtml(tripPersonName(p))}</span>${p.note ? `<span class="truncate text-slate-400">${escapeHtml(p.note)}</span>` : ''}`, `${p.start.slice(2, 4)}/${range(p)}`)).join('')}` : empty('기록 없음'))}
+          ${sec('alert-circle', '열린 이슈', d.open.length, d.open.length ? d.open.map(i => row(`openIssueModal('${i.id}')`, `${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}<span class="truncate text-slate-800">${escapeHtml(i.title)}</span>${dormantBadge(i)}`, `${escapeHtml(i.status)}<span class="hidden sm:inline"> · ${escapeHtml(issueAssignees(i))}</span>`)).join('') : empty('없음'))}
+          ${sec('check-circle-2', '해결한 이슈 (최근)', d.solved.length, d.solved.length ? d.solved.slice(0, 5).map(i => `<div onclick="openIssueModal('${i.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-indigo-50 cursor-pointer text-xs space-y-0.5">
+              <div class="flex items-center gap-2 min-w-0"><span class="truncate font-semibold text-slate-800">${escapeHtml(i.title)}</span><span class="ml-auto shrink-0 text-[11px] text-slate-500">${i.closedAt ? mdLabel(i.closedAt) + ' 해결' : ''}</span></div>
+              ${i.cause || i.action ? `<p class="text-[11px] text-slate-600 truncate">${i.cause ? `<b class="text-amber-700">원인</b> ${escapeHtml(i.cause)} ` : ''}${i.action ? `<b class="text-emerald-700">조치</b> ${escapeHtml(i.action)}` : ''}</p>` : ''}
+            </div>`).join('') : empty('없음'))}
+          ${sec('book-open-check', '노하우 문서', d.docs.length, d.docs.length ? d.docs.map(k => row(`openPoolDetailModal('${k.id}')`, `<span class="truncate text-violet-800 font-semibold">${escapeHtml(k.title)}</span>`, k.updatedAt ? mdLabel(k.updatedAt) : '')).join('') : empty('없음 · 해결한 이슈를 열어 "노하우로 남기기"를 누르면 여기에 모입니다'))}
+          ${sec('cpu', '이 사이트에 있는 장비 (Parts)', d.parts.length, d.parts.length ? d.parts.map(p => row(`openPartModal('${p.id}')`, `<span class="truncate text-slate-800">${escapeHtml(p.name)}</span><span class="text-slate-400 shrink-0">${escapeHtml(p.category)}</span>`, escapeHtml(p.status))).join('') : empty('없음'))}
+          ${sec('notebook-pen', '회의록', d.meetings.length, d.meetings.length ? d.meetings.slice(0, 3).map(m => row(`openMeetingModal('${m.id}')`, `<span class="truncate text-slate-800">${escapeHtml(m.title)}</span>`, mdLabel(m.date))).join('') : empty('없음'))}
+        </div>`);
+      { const box = document.getElementById('modal-box'); box.classList.remove('max-w-xl'); box.classList.add('max-w-2xl'); }
+    }
+    function copySiteBrief(siteId) {
+      const d = siteBriefData(siteId);
+      const L = [`[사이트 이력] ${d.site.name} (${TODAY} 기준)`, ''];
+      L.push(`■ 지금·예정 출장 ${d.now.length}`); d.now.forEach(p => L.push(`- ${tripPersonName(p)} ${p.start} ~ ${p.end}`));
+      L.push('', `■ 다녀온 사람`); d.people.forEach(x => L.push(`- ${x.name} ${x.days}일 (마지막 ${x.last})`));
+      L.push('', `■ 열린 이슈 ${d.open.length}`); d.open.forEach(i => L.push(`- [${i.severity}/${i.status}] ${i.title} · ${issueAssignees(i)}`));
+      L.push('', `■ 해결한 이슈 (최근)`); d.solved.slice(0, 5).forEach(i => L.push(`- ${i.title}${i.cause ? ` / 원인: ${i.cause}` : ''}${i.action ? ` / 조치: ${i.action}` : ''}`.replace(/\n/g, ' ')));
+      L.push('', `■ 노하우 문서`); d.docs.forEach(k => L.push(`- ${k.title}`));
+      L.push('', `■ 이 사이트에 있는 장비`); d.parts.forEach(p => L.push(`- ${p.name} (${p.status})`));
+      copyTextToClipboard(L.join('\n'), '사이트 이력을 복사했습니다.');
+    }
+
+    // =========================================================================
+    // 다음 출장자 추천 (관리자): 그 기간에 비어 있는 사람 + 그 사이트 경험 + 올해 출장 일수
+    // =========================================================================
+    function openTripRecommend() {
+      if (!canEditTrips()) return;
+      const sites = tripSitesSorted();
+      if (!sites.length) return showToast('먼저 출장 사이트를 추가해 주세요.', 'info');
+      openModal('출장자 추천', `
+        <form onsubmit="event.preventDefault()" oninput="renderTripRecommend(this)" onchange="renderTripRecommend(this)" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">사이트</label>
+              <select name="siteId" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${sites.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')}</select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">출발</label>
+              <input type="date" name="start" value="${addDays(TODAY, 14)}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">복귀</label>
+              <input type="date" name="end" value="${addDays(TODAY, 27)}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <div id="trip-rec-result"></div>
+          <p class="text-[11px] text-slate-400">순서: 그 기간에 출장·외근·휴가가 없는 사람 → 이 사이트 경험이 많은 사람 → 올해 출장 일수가 적은 사람. 출장 제외·임원은 빠집니다. 참고용이니 최종 판단은 직접 하세요.</p>
+        </form>`);
+      { const box = document.getElementById('modal-box'); box.classList.remove('max-w-xl'); box.classList.add('max-w-2xl'); }
+      renderTripRecommend(document.querySelector('#modal-body form'));
+    }
+    function tripRecommendList(siteId, start, end) {
+      const year = parseYmd(start).getFullYear();
+      return state.members.filter(m => !m.tripExempt && !m.executive).map(m => {
+        const mine = state.tripPlans.filter(p => p.memberId === m.id && p.start && p.end);
+        const busy = [
+          ...mine.filter(p => p.start <= end && p.end >= start).map(p => `출장 ${tripSite(p.siteId).name} ${mdLabel(p.start)}~${mdLabel(p.end)}`),
+          ...state.schedules.filter(s => !s.repeat && AWAY_SCH_CATEGORIES.includes(s.category) && (s.attendeeIds || []).includes(m.id) && s.date <= end && scheduleEnd(s) >= start)
+            .map(s => `${s.category} ${mdLabel(s.date)}~${mdLabel(scheduleEnd(s))}`)
+        ];
+        const here = mine.filter(p => p.siteId === siteId && p.start <= TODAY);
+        const siteDays = here.reduce((a, p) => a + daysBetween(p.start, p.end < TODAY ? p.end : TODAY), 0);
+        const last = here.map(p => p.end).sort().pop() || '';
+        const yearDays = mine.reduce((a, p) => a + tripDaysInYear(p, year), 0);
+        const openIssues = state.issues.filter(i => i.siteId === siteId && issueOpen(i) && (i.assigneeIds || []).includes(m.id)).length;
+        return { m, busy: [...new Set(busy)], siteDays, last, yearDays, openIssues };
+      }).sort((a, b) => (a.busy.length ? 1 : 0) - (b.busy.length ? 1 : 0) || b.siteDays - a.siteDays || a.yearDays - b.yearDays);
+    }
+    function renderTripRecommend(form) {
+      const box = document.getElementById('trip-rec-result');
+      if (!box || !form) return;
+      const siteId = form.siteId.value, start = form.start.value, end = form.end.value;
+      if (!DATE_RE.test(start) || !DATE_RE.test(end) || end < start) { box.innerHTML = '<p class="text-xs text-rose-600">출발·복귀 날짜를 확인하세요.</p>'; return; }
+      const list = tripRecommendList(siteId, start, end);
+      const maxSite = Math.max(1, ...list.map(x => x.siteDays));
+      box.innerHTML = `<p class="text-xs text-slate-600 mb-2">${mdLabel(start)}~${mdLabel(end)} (${daysBetween(start, end)}일) · 비어 있는 사람 <b class="text-emerald-700">${list.filter(x => !x.busy.length).length}명</b></p>
+        <div class="space-y-1.5">${list.map((x, k) => `
+          <div class="flex items-center gap-2 p-2.5 rounded-xl border ${x.busy.length ? 'border-slate-100 bg-slate-50 opacity-70' : k === 0 ? 'border-emerald-300 bg-emerald-50/60' : 'border-slate-200 bg-white'}">
+            <span class="w-8 h-8 rounded-lg ${x.m.color} text-white text-[11px] font-bold flex items-center justify-center shrink-0">${escapeHtml(x.m.initials)}</span>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(x.m.name)} <span class="text-xs font-normal text-slate-500">${escapeHtml(x.m.role)}</span>${!x.busy.length && k === 0 ? ' <span class="px-1.5 py-px rounded bg-emerald-600 text-white text-[10px] font-bold align-middle">추천</span>' : ''}</p>
+              <p class="text-[11px] ${x.busy.length ? 'text-rose-600' : 'text-emerald-700'} truncate">${x.busy.length ? '겹침: ' + escapeHtml(x.busy.join(', ')) : '이 기간 비어 있음'}</p>
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[11px] text-slate-500">
+                <span class="shrink-0">이 사이트 <b class="text-slate-700">${x.siteDays}일</b></span>
+                <div class="hidden sm:block h-1.5 rounded-full bg-slate-100 overflow-hidden w-24"><div class="h-full bg-indigo-500" style="width:${x.siteDays / maxSite * 100}%"></div></div>
+                <span>${x.last ? `마지막 ${x.last.slice(2, 4)}/${mdLabel(x.last)}` : '경험 없음'} · 올해 출장 <b class="text-slate-700">${x.yearDays}일</b>${x.openIssues ? ` · 이 사이트 담당 이슈 ${x.openIssues}` : ''}</span>
+              </div>
+            </div>
+            ${x.busy.length ? '' : `<button type="button" onclick="openTripModal('', { memberId: '${x.m.id}', siteId: '${siteId}', start: '${start}', end: '${end}' })" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">출장 추가</button>`}
+          </div>`).join('')}</div>`;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 주간 회의 자료: 이번 주 주간보고·이슈·지난 회의 할 일·다음 주 출장·휴가로 회의록 초안
+    // =========================================================================
+    function weeklyMeetingNotes() {
+      const mon = ymd(weekMonday(parseYmd(TODAY)));
+      const prevMon = addDays(mon, -7);
+      const cur = getWeekInfo(mon), prev = getWeekInfo(prevMon);
+      const hasCur = state.weeklyReports.some(r => r.week === cur.code);
+      const wk = hasCur ? cur : prev;
+      const reports = state.weeklyReports.filter(r => r.week === wk.code);
+      const firstLines = (t, n) => plainText(t || '').split('\n').map(s => s.trim()).filter(s => s && !/^[•\-·\s]*$/.test(s)).slice(0, n).map(s => '  ' + (/^[•\-·]/.test(s) ? s : '• ' + s));
+      const L = [];
+      L.push(`■ 주간보고 (${wk.label})`);
+      reportMembers().filter(m => !m.executive).forEach(m => {
+        const r = reports.find(x => x.authorId === m.id);
+        if (!r) { L.push(`- ${m.name}: (미제출)`); return; }
+        L.push(`- ${m.name}`);
+        L.push(...firstLines(r.completed, 3));
+        if (r.blockers && !NO_BLOCKER_RE.test(r.blockers)) L.push(...firstLines(r.blockers, 2).map(s => s.replace('• ', '⚠ ')));
+      });
+      const acts = state.meetings.flatMap(m => m.actions.filter(a => !a.done).map(a => ({ m, a }))).sort((x, y) => (x.a.dueDate || '9999').localeCompare(y.a.dueDate || '9999'));
+      L.push('', `■ 지난 회의 할 일 (안 끝난 것 ${acts.length}건)`);
+      acts.slice(0, 12).forEach(({ m, a }) => L.push(`- ${a.text} · ${a.assigneeId ? getMember(a.assigneeId).name : '미지정'}${a.dueDate ? ` · ~${mdLabel(a.dueDate)}${a.dueDate < TODAY ? ' (지남)' : ''}` : ''}  [${m.title}]`));
+      const ov = computeOverview();
+      L.push('', `■ 긴급·기한 지난 이슈 ${ov.hotIssues.length}건`);
+      ov.hotIssues.forEach(i => L.push(`- [${issueSiteName(i.siteId)}] ${i.title} · ${i.status} · ${issueAssignees(i)}`));
+      const dz = dormantIssues();
+      if (dz.length) { L.push('', `■ ${ISSUE_DORMANT_DAYS}일 넘게 기록 없는 이슈 ${dz.length}건`); dz.forEach(i => L.push(`- [${issueSiteName(i.siteId)}] ${i.title} · ${issueDormantDays(i)}일째 · ${issueAssignees(i)}`)); }
+      const solved = state.issues.filter(i => !issueOpen(i) && i.closedAt >= addDays(mon, -7));
+      L.push('', `■ 최근 2주 해결한 이슈 ${solved.length}건`);
+      solved.forEach(i => L.push(`- [${issueSiteName(i.siteId)}] ${i.title}${i.action ? ` → ${String(i.action).replace(/\n/g, ' ').slice(0, 60)}` : ''}`));
+      if (ov.dueSoon.length) { L.push('', `■ 마감 임박 프로젝트`); ov.dueSoon.forEach(p => L.push(`- ${p.title} · ~${mdLabel(p.dueDate)} · ${p.progress || 0}%`)); }
+      const nMon = addDays(mon, 7), nSun = addDays(mon, 13);
+      const away = state.schedules.filter(s => !s.repeat && s.auto !== 'absence' && AWAY_SCH_CATEGORIES.includes(s.category) && s.date <= nSun && scheduleEnd(s) >= mon)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const trips = state.tripPlans.filter(p => p.start && p.start <= nSun && p.end >= mon).sort((a, b) => a.start.localeCompare(b.start));
+      L.push('', `■ 이번 주·다음 주 출장·휴가 (${mdLabel(mon)}~${mdLabel(nSun)})`);
+      trips.forEach(p => L.push(`- ${tripPersonName(p)} 출장 ${tripSite(p.siteId).name} ${mdLabel(p.start)}~${mdLabel(p.end)}`));
+      away.forEach(s => L.push(`- ${(s.attendeeIds || []).map(id => getMember(id).name).join(', ')} ${s.category} ${mdLabel(s.date)}${scheduleEnd(s) !== s.date ? '~' + mdLabel(scheduleEnd(s)) : ''}${s.title ? ` (${s.title})` : ''}`));
+      if (!trips.length && !away.length) L.push('- 없음');
+      return { notes: L.join('\n'), cur };
+    }
+    function openWeeklyMeetingDraft() {
+      const { notes, cur } = weeklyMeetingNotes();
+      openMeetingEditModal('', {
+        title: `${cur.label.replace(/\s*\(.*\)$/, '')} 주간 회의`,
+        type: MEETING_TYPES.includes('주간 회의') ? '주간 회의' : MEETING_TYPES[0],
+        attendeeIds: workMembers().filter(m => !m.executive).map(m => m.id),
+        agenda: '1. 지난 회의 할 일 점검\n2. 주간보고 · 프로젝트 진행\n3. 이슈 (긴급·기한 지남·잠든 이슈)\n4. 출장·휴가 일정',
+        notes
+      });
+      const ta = document.querySelector('#modal-body textarea[name="notes"]');
+      if (ta) ta.rows = 16;
+      showToast('주간 회의 자료로 회의록 초안을 채웠습니다. 다듬고 결정 사항·할 일을 적어 저장하세요.', 'success');
+    }
+
+    // =========================================================================
+    // 팀원 한 달 카드 (관리자): 출장·연차·보고·이슈·회의 할 일·프로젝트
+    // =========================================================================
+    function openMemberMonth(memberId, ym = TODAY.slice(0, 7)) {
+      if (!isAdmin()) return;
+      const m = state.members.find(x => x.id === memberId);
+      if (!m) return;
+      const [from, end] = monthRange(ym);
+      const to = end > TODAY ? TODAY : end;
+      const [y, mo] = ym.split('-').map(Number);
+      const shift = k => { const d = new Date(y, mo - 1 + k, 1); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; };
+      // 출장·외근 (일정 관리, 그달 전체·예정 포함)
+      const KINDS = [['국내출장', 'bg-indigo-500'], ['해외출장', 'bg-amber-400'], ['외근', 'bg-emerald-500']];
+      const days = new Map();
+      state.schedules.filter(s => !s.repeat && KINDS.some(k => k[0] === s.category) && (s.attendeeIds || []).includes(m.id) && s.date <= end && scheduleEnd(s) >= from).forEach(s => {
+        for (let d = s.date < from ? from : s.date; d <= (scheduleEnd(s) > end ? end : scheduleEnd(s)); d = addDays(d, 1)) if (!days.has(d)) days.set(d, s.category);
+      });
+      const cnt = Object.fromEntries(KINDS.map(k => [k[0], 0]));
+      days.forEach(c => { cnt[c]++; });
+      const trips = state.tripPlans.filter(p => p.memberId === m.id && p.start && p.start <= end && p.end >= from);
+      const leave = leaveDaysIn(m.id, from, end);
+      const dRate = m.reportExempt ? null : dailyRateIn(ym, [m]);
+      const wRate = m.reportExempt ? null : weeklyRateIn(from, to, [m]);
+      const likes = state.dailyReports.filter(d => d.authorId === m.id && d.date >= from && d.date <= end && (d.likes || []).length).length;
+      const opened = state.issues.filter(i => i.authorId === m.id && String(i.openedAt || '').startsWith(ym));
+      const solved = state.issues.filter(i => !issueOpen(i) && String(i.closedAt || '').startsWith(ym) && (i.assigneeIds || []).includes(m.id));
+      const mineOpen = state.issues.filter(i => issueOpen(i) && (i.assigneeIds || []).includes(m.id));
+      const logs = state.issues.reduce((a, i) => a + (i.logs || []).filter(l => l.authorId === m.id && l.type !== 'status' && String(l.at).startsWith(ym)).length, 0);
+      const acts = state.meetings.flatMap(mt => mt.actions.filter(a => a.assigneeId === m.id).map(a => ({ mt, a })));
+      const actOpen = acts.filter(x => !x.a.done);
+      const actLate = actOpen.filter(x => x.a.dueDate && x.a.dueDate < TODAY);
+      const projs = state.projects.filter(p => p.status !== '완료' && ((p.assigneeIds || []).includes(m.id) || projectSubIds(p).includes(m.id)));
+      const pct = r => r ? `${r.rate}%` : '-';
+      const tile = (label, value, sub, cls = 'text-slate-900') => `<div class="p-3 rounded-xl bg-slate-50"><p class="text-[11px] font-semibold text-slate-400">${label}</p><p class="text-lg font-bold ${cls} leading-tight mt-0.5">${value}</p>${sub ? `<p class="text-[11px] text-slate-500 truncate">${sub}</p>` : ''}</div>`;
+      const rc = r => !r ? 'text-slate-400' : r.rate >= 90 ? 'text-emerald-600' : r.rate >= 70 ? 'text-amber-600' : 'text-rose-600';
+      const sec = (title, body) => `<section class="space-y-1.5"><p class="text-xs font-bold text-slate-700">${title}</p>${body}</section>`;
+      const li = (onclick, left, right = '') => `<div ${onclick ? `onclick="${onclick}"` : ''} class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 ${onclick ? 'hover:bg-indigo-50 cursor-pointer' : ''} text-xs min-w-0">${left}${right ? `<span class="ml-auto shrink-0 text-[11px] text-slate-500">${right}</span>` : ''}</div>`;
+      openModal('팀원 한 달 카드', `
+        <div class="space-y-4">
+          <div class="flex items-center gap-3">
+            <span class="w-11 h-11 rounded-xl ${m.color} text-white font-bold text-sm flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>
+            <div class="min-w-0"><p class="text-base font-bold text-slate-900">${escapeHtml(m.name)}</p><p class="text-xs text-slate-500 truncate">${escapeHtml(m.role)} · ${escapeHtml(m.part)}</p></div>
+            <div class="ml-auto flex items-center gap-1 shrink-0">
+              <button type="button" onclick="openMemberMonth('${m.id}', '${shift(-1)}')" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50" title="이전 달"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+              <span class="px-2 text-sm font-bold text-slate-800 whitespace-nowrap">${y}년 ${mo}월</span>
+              <button type="button" onclick="openMemberMonth('${m.id}', '${shift(1)}')" ${ym >= TODAY.slice(0, 7) ? 'disabled' : ''} class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-30" title="다음 달"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            ${tile('출장·외근', `${days.size}일`, KINDS.map(k => `${k[0].replace('출장', '')} ${cnt[k[0]]}`).join(' · '))}
+            ${tile('연차 사용', `${leave}일`, '휴가/부재 일정 · 근무일')}
+            ${tile('일간보고', pct(dRate), m.reportExempt ? '보고 제외' : dRate ? `${dRate.got}/${Math.round(dRate.need * 10) / 10}건${likes ? ` · 👍${likes}` : ''}` : '', rc(dRate))}
+            ${tile('주간보고', pct(wRate), m.reportExempt ? '보고 제외' : wRate ? `${wRate.got}/${wRate.need}주 (마감 지난 주)` : '', rc(wRate))}
+            ${tile('해결한 이슈', `${solved.length}건`, `등록 ${opened.length} · 처리 기록 ${logs}`, 'text-emerald-600')}
+            ${tile('지금 담당 이슈', `${mineOpen.length}건`, `${mineOpen.filter(i => i.severity === '긴급').length ? `긴급 ${mineOpen.filter(i => i.severity === '긴급').length} · ` : ''}잠든 ${mineOpen.filter(issueDormantDays).length}`, mineOpen.length ? 'text-rose-600' : 'text-slate-400')}
+            ${tile('회의 할 일', `${actOpen.length}건 남음`, actLate.length ? `기한 지남 ${actLate.length}` : `완료 ${acts.length - actOpen.length}`, actLate.length ? 'text-rose-600' : 'text-slate-900')}
+            ${tile('담당 프로젝트', `${projs.length}개`, `주 ${projs.filter(p => (p.assigneeIds || []).includes(m.id)).length} · 보조 ${projs.filter(p => !(p.assigneeIds || []).includes(m.id)).length}`)}
+          </div>
+          ${trips.length ? sec('출장 계획', trips.map(p => li('', `<b class="text-slate-800">${escapeHtml(tripSite(p.siteId).name)}</b>`, `${mdLabel(p.start)}~${mdLabel(p.end)} (${daysBetween(p.start, p.end)}일)`)).join('')) : ''}
+          ${solved.length ? sec('해결한 이슈', solved.map(i => li(`openIssueModal('${i.id}')`, `<span class="truncate text-slate-800">${escapeHtml(i.title)}</span>`, `${escapeHtml(issueSiteName(i.siteId))} · ${mdLabel(i.closedAt)}`)).join('')) : ''}
+          ${mineOpen.length ? sec('지금 담당 이슈', mineOpen.map(i => li(`openIssueModal('${i.id}')`, `${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}<span class="truncate text-slate-800">${escapeHtml(i.title)}</span>${dormantBadge(i)}`, escapeHtml(i.status))).join('')) : ''}
+          ${actOpen.length ? sec('남은 회의 할 일', actOpen.slice(0, 8).map(x => li(`openMeetingModal('${x.mt.id}')`, `<span class="truncate text-slate-800">${escapeHtml(x.a.text)}</span>`, x.a.dueDate ? `<span class="${x.a.dueDate < TODAY ? 'text-rose-600 font-bold' : ''}">~${mdLabel(x.a.dueDate)}</span>` : '')).join('')) : ''}
+          ${projs.length ? sec('담당 프로젝트', projs.map(p => li(`openProjectDetail('${p.id}')`, `<span class="truncate text-slate-800">${escapeHtml(p.title)}</span><span class="text-[10px] text-slate-400 shrink-0">${(p.assigneeIds || []).includes(m.id) ? '주' : '보조'}</span>`, `${p.progress || 0}%${p.dueDate ? ' · ~' + mdLabel(p.dueDate) : ''}`)).join('')) : ''}
+          <p class="text-[11px] text-slate-400">출장·외근은 일정 관리 기준(주말·예정 포함), 보고 제출률은 팀 지표와 같은 기준입니다.</p>
+        </div>`);
+      { const box = document.getElementById('modal-box'); box.classList.remove('max-w-xl'); box.classList.add('max-w-2xl'); }
     }
 
     // --- 자동 백업 상태 (공유 창 안) ---
