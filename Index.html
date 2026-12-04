@@ -2580,7 +2580,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261204-194336';
+    const APP_VERSION = '20261204-195227';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4600,7 +4600,7 @@
     }
 
     function renderWeeklyReports() {
-      if (state.weeklyView === 'month') return renderMonthlyReport();
+      if (state.weeklyView === 'month' && isAdmin()) return renderMonthlyReport(); // 월간 보기는 관리자만
       const weeks = Array.from(new Set(state.weeklyReports.map(w => w.week))).sort().reverse();
       if (!weeks.includes(CURRENT_WEEK.code)) weeks.unshift(CURRENT_WEEK.code);
 
@@ -6730,7 +6730,7 @@
       }
       openModal(item ? '주간보고 수정' : '주간보고 작성', `
         <form onsubmit="saveWeekly(event, '${id}')" class="space-y-4">
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               ${renderAuthorField(item, true)}
             </div>
@@ -6741,10 +6741,10 @@
                 ${state.projects.map(p => `<option value="${p.id}" ${item && item.projectId === p.id ? 'selected' : ''}>${escapeHtml(p.title)}</option>`).join('')}
               </select>
             </div>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">보고 주간 선택 (해당 주의 아무 날짜)</label>
-            <input type="date" value="${item ? '' : TODAY}" onchange="fillWeekFields(this)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            <div class="col-span-2 sm:col-span-1">
+              <label class="block text-xs font-semibold text-slate-600 mb-1" title="해당 주의 아무 날짜">보고 주간 선택</label>
+              <input type="date" value="${item ? '' : TODAY}" onchange="fillWeekFields(this)" title="해당 주의 아무 날짜를 고르면 주차가 바뀝니다" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+            </div>
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
@@ -6764,7 +6764,7 @@
                 <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>일간보고에서 채우기
               </button>
             </div>
-            <textarea data-rich required name="completed" rows="10" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item ? escapeHtml(item.completed) : '• '}</textarea>
+            <textarea data-rich required name="completed" rows="6" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item ? escapeHtml(item.completed) : '• '}</textarea>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">차주 계획 *</label>
@@ -6780,6 +6780,7 @@
           </div>
         </form>
       `);
+      { const box = document.getElementById('modal-box'); box.classList.remove('max-w-xl'); box.classList.add('max-w-3xl'); } // 넓게 써서 저장 버튼까지 보이게
     }
 
     // 주간보고 ✓ 확인 (관리자만 누를 수 있고, 한 번 더 누르면 취소). 누가 언제 확인했는지 보임
@@ -8351,7 +8352,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     // 6-2. 월간 보고 (그 달 주간보고를 사람별로 모음 + 출장·연차·프로젝트)
     // =========================================================================
     function setWeeklyView(v) {
-      state.weeklyView = v === 'month' ? 'month' : 'week';
+      state.weeklyView = v === 'month' && isAdmin() ? 'month' : 'week';
       saveUi();
       renderAll();
     }
@@ -8471,6 +8472,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
 
     function renderWeeklyViewTabs() {
+      if (!isAdmin()) return ''; // 월간 보기(사람별 연차·출장 모음)는 관리자만
       const v = state.weeklyView === 'month' ? 'month' : 'week';
       const btn = (id, label, icon) => `<button type="button" onclick="setWeeklyView('${id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${v === id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${label}</button>`;
       return `<div class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">${btn('week', '주간 보기', 'list')}${btn('month', '월간 보기', 'calendar-range')}</div>`;
