@@ -19,6 +19,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
+    /* 폰: 날짜 칸이 좁아도 'YYYY-MM-DD'가 다 보이게 안쪽 여백·글자 줄임 */
+    @media (max-width: 639px) {
+      input[type="date"] { padding-left: .5rem !important; padding-right: .375rem !important; font-size: 13px; min-width: 0; }
+    }
     body {
       font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
     }
@@ -2024,8 +2028,7 @@
       const vac = sel.value === '휴가';
       box.classList.toggle('hidden', !ABSENCE_STATUSES.includes(sel.value));
       document.getElementById('trip-return-time').classList.toggle('hidden', vac);
-      document.getElementById('trip-date-grid').classList.toggle('grid-cols-3', !vac);
-      document.getElementById('trip-date-grid').classList.toggle('grid-cols-2', vac);
+      document.getElementById('trip-date-grid').classList.toggle('sm:grid-cols-3', !vac); // 폰에서는 한 줄에 하나씩
       document.getElementById('trip-return-label').textContent = vac ? '종료일 (마지막 휴가일)' : '복귀 예정일';
     }
     // 상태 + 출장·외근 입력칸 (관리자 팀원 수정 창과 내 상태 창이 같이 씀)
@@ -2044,7 +2047,7 @@
             <label class="block text-xs font-semibold text-slate-600 mb-1">행선지 · 용무 (휴가는 비워도 됨)</label>
             <input name="tripPlace" value="${item ? escapeHtml(item.tripPlace || '') : ''}" placeholder="예: 오하이오 고객사 현장 셋업" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white" />
           </div>
-          <div id="trip-date-grid" class="grid ${vac ? 'grid-cols-2' : 'grid-cols-3'} gap-3">
+          <div id="trip-date-grid" class="grid grid-cols-1 sm:grid-cols-2 ${vac ? '' : 'sm:grid-cols-3'} gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">시작일</label>
               <input type="date" name="tripStart" value="${item && item.tripStart ? escapeHtml(item.tripStart) : TODAY}" class="w-full border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white" />
@@ -2576,7 +2579,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261204-090136';
+    const APP_VERSION = '20261204-192224';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4748,13 +4751,11 @@
             const condColor = d.condition === '집중 필요' ? 'bg-amber-100 text-amber-700' : d.condition === '지원 필요' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700';
             return `
               <div class="bg-white rounded-2xl border ${authOn() && d.authorId === myMemberId() ? 'border-indigo-300' : 'border-slate-200'} p-5 shadow-sm space-y-3.5">
-                <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div class="pb-3 border-b border-slate-100">
+                <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2.5 min-w-0">
                     <span class="w-8 h-8 shrink-0 rounded-xl ${author.color} text-white text-xs font-bold flex items-center justify-center">${escapeHtml(author.initials)}</span>
-                    <div>
-                      <p class="text-sm font-bold text-slate-900">${escapeHtml(author.name)}${authOn() && d.authorId === myMemberId() ? ' <span class="text-[10px] font-bold text-indigo-600">(나)</span>' : ''}</p>
-                      <p class="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap"><span class="whitespace-nowrap">${d.date}${dailyRegTime(d)}</span>${dailyWorkplaceBadge(d)}</p>
-                    </div>
+                    <p class="text-sm font-bold text-slate-900 leading-tight">${escapeHtml(author.name)}${authOn() && d.authorId === myMemberId() ? ' <span class="text-[10px] font-bold text-indigo-600">(나)</span>' : ''}</p>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
                     ${dailyLikeHtml(d)}
@@ -4764,6 +4765,9 @@
                     ${canDeleteReport(d) ? `
                     <button type="button" onclick="deleteItem('dailyReports', '${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="삭제"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
                   </div>
+                </div>
+                <!-- 날짜·등록 시각·근무지: 이름 줄 아래 카드 폭 전체 (폰에서 버튼에 가려지지 않게) -->
+                <p class="mt-1 pl-[42px] text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap"><span class="whitespace-nowrap">${d.date}${dailyRegTime(d)}</span>${dailyWorkplaceBadge(d)}</p>
                 </div>
                 <div class="report-clamp space-y-2.5 text-xs ${openReportClamps.has(d.id) ? 'is-open' : ''}" data-clamp-id="${d.id}" style="--clamp-h:17rem">
                   ${isLegacyDaily(d) ? `
@@ -6831,11 +6835,11 @@
       }
       openModal(item ? '일간보고 수정' : '일간보고 작성', `
         <form onsubmit="saveDaily(event, '${id}')" class="space-y-4">
-          <div class="grid grid-cols-3 gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               ${renderAuthorField(item, true)}
             </div>
-            <div>
+            <div class="col-span-2 sm:col-span-1 order-last sm:order-none">
               <label class="block text-xs font-semibold text-slate-600 mb-1">날짜</label>
               <input type="date" required name="date" value="${item ? item.date : dailyDefaultDate()}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             </div>
@@ -7037,7 +7041,7 @@
             <span class="flex-1">팀원 상태에서 자동으로 만든 일정입니다. <b>분류·날짜</b>는 팀원 상태를 따라가므로 팀원 상태에서 바꾸세요(제목·분류·날짜가 같이 바뀜). 제목·시간·메모는 여기서 고칠 수 있습니다.</span>
             ${autoOwner && (autoOwner === myMemberId() || canManageMembers()) ? `<button type="button" onclick="${autoOwner === myMemberId() ? 'openMyStatusModal()' : `openMemberModal('${autoOwner}')`}" class="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-purple-200 hover:bg-purple-100 font-semibold">팀원 상태 바꾸기</button>` : ''}
           </div>` : ''}
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">날짜 (시작)</label>
               <input type="date" required name="date" value="${startDate}" onchange="schDateChanged()" ${isAuto ? 'readonly title="팀원 상태에서 바꾸세요"' : ''} class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm ${isAuto ? 'bg-slate-100 text-slate-500' : ''}" />
