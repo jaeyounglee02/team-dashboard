@@ -2704,7 +2704,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-120530';
+    const APP_VERSION = '20261207-121337';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3280,7 +3280,7 @@
     //  - 부재 일정은 그대로 남음 (이미 복귀일에 끝났으므로 absenceScheduleOps 가 건드리지 않음)
     function autoReturnFromTrips() {
       if (!canEdit() || !sync.ready) return;
-      const due = state.members.filter(tripOverdue);
+      const due = state.members.filter(m => tripOverdue(m) && (isAdmin() || m.id === myMemberId()));
       if (!due.length) return;
       const ops = [];
       due.forEach(prev => {
@@ -7004,7 +7004,7 @@
       const next = clone(r);
       const checks = next.checks || [];
       next.checks = checks.some(c => c.id === me) ? checks.filter(c => c.id !== me) : [...checks, { id: me, at: TODAY }];
-      if (!commit([{ op: 'upsert', collection: 'weeklyReports', item: next, position: 'start' }])) return;
+      if (!commit([{ op: 'upsert', collection: 'weeklyReports', item: next, base: clone(r), position: 'start' }])) return;
       renderAll();
     }
 
@@ -7205,7 +7205,7 @@
       const next = clone(d);
       const likes = next.likes || [];
       next.likes = likes.includes(me) ? likes.filter(x => x !== me) : [...likes, me];
-      if (!commit([{ op: 'upsert', collection: 'dailyReports', item: next, position: 'start' }])) return;
+      if (!commit([{ op: 'upsert', collection: 'dailyReports', item: next, base: clone(d), position: 'start' }])) return;
       renderAll();
     }
 
@@ -7892,10 +7892,10 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               </select>
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">작성자</label>
-              <select name="authorId" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
-                ${state.members.map(m => `<option value="${m.id}" ${doc && doc.authorId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
-              </select>
+              ${doc && !isAdmin() ? `
+                <label class="block text-xs font-semibold text-slate-600 mb-1">작성자</label>
+                <input type="hidden" name="authorId" value="${escapeHtml(doc.authorId || '')}" />
+                <div class="flex items-center gap-1.5 w-full rounded-lg px-3 py-2 text-sm bg-slate-100 text-slate-700" title="처음 쓴 사람으로 고정"><i data-lucide="lock" class="w-3.5 h-3.5 text-slate-400"></i>${escapeHtml(getMember(doc.authorId).name)}</div>` : renderAuthorField(doc)}
             </div>
           </div>
           <div>
@@ -9257,8 +9257,10 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
 
     // --- 등록·수정 ---
+    let issueEditBase = null; // 수정 창을 열 때의 이슈
     function openIssueEditModal(id = '', preset = {}) {
       const i = id ? state.issues.find(x => x.id === id) : null;
+      issueEditBase = i ? clone(i) : null;
       const v = i || { ...{ title: '', content: '', siteId: '', equipment: '', category: ISSUE_CATEGORIES[0], severity: '보통', assigneeIds: myMemberId() ? [myMemberId()] : [], status: '접수', openedAt: TODAY, dueDate: '', projectId: '', cause: '', action: '', attachments: [] }, ...preset };
       poolDraft = clone(v.attachments || []);
       const opt = (list, cur) => list.map(x => `<option value="${escapeHtml(x)}" ${cur === x ? 'selected' : ''}>${escapeHtml(x)}</option>`).join('');
@@ -9347,6 +9349,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (!myMemberId() && !id) return showToast('팀원으로 로그인해야 이슈를 등록할 수 있습니다.', 'error');
       const fd = new FormData(e.target);
       const prev = id ? state.issues.find(x => x.id === id) : null;
+      const base = prev && issueEditBase && issueEditBase.id === id ? issueEditBase : null;
+      const was = base || prev; // 상태 변경 기록은 '내가 창을 열 때 본 상태' 기준
       const pick = (val, list, fallback) => (list.includes(val) ? val : fallback);
       const data = {
         id: id || uid('i'),
@@ -9370,10 +9374,12 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         logs: prev ? clone(prev.logs) : []
       };
       if (!data.title) return showToast('제목을 넣어 주세요.', 'error');
-      if (prev && prev.status !== data.status) data.logs.push({ id: uid('l'), at: nowIso(), authorId: myMemberId(), type: 'status', text: `상태 변경: ${prev.status} → ${data.status}` });
+      if (was && was.status !== data.status) data.logs.push({ id: uid('l'), at: nowIso(), authorId: myMemberId(), type: 'status', text: `상태 변경: ${was.status} → ${data.status}` });
       if (!prev) data.logs.push({ id: uid('l'), at: nowIso(), authorId: myMemberId(), type: 'status', text: `이슈 등록 (${data.status})` });
-      issueStamp(data, prev ? prev.status : '');
-      if (!commit([{ op: 'upsert', collection: 'issues', item: data, position: 'start' }])) return;
+      issueStamp(data, was ? was.status : '');
+      if (was && was.status === data.status) data.closedAt = was.closedAt || ''; // 상태를 안 바꿨으면 종료일도 그대로 (서버가 지금 값을 유지)
+      if (!commit([{ op: 'upsert', collection: 'issues', item: data, ...(base ? { base } : {}), position: 'start' }])) return;
+      issueEditBase = null;
       // 긴급 이슈가 새로 생기면 대화방에 알림
       if (data.severity === '긴급' && issueOpen(data) && (!prev || prev.severity !== '긴급') && chatAvailable()) {
         postAuth({ action: 'chatSend', session: auth.session, text: `🚨 긴급 이슈 ${prev ? '지정' : '등록'}: [${issueSiteName(data.siteId)}] ${data.title}\n담당: ${issueAssignees(data)}${data.dueDate ? ` · 목표 ${data.dueDate}` : ''}`, attachments: [] })
@@ -9872,6 +9878,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     //      팀원 누구나 등록·수정·삭제. 회사마다 마지막 수정한 사람·날짜를 남김
     // =========================================================================
     let contactDraft = null; // 편집 중인 회사 (담당자 목록 포함)
+    let contactEditBase = null; // 수정 창을 열 때의 회사 (저장 때 그사이 남이 추가한 담당자를 지키도록 같이 보냄)
 
     function setContactFilter(key, val) {
       state.contactFilter = { ...state.contactFilter, [key]: val };
@@ -10138,6 +10145,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     function openContactEdit(id = '') {
       const co = id ? state.contacts.find(x => x.id === id) : null;
       if (!myMemberId() && !isAdmin()) return showToast('팀원으로 로그인해야 등록할 수 있습니다.', 'error');
+      contactEditBase = co ? clone(co) : null;
       contactDraft = co ? clone(co) : { id: '', name: '', kind: '공급사', cats: [], phone: '', address: '', website: '', note: '', siteId: '', people: [{ ...blankPerson(), main: true }] };
       const v = contactDraft;
       openModal(co ? '명함첩 · 회사 수정' : '명함첩 · 회사 등록', `
@@ -10307,8 +10315,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         updatedBy: me,
         updatedAt: TODAY
       };
-      if (!commit([{ op: 'upsert', collection: 'contacts', item: data, position: 'end' }])) return;
-      contactDraft = null;
+      const base = prev && contactEditBase && contactEditBase.id === id ? contactEditBase : null;
+      if (!commit([{ op: 'upsert', collection: 'contacts', item: data, ...(base ? { base } : {}), position: 'end' }])) return;
+      contactDraft = null; contactEditBase = null;
       renderAll();
       openContactModal(data.id);
       showToast(prev ? '저장했습니다.' : '명함첩에 등록했습니다.', 'success');
@@ -10371,6 +10380,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     // 7-1. 회의록 (참석자·내용·결정 사항·할 일 → 이슈/공지로 보내기)
     // =========================================================================
     let meetingActionsDraft = [];
+    let meetingEditBase = null; // 수정 창을 열 때의 회의록 (저장 때 서버가 그사이 바뀐 것을 지키도록 같이 보냄)
     const openActions = m => m.actions.filter(a => !a.done);
 
     function setMeetingFilter(key, val) {
@@ -10727,9 +10737,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-3xl');
     }
 
-    function saveMeetingItem(next, toast) {
+    function saveMeetingItem(next, toast, base) {
       next.updatedAt = TODAY;
-      if (!commit([{ op: 'upsert', collection: 'meetings', item: next, position: 'start' }])) return false;
+      if (!commit([{ op: 'upsert', collection: 'meetings', item: next, ...(base ? { base } : {}), position: 'start' }])) return false;
       if (toast) showToast(toast, 'success');
       return true;
     }
@@ -10740,7 +10750,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const a = next.actions.find(x => x.id === aid);
       if (!a) return;
       a.done = !!done;
-      if (!saveMeetingItem(next, done ? '할 일을 완료로 표시했습니다.' : '할 일을 다시 열었습니다.')) return;
+      if (!saveMeetingItem(next, done ? '할 일을 완료로 표시했습니다.' : '할 일을 다시 열었습니다.', clone(m))) return;
       renderAll();
       if (reopen) openMeetingModal(mid);
     }
@@ -10758,7 +10768,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const next = clone(m);
       next.actions.find(x => x.id === aid).issueId = issue.id;
       next.updatedAt = TODAY;
-      if (!commit([{ op: 'upsert', collection: 'issues', item: issue, position: 'start' }, { op: 'upsert', collection: 'meetings', item: next, position: 'start' }])) return;
+      if (!commit([{ op: 'upsert', collection: 'issues', item: issue, position: 'start' }, { op: 'upsert', collection: 'meetings', item: next, base: clone(m), position: 'start' }])) return;
       renderAll();
       openMeetingModal(mid);
       showToast('이슈 트래킹에 등록했습니다.', 'success');
@@ -10820,6 +10830,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const m = id ? state.meetings.find(x => x.id === id) : null;
       const v = m || { title: '', date: TODAY, time: '', type: MEETING_TYPES[0], siteId: '', attendeeIds: myMemberId() ? [myMemberId()] : [], externalAttendees: '', agenda: '', notes: '', decisions: '', actions: [], attachments: [], ...(preset || {}) };
       meetingActionsDraft = clone(v.actions);
+      meetingEditBase = m ? clone(m) : null;
       poolDraft = clone(v.attachments || []);
       openModal(m ? '회의록 수정' : '회의록 작성', `
         <form onsubmit="saveMeeting(event, '${id}')" class="space-y-4">
@@ -10886,6 +10897,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (!myMemberId() && !id) return showToast('팀원으로 로그인해야 작성할 수 있습니다.', 'error');
       const fd = new FormData(e.target);
       const prev = id ? state.meetings.find(x => x.id === id) : null;
+      const base = prev && meetingEditBase && meetingEditBase.id === id ? meetingEditBase : null;
       const data = {
         id: id || uid('mt'),
         title: (fd.get('title') || '').trim().slice(0, 150),
@@ -10905,7 +10917,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         logs: []
       };
       if (!data.title) return showToast('제목을 넣어 주세요.', 'error');
-      if (!saveMeetingItem(data, prev ? '회의록을 저장했습니다.' : '회의록을 작성했습니다.')) return;
+      if (!saveMeetingItem(data, prev ? '회의록을 저장했습니다.' : '회의록을 작성했습니다.', base)) return;
+      meetingEditBase = null;
       renderAll();
       openMeetingModal(data.id);
     }
