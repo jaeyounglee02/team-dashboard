@@ -2704,7 +2704,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-131951';
+    const APP_VERSION = '20261207-143150';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4982,35 +4982,34 @@
       const dayEvents = state.schedules
         .filter(s => scheduleOn(s, state.selectedDate))
         .sort((a, b) => a.time.localeCompare(b.time));
-
-      const monthLast = `${monthStr}-${String(daysInMonth).padStart(2, '0')}`;
-      const monthEvents = state.schedules
-        .map(s => ({ ...s, occ: s.repeat ? nextOccurrence(s, `${monthStr}-01`) : s.date }))
-        .filter(s => s.date && s.occ && s.occ <= monthLast && s.date <= monthLast && scheduleEnd(s) >= `${monthStr}-01`)
-        .sort((a, b) => a.occ.localeCompare(b.occ));
+      const monthEvents = scheduleMonthEvents(y, m);
+      const selHoliday = holidayName(state.selectedDate);
 
       return `
-        <div class="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        <div class="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
           <!-- Calendar Card -->
-          <div class="lg:col-span-2 xl:col-span-3 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-            <div class="flex items-center justify-between mb-4">
-              <div class="flex items-center gap-2">
+          <div class="lg:col-span-2 xl:col-span-3 bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 shadow-sm">
+            <div class="flex items-center justify-between gap-2 mb-3 sm:mb-4">
+              <div class="flex items-center gap-1 sm:gap-2 whitespace-nowrap">
                 <h3 class="text-base font-bold text-slate-900">${y}년 ${m + 1}월</h3>
                 <button type="button" onclick="changeCalendarMonth(-1)" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600" aria-label="이전 달"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
                 <button type="button" onclick="changeCalendarMonth(1)" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600" aria-label="다음 달"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
                 <button type="button" onclick="selectCalendarDate(TODAY)" class="px-2 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">오늘</button>
               </div>
-              <button type="button" onclick="openScheduleModal('', '${state.selectedDate}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition">
-                <i data-lucide="plus" class="w-4 h-4"></i> 일정 추가
-              </button>
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="exportScheduleCalendarExcel()" title="${y}년 ${m + 1}월 달력을 A4 한 장 엑셀로 (인쇄용)" class="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold whitespace-nowrap"><i data-lucide="printer" class="w-4 h-4"></i><span class="hidden sm:inline">엑셀(A4 인쇄용)</span></button>
+                <button type="button" onclick="openScheduleModal('', '${state.selectedDate}')" title="${shortDateWithDay(state.selectedDate)}에 일정 추가" class="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition whitespace-nowrap">
+                  <i data-lucide="plus" class="w-4 h-4"></i><span class="hidden sm:inline">일정 추가</span>
+                </button>
+              </div>
             </div>
 
-            <div class="grid grid-cols-7 text-center text-sm font-bold text-slate-500 pb-2 border-b border-slate-100">
+            <div class="grid grid-cols-7 text-center text-xs sm:text-sm font-bold text-slate-500 pb-2 border-b border-slate-100">
               <div class="text-rose-600">일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div class="text-blue-600">토</div>
             </div>
-            <div class="grid grid-cols-7 gap-1 pt-2">
+            <div class="grid grid-cols-7 gap-0.5 sm:gap-1 pt-2">
               ${cells.map(dateStr => {
-                if (!dateStr) return '<div class="h-20 sm:h-28"></div>';
+                if (!dateStr) return '<div class="h-11 sm:h-28"></div>';
                 const dayNum = parseInt(dateStr.slice(-2), 10);
                 const dow = parseYmd(dateStr).getDay(); // 0=일, 6=토
                 const holiday = holidayName(dateStr);
@@ -5019,31 +5018,23 @@
                 const cellBg = red ? 'bg-rose-50/50' : dow === 6 ? 'bg-blue-50/50' : 'bg-white';
                 const isToday = dateStr === TODAY;
                 const isSelected = dateStr === state.selectedDate;
-                // 일반 일정 먼저, 출장·외근·휴가는 뒤에
-                const evts = state.schedules.filter(s => s.category !== HOLIDAY_CATEGORY && showInCalendarCell(s, dateStr))
-                  .sort((a, b) => (a.auto === 'absence') - (b.auto === 'absence') || a.time.localeCompare(b.time));
-                // 긴 출장은 '이름 출발' / '이름 복귀'로 짧게
-                const cellLabel = e => {
-                  const base = e.auto === 'absence' ? e.title.split(' · ')[0].replace(/\s*(국내|해외)출장$/, '') : e.title;
-                  if (!isLongTrip(e)) return e.auto === 'absence' ? e.title.split(' · ')[0] : e.title;
-                  return dateStr === e.date ? `${base} 출발` : `${base} 복귀`;
-                };
+                const evts = calendarCellEvents(dateStr);
+                const dots = [...new Set(evts.map(e => calEventKind(e).dot))].slice(0, 4);
                 return `
                   <button type="button" onclick="selectCalendarDate('${dateStr}')"
-                    class="h-20 sm:h-28 p-2 rounded-xl border text-left flex flex-col justify-between transition ${
+                    class="h-11 sm:h-28 p-1 sm:p-2 rounded-lg sm:rounded-xl border text-left flex flex-col justify-between transition ${
                       isSelected
                         ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500'
                         : 'border-slate-100 hover:border-slate-300 ' + cellBg
                     }">
-                    <span class="flex items-center gap-1 min-w-0">
-                      <span class="text-sm font-bold shrink-0 ${isToday ? 'inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-600 text-white' : dayColor}">${dayNum}</span>
-                      ${holiday ? `<span class="text-[10px] font-semibold text-rose-500 truncate">${holiday}</span>` : ''}
+                    <span class="flex items-center justify-center sm:justify-start gap-1 min-w-0">
+                      <span class="text-xs sm:text-sm font-bold shrink-0 ${isToday ? 'inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-indigo-600 text-white' : dayColor}">${dayNum}</span>
+                      ${holiday ? `<span class="hidden sm:inline text-[10px] font-semibold text-rose-500 truncate">${holiday}</span>` : ''}
                     </span>
-                    <div class="space-y-0.5 overflow-hidden">
+                    ${dots.length ? `<span class="sm:hidden flex justify-center gap-0.5">${dots.map(c => `<span class="w-1.5 h-1.5 rounded-full ${c}"></span>`).join('')}</span>` : ''}
+                    <div class="hidden sm:block space-y-0.5 overflow-hidden">
                       ${evts.slice(0, 3).map(e => `
-                        <div title="${escapeHtml(e.title)}${isLongTrip(e) ? ` (${e.date.slice(5).replace('-', '/')} ~ ${scheduleEnd(e).slice(5).replace('-', '/')})` : ''}" class="text-[11px] leading-tight px-1 py-0.5 rounded truncate font-medium ${
-                          TRIP_CATEGORIES.includes(e.category) ? 'bg-purple-100 text-purple-800' : e.category === '외근' ? 'bg-teal-100 text-teal-800' : e.category === '휴가/부재' ? 'bg-amber-100 text-amber-800' : 'bg-indigo-100/80 text-indigo-800'
-                        }">${escapeHtml(cellLabel(e))}</div>
+                        <div title="${escapeHtml(e.title)}${isLongTrip(e) ? ` (${e.date.slice(5).replace('-', '/')} ~ ${scheduleEnd(e).slice(5).replace('-', '/')})` : ''}" class="text-[11px] leading-tight px-1 py-0.5 rounded truncate font-medium ${calEventKind(e).chip}">${escapeHtml(calCellLabel(e, dateStr))}</div>
                       `).join('')}
                       ${evts.length > 3 ? `<div class="text-[10px] text-slate-400 px-1">+${evts.length - 3}</div>` : ''}
                     </div>
@@ -5051,45 +5042,167 @@
                 `;
               }).join('')}
             </div>
+            <div class="sm:hidden flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-[11px] text-slate-500">
+              ${CAL_KINDS.map(k => `<span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full ${k.dot}"></span>${k.label}</span>`).join('')}
+            </div>
           </div>
 
-          <!-- Selected Date & Month Events -->
-          <div class="space-y-4">
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <div class="flex items-center justify-between mb-3">
-                <h4 class="text-sm font-bold text-slate-900">${state.selectedDate} 일정${holidayName(state.selectedDate) ? ` <span class="text-xs font-semibold text-rose-500 whitespace-nowrap">· ${escapeHtml(holidayName(state.selectedDate))}</span>` : ''}</h4>
-                <button type="button" onclick="openScheduleModal('', '${state.selectedDate}')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0 whitespace-nowrap ml-2">+ 추가</button>
-              </div>
-              <div class="space-y-2.5">
-                ${dayEvents.length ? dayEvents.map(s => `
-                  <div onclick="openScheduleModal('${s.id}')" class="p-3 rounded-xl bg-slate-50 hover:bg-indigo-50/50 border border-slate-100 hover:border-indigo-200 cursor-pointer transition space-y-1.5">
-                    <div class="flex items-center justify-between gap-2">
-                      ${renderScheduleBadge(s.category)}
-                      <span class="text-[11px] font-medium text-slate-500">${s.repeat ? `<span class="text-indigo-600">🔁 ${escapeHtml(repeatLabel(s))}</span> · ` : s.endDate && s.endDate > s.date ? `${shortDate(s.date)} ~ ${shortDate(s.endDate)} · ` : ''}${escapeHtml(s.time)}</span>
-                    </div>
-                    <p class="text-sm font-bold text-slate-900">${escapeHtml(s.title)}</p>
-                    <p class="text-xs text-slate-500">${escapeHtml(s.description)}</p>
+          <!-- 고른 날 일정 (+ 이번 달 전체 목록은 접어서) -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm self-start">
+            <h4 class="text-sm font-bold text-slate-900 mb-3">${shortDateWithDay(state.selectedDate)} 일정${selHoliday ? ` <span class="text-xs font-semibold text-rose-500 whitespace-nowrap">· ${escapeHtml(selHoliday)}</span>` : ''}</h4>
+            <div class="space-y-2.5">
+              ${dayEvents.length ? dayEvents.map(s => `
+                <div onclick="openScheduleModal('${s.id}')" class="p-3 rounded-xl bg-slate-50 hover:bg-indigo-50/50 border border-slate-100 hover:border-indigo-200 cursor-pointer transition space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    ${renderScheduleBadge(s.category)}
+                    <span class="text-[11px] font-medium text-slate-500">${s.repeat ? `<span class="text-indigo-600">🔁 ${escapeHtml(repeatLabel(s))}</span> · ` : s.endDate && s.endDate > s.date ? `${shortDate(s.date)} ~ ${shortDate(s.endDate)} · ` : ''}${escapeHtml(s.time)}</span>
                   </div>
-                `).join('') : '<p class="text-xs text-slate-400 py-6 text-center">선택한 날짜에 일정이 없습니다.</p>'}
-              </div>
+                  <p class="text-sm font-bold text-slate-900">${escapeHtml(s.title)}</p>
+                  ${s.description ? `<p class="text-xs text-slate-500">${escapeHtml(s.description)}</p>` : ''}
+                </div>
+              `).join('') : `<p class="text-xs text-slate-400 py-4 text-center">일정이 없습니다. <button type="button" onclick="openScheduleModal('', '${state.selectedDate}')" class="text-indigo-600 font-semibold hover:underline">추가하기</button></p>`}
             </div>
-
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <h4 class="text-sm font-bold text-slate-900 mb-3">${m + 1}월 전체 일정 (${monthEvents.length}건)</h4>
-              <div class="space-y-2 max-h-60 overflow-y-auto scrollbar-thin">
+            <div class="mt-4 pt-3 border-t border-slate-100">
+              <button type="button" onclick="toggleScheduleMonthList()" class="w-full flex items-center text-xs font-semibold text-slate-600 hover:text-slate-900">
+                <span>${m + 1}월 전체 목록 ${monthEvents.length}건</span>
+                <i data-lucide="${scheduleMonthOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 ml-auto"></i>
+              </button>
+              ${scheduleMonthOpen ? `<div class="space-y-1 mt-2 max-h-72 overflow-y-auto scrollbar-thin">
                 ${monthEvents.length ? monthEvents.map(s => `
                   <div onclick="selectCalendarDate('${s.occ}')" class="flex items-center justify-between gap-2 text-xs p-2 rounded-lg hover:bg-slate-50 cursor-pointer">
                     <span class="font-medium text-slate-700 truncate">${s.repeat ? '🔁 ' : ''}${escapeHtml(s.title)}</span>
                     <span class="text-slate-400 shrink-0">${s.repeat ? escapeHtml(repeatLabel(s)) : s.date.slice(5) + (s.endDate && s.endDate > s.date ? '~' + s.endDate.slice(5) : '')}</span>
                   </div>
                 `).join('') : '<p class="text-xs text-slate-400">등록된 일정이 없습니다.</p>'}
-              </div>
+              </div>` : ''}
             </div>
           </div>
         </div>
       `;
     }
 
+    // 달력 칸 공통 (화면·엑셀): 일반 일정 먼저, 출장·외근·휴가는 뒤에
+    const CAL_KINDS = [
+      { key: 'normal', label: '일정', dot: 'bg-indigo-500', chip: 'bg-indigo-100/80 text-indigo-800', xls: { bg: '#e0e7ff', fg: '#3730a3' } },
+      { key: 'trip', label: '출장', dot: 'bg-purple-500', chip: 'bg-purple-100 text-purple-800', xls: { bg: '#f3e8ff', fg: '#6b21a8' } },
+      { key: 'out', label: '외근', dot: 'bg-teal-500', chip: 'bg-teal-100 text-teal-800', xls: { bg: '#ccfbf1', fg: '#115e59' } },
+      { key: 'leave', label: '휴가', dot: 'bg-amber-500', chip: 'bg-amber-100 text-amber-800', xls: { bg: '#fef3c7', fg: '#92400e' } }
+    ];
+    function calEventKind(e) {
+      const k = TRIP_CATEGORIES.includes(e.category) ? 'trip' : e.category === '외근' ? 'out' : e.category === LEAVE_CATEGORY ? 'leave' : 'normal';
+      return CAL_KINDS.find(x => x.key === k);
+    }
+    function calendarCellEvents(dateStr) {
+      return state.schedules.filter(s => s.category !== HOLIDAY_CATEGORY && showInCalendarCell(s, dateStr))
+        .sort((a, b) => (a.auto === 'absence') - (b.auto === 'absence') || a.time.localeCompare(b.time));
+    }
+    // 긴 출장은 '이름 출발' / '이름 복귀'로 짧게
+    function calCellLabel(e, dateStr) {
+      const base = e.auto === 'absence' ? e.title.split(' · ')[0].replace(/\s*(국내|해외)출장$/, '') : e.title;
+      if (!isLongTrip(e)) return e.auto === 'absence' ? e.title.split(' · ')[0] : e.title;
+      return dateStr === e.date ? `${base} 출발` : `${base} 복귀`;
+    }
+    function scheduleMonthEvents(y, m) {
+      const monthStr = `${y}-${pad2(m + 1)}`;
+      const monthLast = `${monthStr}-${pad2(new Date(y, m + 1, 0).getDate())}`;
+      return state.schedules
+        .filter(s => s.category !== HOLIDAY_CATEGORY)
+        .map(s => ({ ...s, occ: s.repeat ? nextOccurrence(s, `${monthStr}-01`) : s.date }))
+        .filter(s => s.date && s.occ && s.occ <= monthLast && s.date <= monthLast && scheduleEnd(s) >= `${monthStr}-01`)
+        .sort((a, b) => a.occ.localeCompare(b.occ));
+    }
+    let scheduleMonthOpen = false;
+    function toggleScheduleMonthList() { scheduleMonthOpen = !scheduleMonthOpen; renderAll(); }
+
+    // --- 일정 달력 엑셀: A4 가로 한 장에 한 달 달력 (인쇄용) + 둘째 시트에 일정 목록 ---
+    async function exportScheduleCalendarExcel() {
+      const y = state.calendarYear, m = state.calendarMonth;
+      const monthStr = `${y}-${pad2(m + 1)}`;
+      showToast('엑셀 파일을 만드는 중입니다...', 'info');
+      try {
+        await loadScriptOnce(EXCELJS_URL);
+        const wb = new window.ExcelJS.Workbook();
+        wb.creator = 'TeamHub';
+        const ws = wb.addWorksheet(`${y}년 ${m + 1}월`, {
+          pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true,
+            margins: { left: 0.3, right: 0.3, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 } }
+        });
+        const thin = { style: 'thin', color: { argb: 'FFCBD5E1' } };
+        const border = { top: thin, left: thin, bottom: thin, right: thin };
+        const fill = hex => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: xlsArgb(hex) } });
+        ws.columns = Array.from({ length: 7 }, () => ({ width: 21 }));
+
+        // 1줄: 제목 · 2줄: 범례 · 3줄: 요일
+        ws.mergeCells(1, 1, 1, 5);
+        Object.assign(ws.getCell(1, 1), { value: `${y}년 ${m + 1}월 일정`, font: { bold: true, size: 16 }, alignment: { vertical: 'middle' } });
+        ws.mergeCells(1, 6, 1, 7);
+        Object.assign(ws.getCell(1, 6), { value: `출력 ${TODAY}`, font: { size: 9, color: { argb: 'FF94A3B8' } }, alignment: { horizontal: 'right', vertical: 'middle' } });
+        ws.getRow(1).height = 26;
+        CAL_KINDS.forEach((k, i) => Object.assign(ws.getCell(2, i + 1), { value: k.label, fill: fill(k.xls.bg), font: { size: 9, bold: true, color: { argb: xlsArgb(k.xls.fg) } }, alignment: { horizontal: 'center', vertical: 'middle' } }));
+        ws.getRow(2).height = 16;
+        '일월화수목금토'.split('').forEach((d, i) => Object.assign(ws.getCell(3, i + 1), {
+          value: d, border, fill: fill('#f1f5f9'), alignment: { horizontal: 'center', vertical: 'middle' },
+          font: { bold: true, color: { argb: i === 0 ? 'FFE11D48' : i === 6 ? 'FF2563EB' : 'FF334155' } }
+        }));
+        ws.getRow(3).height = 20;
+
+        // 4줄부터: 한 주 = 한 줄. 칸 안에 날짜(굵게)와 그날 일정을 줄바꿈으로
+        const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+        const weeks = Math.ceil((first + days) / 7);
+        const MAX_LINES = 7;
+        const rowHeight = Math.max(62, Math.floor(470 / weeks)); // A4 가로 한 장에 들어가게
+        for (let w = 0; w < weeks; w++) {
+          const r = 4 + w;
+          ws.getRow(r).height = rowHeight;
+          for (let dow = 0; dow < 7; dow++) {
+            const cell = ws.getCell(r, dow + 1);
+            const dayNum = w * 7 + dow - first + 1;
+            cell.border = border;
+            cell.alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
+            if (dayNum < 1 || dayNum > days) { cell.fill = fill('#f8fafc'); continue; }
+            const dateStr = `${monthStr}-${pad2(dayNum)}`;
+            const holiday = holidayName(dateStr);
+            const red = dow === 0 || !!holiday;
+            const parts = [{ text: String(dayNum), font: { bold: true, size: 11, color: { argb: red ? 'FFE11D48' : dow === 6 ? 'FF2563EB' : 'FF0F172A' } } }];
+            if (holiday) parts.push({ text: ' ' + holiday, font: { size: 8, color: { argb: 'FFE11D48' } } });
+            const evts = calendarCellEvents(dateStr);
+            evts.slice(0, MAX_LINES).forEach(e => {
+              const k = calEventKind(e);
+              const time = e.time && e.time !== '종일' && k.key === 'normal' ? e.time + ' ' : '';
+              parts.push({ text: '\n' + time + calCellLabel(e, dateStr), font: { size: 8, color: { argb: xlsArgb(k.xls.fg) } } });
+            });
+            if (evts.length > MAX_LINES) parts.push({ text: `\n외 ${evts.length - MAX_LINES}건`, font: { size: 8, color: { argb: 'FF94A3B8' } } });
+            cell.value = { richText: parts };
+            if (dateStr === TODAY) cell.fill = fill('#eef2ff');
+            else if (red) cell.fill = fill('#fff1f2');
+            else if (dow === 6) cell.fill = fill('#eff6ff');
+          }
+        }
+        ws.pageSetup.printArea = `A1:G${3 + weeks}`;
+
+        // 둘째 시트: 이 달 일정 목록
+        const ls = wb.addWorksheet('일정 목록', { views: [{ state: 'frozen', ySplit: 1 }], pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+        ls.columns = [
+          { header: '날짜', key: 'date', width: 22 }, { header: '시간', key: 'time', width: 9 }, { header: '분류', key: 'cat', width: 11 },
+          { header: '제목', key: 'title', width: 36 }, { header: '설명', key: 'desc', width: 44 }
+        ];
+        ls.getRow(1).eachCell(c => { c.font = { bold: true }; c.fill = fill('#f1f5f9'); c.border = border; });
+        scheduleMonthEvents(y, m).forEach(s => {
+          const end = scheduleEnd(s);
+          const date = s.repeat ? `${s.occ} (${repeatLabel(s)})` : end !== s.date ? `${s.date} ~ ${end}` : s.date;
+          const row = ls.addRow({ date, time: s.time || '', cat: s.category, title: s.title, desc: s.description || '' });
+          row.getCell('cat').fill = fill(calEventKind(s).xls.bg);
+          row.eachCell({ includeEmpty: true }, c => { c.border = border; c.alignment = { vertical: 'top', wrapText: true }; });
+        });
+
+        const buf = await wb.xlsx.writeBuffer();
+        const name = `일정_${monthStr}.xlsx`;
+        downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
+        showToast(`${name} 파일을 내려받았습니다. 인쇄하면 A4 가로 한 장에 나옵니다.`, 'success');
+      } catch (err) {
+        showToast('엑셀 파일을 만들지 못했습니다: ' + err.message, 'error');
+      }
+    }
     // =========================================================================
     // 9. KNOWLEDGE POOL (업무 관련 내용 Pool) VIEW
     // =========================================================================
