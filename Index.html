@@ -2705,7 +2705,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-172526';
+    const APP_VERSION = '20261207-173203';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -11949,7 +11949,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       });
       const sites = Object.values(bySite).sort((a, b) => b.n - a.n).slice(0, 8);
       const siteMax = Math.max(1, ...sites.map(s => s.n));
-      // 출장·외근 인·일 (같은 사람 같은 날은 한 번)
+      // 출장·외근: 다녀온 사람 수와 날수 합계 (같은 사람 같은 날은 한 번)
       const TRIP_KINDS = [['국내출장', 'bg-indigo-500'], ['해외출장', 'bg-amber-400'], ['외근', 'bg-emerald-500']];
       const trips = months.map(ym => {
         const [mf, mt] = monthRange(ym);
@@ -11961,7 +11961,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         });
         const cnt = Object.fromEntries(TRIP_KINDS.map(k => [k[0], 0]));
         seen.forEach(c => { cnt[c]++; });
-        return { ym, cnt, total: seen.size };
+        return { ym, cnt, total: seen.size, people: new Set([...seen.keys()].map(k => k.split('|')[0])).size };
       });
       const tripMax = Math.max(1, ...trips.map(t => t.total));
       // 일간보고 제출률
@@ -11995,7 +11995,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
             ${stat('열린 이슈', `${openNow.length}건`, oldest ? `가장 오래된 것 ${dayGap(opened(oldest), TODAY)}일째` : '')}
             ${stat('평균 해결 기간', avgAll === null ? '-' : `${avgAll.toFixed(1)}일`, `6개월 해결 ${allClosed.length}건`)}
-            ${stat('이번 달 출장·외근', `${trips[trips.length - 1].total}인·일`, TRIP_KINDS.map(k => `${k[0]} ${trips[trips.length - 1].cnt[k[0]]}`).join(' · '))}
+            ${stat('이번 달 출장·외근', `${trips[trips.length - 1].people}명 (총 ${trips[trips.length - 1].total}일)`, TRIP_KINDS.map(k => `${k[0]} ${trips[trips.length - 1].cnt[k[0]]}일`).join(' · '))}
             ${stat('이번 달 일간보고', curRate ? `${curRate.rate}%` : '-', curRate ? `${curRate.got} / ${Math.round(curRate.need * 10) / 10}건` : '')}
             ${stat(wRates[wRates.length - 1].r ? '이번 달 주간보고' : '지난달 주간보고', wCur ? `${wCur.rate}%` : '-', wCur ? `${wCur.got} / ${wCur.need}건` : '')}
           </div>
@@ -12030,14 +12030,14 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                 ${bar(s.avg / siteAvgMax * 100, 'bg-violet-400')}
                 <span class="w-20 shrink-0 text-right tabular-nums text-slate-600">${s.avg.toFixed(1)}일 <span class="text-slate-400">(${s.n}건)</span></span>
               </div>`).join('')}</div></details>` : ''}`, '6개월 해결 이슈 기준')}
-          ${card('plane', '월별 출장·외근 (인·일)', `
+          ${card('plane', '월별 출장·외근 (명 · 총 일수)', `
             <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">${TRIP_KINDS.map(k => `<span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full ${k[1]} inline-block"></i>${k[0]}</span>`).join('')}</div>
             ${trips.map(t => `<div class="flex items-start gap-2 text-xs">
               <span class="w-9 shrink-0 font-semibold text-slate-600">${mLabel(t.ym)}</span>
               <div class="flex-1 min-w-0 pt-0.5"><div class="flex"><div class="h-3 rounded-full bg-slate-100 overflow-hidden flex-1 min-w-0 flex"><div class="h-full flex" style="width:${t.total / tripMax * 100}%">${TRIP_KINDS.map(k => t.cnt[k[0]] ? `<div class="h-full ${k[1]} border-r-2 border-white last:border-r-0" style="width:${t.cnt[k[0]] / t.total * 100}%" title="${k[0]} ${t.cnt[k[0]]}"></div>` : '').join('')}</div></div></div>
-                ${t.total ? `<p class="mt-1 text-[11px] text-slate-500 tabular-nums flex flex-wrap gap-x-2.5">${TRIP_KINDS.map(k => `<span class="inline-flex items-center gap-1 ${t.cnt[k[0]] ? '' : 'opacity-40'}"><i class="w-2 h-2 rounded-full ${k[1]} inline-block"></i>${k[0].replace('출장', '')} <b class="text-slate-700">${t.cnt[k[0]]}</b></span>`).join('')}</p>` : ''}
+                ${t.total ? `<p class="mt-1 text-[11px] text-slate-500 tabular-nums flex flex-wrap gap-x-2.5">${TRIP_KINDS.map(k => `<span class="inline-flex items-center gap-1 ${t.cnt[k[0]] ? '' : 'opacity-40'}"><i class="w-2 h-2 rounded-full ${k[1]} inline-block"></i>${k[0].replace('출장', '')} <b class="text-slate-700">${t.cnt[k[0]]}</b>일</span>`).join('')}</p>` : ''}
               </div>
-              <span class="w-10 shrink-0 text-right tabular-nums font-semibold text-slate-700">${t.total}</span>
+              <span class="w-24 shrink-0 text-right tabular-nums font-semibold text-slate-700">${t.total ? `${t.people}명 <span class="font-normal text-slate-500">(총 ${t.total}일)</span>` : '0'}</span>
             </div>`).join('')}`, '일정 관리의 국내출장·해외출장·외근 · 주말·예정 포함')}
           ${card('clipboard-check', '일간보고 제출률', `
             ${rates.map(x => `<div class="flex items-center gap-2 text-xs">
@@ -12124,7 +12124,6 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const wl = w => `${+w.slice(5, 7)}/${+w.slice(8)}`;
       openModal('업무 부하 (팀원 × 주)', `
         <div class="space-y-3">
-          <p class="text-xs text-slate-500">한 칸 = 그 주의 <b>부하율</b>입니다. 할 일 = <b>진행 프로젝트</b>(주업무 1 · 보조 0.5, 단계 일정이 있으면 그 주에 걸친 것만) + <b>담당 이슈</b>(긴급 1 · 높음 0.5 · 보통 0.3 · 낮음 0.2). <b>${WORKLOAD_FULL}이면 100%</b>이고, 휴가·공휴일이 낀 주는 기준을 그만큼 줄입니다. 출장·외근은 %에 넣지 않고 <b>✈일수</b>로 따로 보여 줍니다. 칸을 누르면 내역이 보입니다.</p>
           ${ci >= 0 ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
             <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-100"><p class="font-semibold text-rose-700 mb-0.5">이번 주 바쁜 사람</p><p class="text-slate-700">${busy.length ? busy.map(x => `${escapeHtml(x.m.name)} <b>${x.c.pct}%</b>${x.c.trip.size ? ` ✈${x.c.trip.size}` : ''}`).join(' · ') : '없음'}</p></div>
             <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100"><p class="font-semibold text-emerald-700 mb-0.5">이번 주 여유 있는 사람</p><p class="text-slate-700">${free.length ? free.map(x => escapeHtml(x.m.name)).join(' · ') : '없음'}</p></div>
@@ -12232,7 +12231,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           <div class="rounded-2xl p-4 bg-gradient-to-br from-indigo-100 via-violet-50 to-amber-50 space-y-3">
             <div><p class="text-[11px] font-bold tracking-widest text-indigo-500">VISION TEAM HIGHLIGHTS</p><h3 class="text-xl font-extrabold text-slate-900">${y}년 ${mo}월, 우리 팀은</h3></div>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              ${tile('✈️', '출장·외근', `${d.tripDays}인·일`, `${d.tripPeople}명이 다녀옴${d.topSite ? ` · 최다 ${escapeHtml(d.topSite.name)}` : ''}`)}
+              ${tile('✈️', '출장·외근', `${d.tripPeople}명 <span class="text-base font-bold text-slate-500">(총 ${d.tripDays}일)</span>`, d.topSite ? `최다 ${escapeHtml(d.topSite.name)}` : '')}
               ${tile('🛠️', '해결한 이슈', `${d.solved.length}건`, `새 이슈 ${d.opened.length}건${slaPct === null ? '' : ` · 목표 안 ${slaPct}%`}`)}
               ${tile('📚', '노하우 문서', `${d.docs.length}건`, '새로 쓰거나 고친 것')}
               ${tile('🗓️', '회의', `${d.meetings.length}회`, `할 일 완료 ${d.actionsDone}건`)}
@@ -12252,7 +12251,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const d = monthHighlightData(ym);
       const [y, mo] = ym.split('-').map(Number);
       const L = [`[${y}년 ${mo}월 비전개발팀 하이라이트]`, ''];
-      L.push(`✈️ 출장·외근 ${d.tripDays}인·일 (${d.tripPeople}명${d.topSite ? `, 최다 ${d.topSite.name} ${d.topSite.n}일` : ''})`);
+      L.push(`✈️ 출장·외근 ${d.tripPeople}명 (총 ${d.tripDays}일${d.topSite ? `, 최다 ${d.topSite.name} ${d.topSite.n}일` : ''})`);
       L.push(`🛠️ 이슈 해결 ${d.solved.length}건 / 새 이슈 ${d.opened.length}건`);
       L.push(`📚 노하우 문서 ${d.docs.length}건`);
       L.push(`🗓️ 회의 ${d.meetings.length}회 (할 일 완료 ${d.actionsDone}건)`);
