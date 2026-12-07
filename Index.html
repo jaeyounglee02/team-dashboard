@@ -2704,7 +2704,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-114246';
+    const APP_VERSION = '20261207-114924';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -10130,6 +10130,10 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
 
     // --- 회사 등록·수정 (담당자 여러 명을 한 화면에서) ---
+    // 홈페이지 칸: 누르면 'https://'를 넣어 두고, 그대로 두고 나가면 다시 비움. 주소를 통째로 붙여 넣으면 앞의 https:// 겹침을 정리
+    function urlPrefixFocus(el) { if (!el.value.trim()) { el.value = 'https://'; requestAnimationFrame(() => { try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) {} }); } }
+    function urlPrefixBlur(el) { if (/^https?:\/\/$/i.test(el.value.trim())) el.value = ''; }
+    function urlPrefixFix(el) { const v = el.value.replace(/^https?:\/\/\s*(?=https?:\/\/)/i, ''); if (v !== el.value) el.value = v; }
     function blankPerson() { return { id: uid('cp'), name: '', dept: '', title: '', mobile: '', phone: '', email: '', note: '', main: false, former: false, photo: '' }; }
     function openContactEdit(id = '') {
       const co = id ? state.contacts.find(x => x.id === id) : null;
@@ -10175,7 +10179,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             </div>
             <div class="col-span-2 sm:col-span-1">
               <label class="block text-xs font-semibold text-slate-600 mb-1">홈페이지</label>
-              <input name="website" maxlength="300" value="${escapeHtml(v.website)}" placeholder="https://" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              <input name="website" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="300" value="${escapeHtml(v.website)}" placeholder="https://" onfocus="urlPrefixFocus(this)" onblur="urlPrefixBlur(this)" oninput="urlPrefixFix(this)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             </div>
           </div>
           <div>
@@ -10279,7 +10283,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (!name) return showToast('회사명을 넣어 주세요.', 'error');
       const dup = state.contacts.find(x => x.id !== id && x.name.trim().toLowerCase() === name.toLowerCase());
       if (dup) return showToast(`"${dup.name}"은(는) 이미 명함첩에 있습니다. 그 회사에 담당자를 추가해 주세요.`, 'error');
-      const website = (fd.get('website') || '').trim();
+      let website = (fd.get('website') || '').trim();
+      if (/^https?:\/\/$/i.test(website)) website = ''; // 'https://'만 있으면 빈칸
       if (website && !URL_RE.test(website)) return showToast('홈페이지는 http:// 또는 https:// 로 시작하게 넣어 주세요.', 'error');
       const people = contactDraft.people
         .map(p => ({ ...p, name: (p.name || '').trim() }))
