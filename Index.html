@@ -283,7 +283,8 @@
     const ABSENCE_STATUSES = [...AWAY_STATUSES, '휴가'];
     const NOTICE_CATEGORIES = ['공지', 'News', '행사·교육', '기타'];
     // 일간보고 근무지
-    const WORKPLACES = ['사내', '현장', '재택', '이동 중'];
+    const WORKPLACES = ['사내', '현장', '이동 중'];
+    const WORKPLACES_OLD = [...WORKPLACES, '재택']; // 예전 보고에 남은 재택도 그대로 보여 줌
     const WORKPLACE_STYLE = { '사내': 'bg-slate-100 text-slate-600', '현장': 'bg-indigo-100 text-indigo-700', '재택': 'bg-teal-100 text-teal-700', '이동 중': 'bg-amber-100 text-amber-700' };
     // 이슈 트래킹
     const ISSUE_STATUSES = ['접수', '진행 중', '고객 확인 대기', '해결', '종료'];
@@ -1054,7 +1055,7 @@
       dailyReports: d => ({
         id: d.id, date: dateOr(d.date), authorId: idOr(d.authorId), condition: str(d.condition),
         morning: str(d.morning), afternoon: str(d.afternoon), tomorrow: str(d.tomorrow), blockers: str(d.blockers),
-        workplace: WORKPLACES.includes(str(d.workplace)) ? str(d.workplace) : '', siteId: idOr(d.siteId),
+        workplace: WORKPLACES_OLD.includes(str(d.workplace)) ? str(d.workplace) : '', siteId: idOr(d.siteId),
         yesterday: str(d.yesterday), today: str(d.today), // 예전 형식(어제 한 일/오늘 할 일) 보고서 읽기용
         likes: idList(d.likes), // 👍 누른 관리자 (관리자만 켜고 끌 수 있음)
         // 💬 멘트: 관리자가 남기고 작성자가 답함 (둘만 보임)
@@ -2707,7 +2708,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-182913';
+    const APP_VERSION = '20261207-183305';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -7337,7 +7338,7 @@
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">내일 할 일 <span class="font-normal text-slate-400">(선택 · 금요일이면 다음 근무일)</span></label>
-            <textarea data-rich name="tomorrow" rows="2" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item && !isLegacyDaily(item) ? escapeHtml(item.tomorrow) : ''}</textarea>
+            <textarea data-rich name="tomorrow" rows="4" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item && !isLegacyDaily(item) ? escapeHtml(item.tomorrow) : ''}</textarea>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">블로커 / 특이사항</label>
@@ -7349,6 +7350,7 @@
           </div>
         </form>
       `);
+      { const box = document.getElementById('modal-box'); box.classList.remove('max-w-xl'); box.classList.add('max-w-3xl'); } // 오전·오후 칸을 넓게
     }
 
     // 근무지 기본값: 예전에 고른 값, 없으면 팀원 상태(출장 중이면 그 현장, 외근이면 이동 중)
