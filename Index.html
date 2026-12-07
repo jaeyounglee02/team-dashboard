@@ -2704,7 +2704,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-114924';
+    const APP_VERSION = '20261207-120530';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -11396,12 +11396,14 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         </div>`;
     }
 
-    // --- 접속 현황 (관리자): 서버가 10분 단위로 남긴 마지막 접속 시각·접속한 날 (1년 보관) ---
-    const VISIT_DAYS_SHOWN = 30;
+    // --- 접속 현황 (관리자): 하루 한 줄 [날짜, 팀원 id, 처음, 마지막, 사용 칸 수(10분 단위)] (1년 보관) ---
+    let visitData = null;                     // { rows, slotMinutes, now }
+    const visitView = { off: 0, open: '' };   // 월 이동(0 = 이번 달), 펼친 팀원
     async function openVisitsModal() {
       if (!isAdmin()) return;
+      visitView.off = 0; visitView.open = '';
       openModal('접속 현황', '<p class="text-sm text-slate-400 py-6 text-center">불러오는 중...</p>');
-      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-4xl');
+      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-6xl');
       if (!authOn() || !auth.session) { document.getElementById('modal-body').innerHTML = '<p class="text-sm text-slate-500 py-6 text-center">서버에 로그인해야 볼 수 있습니다.</p>'; return; }
       let res = null;
       try {
@@ -11410,46 +11412,121 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       } catch (_) {}
       const body = document.getElementById('modal-body');
       if (!body) return;
-      if (!res || !res.ok) { body.innerHTML = `<p class="text-sm text-rose-600 py-6 text-center">접속 현황을 불러오지 못했습니다.${res && res.error ? ' ' + escapeHtml(res.error) : ' 서버(Code.gs)를 새 버전으로 배포했는지 확인해 주세요.'}</p>`; return; }
-      body.innerHTML = visitsHtml(res.visits || {}, res.now || Date.now());
+      if (!res || !res.ok || !Array.isArray(res.rows)) { body.innerHTML = `<p class="text-sm text-rose-600 py-6 text-center">접속 현황을 불러오지 못했습니다.${res && res.error ? ' ' + escapeHtml(res.error) : ' 서버(Code.gs)를 새 버전으로 배포했는지 확인해 주세요.'}</p>`; return; }
+      visitData = { rows: res.rows, slotMinutes: res.slotMinutes || 10, now: res.now || Date.now() };
+      renderVisits();
+    }
+    function renderVisits() {
+      const body = document.getElementById('modal-body');
+      if (!body || !visitData) return;
+      body.innerHTML = visitsHtml();
       if (window.lucide) lucide.createIcons();
     }
-    function visitAgo(ms, now) {
-      if (!ms) return '기록 없음';
-      const min = Math.floor((now - ms) / 60000);
-      if (min < 15) return '방금';
-      if (min < 60) return min + '분 전';
-      const d = new Date(ms), day = ymd(d), hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    function setVisitMonth(delta) { visitView.off = Math.min(0, visitView.off + delta); renderVisits(); }
+    function toggleVisitMember(id) { visitView.open = visitView.open === id ? '' : id; renderVisits(); }
+    function visitMinText(min) {
+      if (!min) return '-';
+      const h = Math.floor(min / 60), m = min % 60;
+      return h ? (m ? h + '시간 ' + m + '분' : h + '시간') : m + '분';
+    }
+    function visitAgo(day, hm, now) {
+      if (!day) return '기록 없음';
+      if (!hm) return day === TODAY ? '오늘' : dayGap(day, TODAY) + '일 전 (' + shortDate(day) + ')';
+      const min = Math.floor((now - Date.parse(day + 'T' + hm + ':00+09:00')) / 60000);
+      if (min >= 0 && min < 15) return '방금';
+      if (min >= 0 && min < 60) return min + '분 전';
       if (day === TODAY) return '오늘 ' + hm;
       if (day === addDays(TODAY, -1)) return '어제 ' + hm;
-      return `${dayGap(day, TODAY)}일 전 (${shortDate(day)})`;
+      return dayGap(day, TODAY) + '일 전 (' + shortDate(day) + ')';
     }
-    function visitsHtml(visits, now) {
-      const days = []; for (let k = VISIT_DAYS_SHOWN - 1; k >= 0; k--) days.push(addDays(TODAY, -k));
-      const workdays = days.filter(isWorkday).length;
-      const rows = state.members.filter(m => !m.executive || visits[m.id]).map(m => {
-        const v = visits[m.id] || { last: 0, days: [] };
-        const set = new Set(v.days || []);
-        const n30 = days.filter(d => set.has(d)).length;
-        return { m, v, set, n30, year: (v.days || []).filter(d => d.startsWith(TODAY.slice(0, 4))).length };
-      }).sort((a, b) => (a.v.last || 0) - (b.v.last || 0)); // 오래 안 들어온 사람 먼저
-      const color = r => !r.v.last ? 'text-slate-400' : dayGap(ymd(new Date(r.v.last)), TODAY) >= 7 ? 'text-rose-600 font-semibold' : dayGap(ymd(new Date(r.v.last)), TODAY) >= 3 ? 'text-amber-700 font-semibold' : 'text-slate-700';
-      const head = days.map(d => { const dt = parseYmd(d); return `<span class="w-3 text-center text-[9px] ${isWorkday(d) ? 'text-slate-400' : 'text-rose-300'}">${dt.getDate() === 1 || d === days[0] ? (dt.getMonth() + 1) + '/' : ''}</span>`; }).join('');
+    function visitHmAvg(list) {
+      const v = list.filter(Boolean).map(t => +t.slice(0, 2) * 60 + +t.slice(3, 5));
+      if (!v.length) return '';
+      const m = Math.round(v.reduce((x, y) => x + y, 0) / v.length);
+      return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
+    }
+    function visitsHtml() {
+      const { rows, slotMinutes, now } = visitData;
+      const base = parseYmd(TODAY), mx = new Date(base.getFullYear(), base.getMonth() + visitView.off, 1);
+      const ym = mx.getFullYear() + '-' + pad2(mx.getMonth() + 1);
+      const [from, to] = monthRange(ym);
+      const days = []; for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+      const until = to < TODAY ? to : TODAY;
+      const workdays = days.filter(d => d <= until && isWorkday(d)).length;
+      const year = ym.slice(0, 4);
+      const by = {};
+      rows.forEach(r => { const [d, id, first, last, slots] = r; (by[id] = by[id] || []).push({ d, first, last, slots: Number(slots) || 0 }); });
+      Object.values(by).forEach(list => list.sort((x, y) => x.d < y.d ? -1 : 1));
+      const people = state.members.filter(m => !m.executive || by[m.id]); // 인원관리 목록 순서 그대로
+      const stat = people.map(m => {
+        const all = by[m.id] || [];
+        const lastRow = all[all.length - 1];
+        const mon = all.filter(x => x.d >= from && x.d <= to);
+        const map = {}; mon.forEach(x => { map[x.d] = x; });
+        const min = mon.reduce((t, x) => t + x.slots * slotMinutes, 0);
+        const timed = mon.filter(x => x.first);
+        return {
+          m, map, mon, min,
+          workDays: mon.filter(x => isWorkday(x.d)).length,
+          offDays: mon.filter(x => !isWorkday(x.d)).length,
+          avg: timed.length ? Math.round(min / timed.length) : 0,
+          first: visitHmAvg(timed.map(x => x.first)), last: visitHmAvg(timed.map(x => x.last)),
+          yearDays: all.filter(x => x.d.startsWith(year)).length,
+          lastDay: lastRow ? lastRow.d : '', lastHm: lastRow ? lastRow.last : ''
+        };
+      });
+      const todayN = people.filter(m => (by[m.id] || []).some(x => x.d === TODAY)).length;
+      const ageColor = st => !st.lastDay ? 'text-slate-400' : dayGap(st.lastDay, TODAY) >= 7 ? 'text-rose-600 font-semibold' : dayGap(st.lastDay, TODAY) >= 3 ? 'text-amber-700 font-semibold' : 'text-slate-700';
+      const cellColor = (x, d) => {
+        if (d > TODAY) return 'bg-white border border-dashed border-slate-200';
+        if (!x) return isWorkday(d) ? 'bg-slate-100' : 'bg-rose-50';
+        const min = x.slots * slotMinutes;
+        return !x.first ? 'bg-indigo-200' : min >= 120 ? 'bg-indigo-700' : min >= 40 ? 'bg-indigo-500' : 'bg-indigo-300';
+      };
+      const cellTip = (x, d) => shortDateWithDay(d) + (x ? (x.first ? ' ' + x.first + '~' + x.last + ' · 약 ' + visitMinText(x.slots * slotMinutes) : ' 접속 (시각 기록 전)') : d > TODAY ? '' : ' 접속 없음');
+      const head = days.map(d => { const n = parseYmd(d).getDate(); return `<span class="flex-1 min-w-[5px] max-w-[14px] text-center text-[9px] tabular-nums ${d === TODAY ? 'text-indigo-700 font-bold' : isWorkday(d) ? 'text-slate-400' : 'text-rose-300'}">${n === 1 || n % 5 === 0 || d === TODAY ? n : ''}</span>`; }).join('');
+      const nav = (dlt, icon, off) => `<button type="button" ${off ? 'disabled' : ''} onclick="setVisitMonth(${dlt})" class="p-1 rounded-md ${off ? 'text-slate-200' : 'text-slate-500 hover:bg-slate-100'}"><i data-lucide="${icon}" class="w-4 h-4"></i></button>`;
+      const detail = st => {
+        if (!st.mon.length) return '<p class="text-[11px] text-slate-400">이 달 접속 기록이 없습니다.</p>';
+        return `<div class="grid gap-x-5 gap-y-1" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr))">${st.mon.slice().reverse().map(x => `<div class="flex items-center gap-2 text-[11px] tabular-nums">
+            <span class="w-20 shrink-0 ${isWorkday(x.d) ? 'text-slate-600' : 'text-rose-500'}">${shortDateWithDay(x.d)}</span>
+            <span class="text-slate-800 whitespace-nowrap">${x.first ? x.first + '~' + x.last : '시각 기록 전'}</span>
+            <span class="ml-auto text-slate-500 whitespace-nowrap">${x.first ? visitMinText(x.slots * slotMinutes) : ''}</span></div>`).join('')}</div>`;
+      };
       return `<div class="space-y-3">
-        <p class="text-[11px] text-slate-500">사이트를 열어 둔 동안 같은 사람은 <b>10분에 한 번</b> 기록합니다 (서울 날짜 기준, 1년 보관). 오래 안 들어온 사람이 위에 옵니다. 칸 = 최근 ${VISIT_DAYS_SHOWN}일, 색칠 = 접속한 날, 분홍 줄 = 주말·공휴일.</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center">${nav(-1, 'chevron-left', false)}<span class="text-sm font-bold text-slate-800 px-1 whitespace-nowrap">${mx.getFullYear()}년 ${mx.getMonth() + 1}월</span>${nav(1, 'chevron-right', visitView.off >= 0)}</span>
+          <span class="text-[11px] text-slate-500 whitespace-nowrap">근무일 ${workdays}일${visitView.off ? '' : ' (오늘까지)'}</span>
+          <span class="ml-auto text-[11px] text-slate-500 whitespace-nowrap">오늘 접속 <b class="text-slate-800">${todayN}</b> / ${people.length}명</span>
+        </div>
         <div class="overflow-x-auto"><table class="w-full text-xs">
           <thead><tr class="text-[11px] text-slate-400 text-left">
-            <th class="py-1.5 pr-2 font-semibold">이름</th><th class="py-1.5 pr-2 font-semibold whitespace-nowrap">마지막 접속</th>
-            <th class="py-1.5 pr-2 font-semibold text-right whitespace-nowrap">${VISIT_DAYS_SHOWN}일</th><th class="py-1.5 pr-2 font-semibold text-right whitespace-nowrap">올해</th>
-            <th class="py-1.5 font-semibold"><div class="flex gap-px">${head}</div></th></tr></thead>
-          <tbody class="divide-y divide-slate-100">${rows.map(r => `<tr>
-            <td class="py-1.5 pr-2 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(r.m.name)}</td>
-            <td class="py-1.5 pr-2 whitespace-nowrap ${color(r)}" title="${r.v.last ? new Date(r.v.last).toLocaleString('ko-KR') : ''}">${visitAgo(r.v.last, now)}</td>
-            <td class="py-1.5 pr-2 text-right tabular-nums text-slate-700 whitespace-nowrap">${r.n30}일 <span class="text-slate-400">/ ${workdays}</span></td>
-            <td class="py-1.5 pr-2 text-right tabular-nums text-slate-500 whitespace-nowrap">${r.year}일</td>
-            <td class="py-1.5"><div class="flex gap-px">${days.map(d => `<span title="${shortDateWithDay(d)}${r.set.has(d) ? ' 접속' : ''}" class="w-3 h-4 rounded-sm ${r.set.has(d) ? 'bg-indigo-500' : isWorkday(d) ? 'bg-slate-100' : 'bg-rose-50'}"></span>`).join('')}</div></td>
-          </tr>`).join('')}</tbody></table></div>
-        <p class="text-[11px] text-slate-400">${VISIT_DAYS_SHOWN}일 칸의 '/ N'은 그 기간 근무일 수입니다. 접속 기록은 기능을 켠 날부터 쌓입니다.</p>
+            <th class="py-1.5 pr-2 font-semibold">이름</th>
+            <th class="py-1.5 pr-2 font-semibold whitespace-nowrap">마지막 접속</th>
+            <th class="py-1.5 pr-2 font-semibold text-right whitespace-nowrap" title="접속한 근무일 / 근무일 (+ 주말·공휴일 접속)">접속일</th>
+            <th class="py-1.5 pr-2 font-semibold text-right whitespace-nowrap" title="화면을 띄워 둔 10분 칸을 모두 더한 값">사용 시간</th>
+            <th class="py-1.5 pr-2 font-semibold text-right whitespace-nowrap">하루 평균</th>
+            <th class="py-1.5 pr-2 font-semibold whitespace-nowrap" title="처음 접속 평균 ~ 마지막 접속 평균">보통 시간대</th>
+            <th class="py-1.5 pr-2 font-semibold text-right whitespace-nowrap">${year}년</th>
+            <th class="py-1.5 font-semibold w-full min-w-[170px]"><div class="flex gap-px">${head}</div></th></tr></thead>
+          <tbody class="divide-y divide-slate-100">${stat.map(st => `<tr class="${visitView.open === st.m.id ? 'bg-indigo-50/40' : ''}">
+            <td class="py-1.5 pr-2 whitespace-nowrap"><button type="button" onclick="toggleVisitMember('${st.m.id}')" class="inline-flex items-center gap-1 font-semibold text-slate-800 hover:text-indigo-700"><i data-lucide="${visitView.open === st.m.id ? 'chevron-down' : 'chevron-right'}" class="w-3 h-3 text-slate-400"></i>${escapeHtml(st.m.name)}</button></td>
+            <td class="py-1.5 pr-2 whitespace-nowrap ${ageColor(st)}">${visitAgo(st.lastDay, st.lastHm, now)}</td>
+            <td class="py-1.5 pr-2 text-right tabular-nums text-slate-700 whitespace-nowrap">${st.workDays}<span class="text-slate-400"> / ${workdays}</span>${st.offDays ? ` <span class="text-rose-400">+${st.offDays}</span>` : ''}</td>
+            <td class="py-1.5 pr-2 text-right tabular-nums text-slate-700 whitespace-nowrap">${visitMinText(st.min)}</td>
+            <td class="py-1.5 pr-2 text-right tabular-nums text-slate-500 whitespace-nowrap">${visitMinText(st.avg)}</td>
+            <td class="py-1.5 pr-2 tabular-nums text-slate-500 whitespace-nowrap">${st.first ? st.first + '~' + st.last : '-'}</td>
+            <td class="py-1.5 pr-2 text-right tabular-nums text-slate-500 whitespace-nowrap">${st.yearDays}일</td>
+            <td class="py-1.5"><div class="flex gap-px">${days.map(d => `<span title="${cellTip(st.map[d], d)}" class="flex-1 min-w-[5px] max-w-[14px] h-4 rounded-sm ${cellColor(st.map[d], d)} ${d === TODAY ? 'ring-1 ring-indigo-400' : ''}"></span>`).join('')}</div></td>
+          </tr>${visitView.open === st.m.id ? `<tr class="bg-indigo-50/40"><td colspan="8" class="pb-2.5 pt-1 pl-5 pr-2">${detail(st)}</td></tr>` : ''}`).join('')}</tbody></table></div>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-indigo-300"></span>40분 미만</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-indigo-500"></span>40분~2시간</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-indigo-700"></span>2시간 이상</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-slate-100"></span>접속 없음</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-rose-50 border border-rose-100"></span>주말·공휴일</span>
+        </div>
+        <p class="text-[11px] text-slate-400">이름 순서는 인원관리 목록과 같습니다. 이름을 누르면 그달 날짜별 처음~마지막 접속 시각과 사용 시간이 나옵니다. 사용 시간은 TeamHub 화면을 띄워 둔 동안 ${slotMinutes}분 단위로 센 대략값입니다(다른 창을 보고 있으면 세지 않음). 서울 시각 기준, 1년 보관.</p>
         <div class="flex justify-end"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">닫기</button></div>
       </div>`;
     }
