@@ -2704,7 +2704,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-113557';
+    const APP_VERSION = '20261207-114246';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -11494,17 +11494,45 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       });
       return need > 0 ? { need, got, rate: Math.min(100, Math.round(got / need * 100)) } : null;
     }
-    // 연도별 누적 제출률: 1월 1일부터 새로 셈 (올해는 오늘까지)
-    function reportYears() {
-      const firsts = [...state.dailyReports.map(d => d.date), ...state.weeklyReports.map(r => weekMondayFromCode(r.week))].filter(Boolean).sort();
-      const y0 = firsts.length ? +firsts[0].slice(0, 4) : +TODAY.slice(0, 4), y1 = +TODAY.slice(0, 4);
-      const out = [];
-      for (let y = y1; y >= Math.max(y0, y1 - 4); y--) out.push(y); // 최근 5년까지, 올해 먼저
-      return out;
+    // 팀 지표 팀원별 보기: 월간(그달) · 연간(1월 1일부터, 해마다 새로 셈), ‹ › 로 지난 달·해
+    const metricsMemberView = { daily: { mode: 'month', off: 0 }, weekly: { mode: 'month', off: 0 } };
+    function metricsMemberPeriod(v) {
+      if (v.mode === 'year') { const y = +TODAY.slice(0, 4) + v.off; return { label: `${y}년${v.off ? '' : ' (오늘까지)'}`, range: yearSpan(y) }; }
+      const d = parseYmd(TODAY), x = new Date(d.getFullYear(), d.getMonth() + v.off, 1);
+      return { label: `${x.getFullYear()}년 ${x.getMonth() + 1}월${v.off ? '' : ' (오늘까지)'}`, range: monthRange(`${x.getFullYear()}-${pad2(x.getMonth() + 1)}`) };
+    }
+    function metricsMemberHtml(kind) {
+      const v = metricsMemberView[kind], p = metricsMemberPeriod(v), daily = kind === 'daily';
+      const rm = reportMembers().filter(m => !m.executive);
+      const rateOf = ms => daily ? dailyRateRange(...p.range, ms) : weeklyRateIn(...p.range, ms);
+      const list = rm.map(m => ({ m, r: rateOf([m]) })).sort((a, b) => (a.r ? a.r.rate : 101) - (b.r ? b.r.rate : 101));
+      const team = rateOf(rm);
+      const color = r => r >= 90 ? 'bg-emerald-500' : r >= 70 ? 'bg-amber-400' : 'bg-rose-500';
+      const num = x => daily ? Math.round(x * 10) / 10 : x;
+      const seg = [['month', '월간'], ['year', '연간']].map(([k, t]) => `<button type="button" onclick="setMetricsMember('${kind}', '${k}')" class="px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${v.mode === k ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}">${t}</button>`).join('');
+      const nav = (dlt, icon, off) => `<button type="button" ${off ? 'disabled' : ''} onclick="setMetricsMember('${kind}', '', ${dlt})" class="p-1 rounded-md ${off ? 'text-slate-200' : 'text-slate-500 hover:bg-slate-100'}"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i></button>`;
+      return `<div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex rounded-lg bg-slate-100 p-0.5 whitespace-nowrap">${seg}</span>
+          <span class="inline-flex items-center">${nav(-1, 'chevron-left', false)}<span class="text-xs font-semibold text-slate-700 px-1 whitespace-nowrap">${p.label}</span>${nav(1, 'chevron-right', v.off >= 0)}</span>
+          <span class="ml-auto text-[11px] text-slate-500 whitespace-nowrap">팀 전체 <b class="text-slate-800">${team ? team.rate + '%' : '-'}</b>${team ? ` (${team.got}/${num(team.need)}${daily ? '' : '주'})` : ''}</span>
+        </div>
+        <div class="mt-2 space-y-1.5">${list.map(x => `<div class="flex items-center gap-2 text-xs">
+          ${daily ? `<button type="button" onclick="openMemberMonth('${x.m.id}')" title="한 달 카드" class="w-16 shrink-0 truncate text-left font-semibold text-indigo-700 hover:underline">${escapeHtml(x.m.name)}</button>` : `<span class="w-16 shrink-0 truncate font-semibold text-slate-700">${escapeHtml(x.m.name)}</span>`}
+          ${x.r ? `<div class="h-2.5 rounded-full bg-slate-100 overflow-hidden flex-1 min-w-0"><div class="h-full ${color(x.r.rate)} rounded-full" style="width:${Math.max(x.r.rate > 0 ? 2 : 0, Math.min(100, x.r.rate))}%"></div></div>` : '<div class="flex-1 text-[11px] text-slate-300">대상 기간 없음</div>'}
+          <span class="w-24 shrink-0 text-right tabular-nums text-slate-600">${x.r ? `<b>${x.r.rate}%</b> <span class="text-slate-400">(${x.r.got}/${num(x.r.need)}${daily ? '' : '주'})</span>` : '-'}</span>
+        </div>`).join('')}</div>`;
+    }
+    function setMetricsMember(kind, mode, delta) {
+      const v = metricsMemberView[kind];
+      if (mode && mode !== v.mode) { v.mode = mode; v.off = 0; }
+      if (delta) v.off = Math.min(0, v.off + delta);
+      const el = document.getElementById('mm-' + kind);
+      if (el) { el.innerHTML = metricsMemberHtml(kind); if (window.lucide) lucide.createIcons(); }
     }
     function yearSpan(y) { const to = `${y}-12-31`; return [`${y}-01-01`, to > TODAY ? TODAY : to]; }
     function openTeamMetricsModal() {
       if (!isAdmin()) return;
+      metricsMemberView.daily.off = 0; metricsMemberView.weekly.off = 0; // 열 때마다 이번 달·올해부터
       const months = lastMonths(6);
       const from = months[0] + '-01';
       const mLabel = ym => `${+ym.slice(5)}월`;
@@ -11555,24 +11583,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         <h4 class="text-sm font-bold text-slate-800 flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><i data-lucide="${icon}" class="w-4 h-4 text-indigo-500"></i>${title}${note ? `<span class="basis-full sm:basis-auto sm:ml-auto text-[11px] font-normal text-slate-400">${note}</span>` : ''}</h4>${body}</section>`;
       const stat = (label, value, sub = '') => `<div class="p-3 rounded-xl bg-slate-50"><p class="text-[11px] font-semibold text-slate-400">${label}</p><p class="text-lg font-bold text-slate-900 leading-tight mt-0.5">${value}</p>${sub ? `<p class="text-[11px] text-slate-500 break-keep">${sub}</p>` : ''}</div>`;
       const curRate = rates[rates.length - 1].r;
-      const thisYear = +TODAY.slice(0, 4);
-      const years = reportYears();
-      const dYears = years.map(y => ({ y, r: dailyRateRange(...yearSpan(y), rm) }));
-      const wYears = years.map(y => ({ y, r: weeklyRateIn(...yearSpan(y), rm) }));
-      const dYearCur = dYears[0].r, wYearCur = wYears[0].r;
-      const yearBlock = list => `<div class="p-2.5 rounded-lg bg-indigo-50/60 space-y-1.5">
-            <p class="text-[11px] font-semibold text-indigo-700">연도별 누적 <span class="font-normal text-indigo-400">· 1월 1일부터 새로 셈</span></p>
-            ${list.map(x => `<div class="flex items-center gap-2 text-xs">
-              <span class="w-16 shrink-0 font-semibold text-slate-700">${x.y}년${x.y === thisYear ? '<span class="block text-[10px] font-normal text-slate-400 leading-none">오늘까지</span>' : ''}</span>
-              ${x.r ? bar(x.r.rate, rateColor(x.r.rate)) : '<div class="flex-1 text-[11px] text-slate-300">기록 없음</div>'}
-              <span class="w-24 shrink-0 text-right tabular-nums text-slate-700">${x.r ? `<b>${x.r.rate}%</b> <span class="text-slate-400">(${x.r.got}/${Math.round(x.r.need * 10) / 10})</span>` : '-'}</span>
-            </div>`).join('')}
-          </div>
-          <p class="text-[11px] font-semibold text-slate-400 pt-0.5">최근 6개월</p>`;
-      const yrPerMember = rm.map(m => ({ m, y: dailyRateRange(...yearSpan(thisYear), [m]), r: dailyRateIn(thisYm, [m]) })).filter(x => x.y || x.r).sort((a, b) => (a.y ? a.y.rate : 101) - (b.y ? b.y.rate : 101));
-      // 주간보고 제출률 (월별, 팀원별은 6개월 합계)
+      // 주간보고 제출률 (월별)
       const wRates = months.map(ym => ({ ym, r: weeklyRateIn(...monthRange(ym), rm) }));
-      const wPerMember = rm.map(m => ({ m, y: weeklyRateIn(...yearSpan(+TODAY.slice(0, 4)), [m]), r: weeklyRateIn(from, TODAY, [m]) })).filter(x => x.y || x.r).sort((a, b) => (a.y ? a.y.rate : 101) - (b.y ? b.y.rate : 101));
       const wCur = wRates[wRates.length - 1].r || wRates[wRates.length - 2].r;
       // 이슈 처리 목표(SLA): 6개월 동안 해결한 이슈가 심각도별 목표 일수 안에 끝났는지
       const slaRows = ISSUE_SEVERITIES.map(sv => {
@@ -11587,14 +11599,14 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       slaAll.forEach(i => { const k = i.siteId || ''; (siteAvgMap[k] = siteAvgMap[k] || { name: issueSiteName(k), days: [] }).days.push(issueSla(i).days); });
       const siteAvg = Object.values(siteAvgMap).map(s => ({ name: s.name, n: s.days.length, avg: s.days.reduce((a, b) => a + b, 0) / s.days.length })).sort((a, b) => b.avg - a.avg).slice(0, 6);
       const siteAvgMax = Math.max(1, ...siteAvg.map(s => s.avg));
-      openModal('팀 지표 (최근 6개월 · 연도별 제출률)', `
+      openModal('팀 지표', `
         <div class="space-y-3">
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
             ${stat('열린 이슈', `${openNow.length}건`, oldest ? `가장 오래된 것 ${dayGap(opened(oldest), TODAY)}일째` : '')}
             ${stat('평균 해결 기간', avgAll === null ? '-' : `${avgAll.toFixed(1)}일`, `6개월 해결 ${allClosed.length}건`)}
             ${stat('이번 달 출장·외근', `${trips[trips.length - 1].total}인·일`, TRIP_KINDS.map(k => `${k[0]} ${trips[trips.length - 1].cnt[k[0]]}`).join(' · '))}
-            ${stat('이번 달 일간보고', curRate ? `${curRate.rate}%` : '-', curRate ? `${curRate.got} / ${Math.round(curRate.need * 10) / 10}건${dYearCur ? ` · 올해 ${dYearCur.rate}%` : ''}` : '')}
-            ${stat(wRates[wRates.length - 1].r ? '이번 달 주간보고' : '지난달 주간보고', wCur ? `${wCur.rate}%` : '-', wCur ? `${wCur.got} / ${wCur.need}건${wYearCur ? ` · 올해 ${wYearCur.rate}%` : ''}` : '')}
+            ${stat('이번 달 일간보고', curRate ? `${curRate.rate}%` : '-', curRate ? `${curRate.got} / ${Math.round(curRate.need * 10) / 10}건` : '')}
+            ${stat(wRates[wRates.length - 1].r ? '이번 달 주간보고' : '지난달 주간보고', wCur ? `${wCur.rate}%` : '-', wCur ? `${wCur.got} / ${wCur.need}건` : '')}
           </div>
           <div class="lg:columns-2 gap-3 [&>section]:break-inside-avoid [&>section]:mb-3">
           ${card('alert-octagon', '월별 이슈 발생 · 해결', `
@@ -11637,31 +11649,19 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <span class="w-10 shrink-0 text-right tabular-nums font-semibold text-slate-700">${t.total}</span>
             </div>`).join('')}`, '일정 관리의 국내출장·해외출장·외근 · 주말·예정 포함')}
           ${card('clipboard-check', '일간보고 제출률', `
-            ${yearBlock(dYears)}
             ${rates.map(x => `<div class="flex items-center gap-2 text-xs">
               <span class="w-9 shrink-0 font-semibold text-slate-600">${mLabel(x.ym)}</span>
               ${x.r ? bar(x.r.rate, rateColor(x.r.rate)) : '<div class="flex-1"></div>'}
               <span class="w-10 shrink-0 text-right tabular-nums text-slate-700">${x.r ? x.r.rate + '%' : '-'}</span>
             </div>`).join('')}
-            ${yrPerMember.length ? `<details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">팀원별 보기 (올해 · 이번 달)</summary>
-              <div class="mt-2 space-y-1.5">${yrPerMember.map(x => `<div class="flex items-center gap-2 text-xs">
-                <button type="button" onclick="openMemberMonth('${x.m.id}')" title="한 달 카드" class="w-16 shrink-0 truncate text-left font-semibold text-indigo-700 hover:underline">${escapeHtml(x.m.name)}</button>
-                ${x.y ? bar(x.y.rate, rateColor(x.y.rate), `올해 ${x.y.got}/${Math.round(x.y.need * 10) / 10}`) : '<div class="flex-1"></div>'}
-                <span class="w-32 shrink-0 text-right tabular-nums text-slate-600">올해 <b>${x.y ? x.y.rate + '%' : '-'}</b> <span class="text-slate-400">· 이번 달 ${x.r ? x.r.rate + '%' : '-'}</span></span>
-              </div>`).join('')}</div></details>` : ''}`, '근무일 기준 · 휴가 제외 · 보고 대상만 · 첫 일간보고부터')}
+            <details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">팀원별 보기 (월간 · 연간)</summary><div id="mm-daily" class="mt-2">${metricsMemberHtml('daily')}</div></details>`, '근무일 기준 · 휴가 제외 · 보고 대상만 · 첫 일간보고부터')}
           ${card('file-text', '주간보고 제출률', `
-            ${yearBlock(wYears)}
             ${wRates.map(x => `<div class="flex items-center gap-2 text-xs">
               <span class="w-9 shrink-0 font-semibold text-slate-600">${mLabel(x.ym)}</span>
               ${x.r ? bar(x.r.rate, rateColor(x.r.rate)) : '<div class="flex-1"></div>'}
               <span class="w-20 shrink-0 text-right tabular-nums text-slate-700">${x.r ? `${x.r.rate}% <span class="text-slate-400">(${x.r.got}/${x.r.need})</span>` : '-'}</span>
             </div>`).join('')}
-            ${wPerMember.length ? `<details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">팀원별 보기 (올해 · 6개월)</summary>
-              <div class="mt-2 space-y-1.5">${wPerMember.map(x => `<div class="flex items-center gap-2 text-xs">
-                <span class="w-16 shrink-0 truncate font-semibold text-slate-700">${escapeHtml(x.m.name)}</span>
-                ${x.y ? bar(x.y.rate, rateColor(x.y.rate), `올해 ${x.y.got}/${x.y.need}주`) : '<div class="flex-1"></div>'}
-                <span class="w-32 shrink-0 text-right tabular-nums text-slate-600">올해 <b>${x.y ? x.y.rate + '%' : '-'}</b> <span class="text-slate-400">· 6개월 ${x.r ? x.r.rate + '%' : '-'}</span></span>
-              </div>`).join('')}</div></details>` : ''}`, '월요일 기준 주 · 금 16:00 마감 지난 주만 · 휴가로 쉰 주 제외 · 첫 주간보고부터')}
+            <details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">팀원별 보기 (월간 · 연간)</summary><div id="mm-weekly" class="mt-2">${metricsMemberHtml('weekly')}</div></details>`, '월요일 기준 주 · 금 16:00 마감 지난 주만 · 휴가로 쉰 주 제외 · 첫 주간보고부터')}
           </div>
           <div class="flex justify-end pt-1"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">닫기</button></div>
         </div>`);
