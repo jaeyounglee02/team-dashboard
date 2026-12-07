@@ -268,7 +268,7 @@
     const RETRO_NOTE_MAX = 200;
     const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls', 'contacts', 'retros'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
-    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory', 'contactSort', 'navOpen', 'navClosed', 'upcomingRange'];
+    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory', 'poolView', 'contactSort', 'navOpen', 'navClosed', 'upcomingRange'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
     const AWAY_STATUSES = ['국내 출장 중', '해외 출장 중', '외근'];
     // SW 개발 관리 (팀원이 만든 라이브러리·SW + 재사용 기록)
@@ -604,6 +604,7 @@
       dailyFilterMember: '전체',
       memberFilterStatus: '전체',
       poolFilterCategory: '전체',
+      poolView: 'card',
       weeklyView: 'week',
       issueView: 'list'
     };
@@ -2704,7 +2705,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-145356';
+    const APP_VERSION = '20261207-150729';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4636,9 +4637,9 @@
         const dutyHtml = duties.length ? `<span class="flex flex-wrap gap-1" title="${escapeHtml(duties.join(', '))}">${duties.slice(0, 2).map(d => `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-semibold truncate max-w-[120px]">${escapeHtml(d)}</span>`).join('')}${duties.length > 2 ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[11px] font-semibold">+${duties.length - 2}</span>` : ''}</span>` : '<span class="text-slate-300">-</span>';
         const monthBtn = isAdmin() && !m.executive ? `<button type="button" onclick="event.stopPropagation(); openMemberMonth('${m.id}')" title="이번 달 출장·연차·보고·이슈 한눈에 (관리자)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 hover:border-indigo-200 text-[11px] font-semibold text-indigo-700 whitespace-nowrap"><i data-lucide="id-card" class="w-3 h-3"></i>한 달</button>` : '';
         const status = m.executive ? '<span class="text-slate-300">-</span>' : renderMemberStatusBadge(m.status);
-        // 이번 주 업무 부하 (관리자만, 업무 부하 표와 같은 점수·색)
+        // 이번 주 부하율 (관리자만, 업무 부하 표와 같은 %·색) + 출장·외근 일수
         const wk = isAdmin() && !m.executive ? workloadCell(m, ymd(weekMonday(parseYmd(TODAY)))) : null;
-        const load = wk ? `<button type="button" onclick="event.stopPropagation(); openWorkloadModal(0)" title="이번 주 업무 부하 — 출장·외근 ${wk.trip.size}일 · 프로젝트 ${wk.projs.length}건 · 이슈 ${wk.issues.length}건 (누르면 업무 부하 표)" class="inline-flex min-w-[2.25rem] justify-center px-2 py-0.5 rounded-md text-xs font-bold tabular-nums ${workloadColor(wk)}">${wk.off ? '휴' : wlNum(wk.score)}</button>` : '';
+        const load = wk ? `<button type="button" onclick="event.stopPropagation(); openWorkloadModal(0)" title="이번 주 부하율 — 프로젝트 ${wk.projs.length}건 · 이슈 ${wk.issues.length}건${wk.trip.size ? ` · 출장·외근 ${wk.trip.size}일(%에는 안 넣음)` : ''} (누르면 업무 부하 표)" class="inline-flex items-center gap-1 whitespace-nowrap"><span class="inline-flex min-w-[2.75rem] justify-center px-2 py-0.5 rounded-md text-xs font-bold tabular-nums ${workloadColor(wk)}">${wlPct(wk)}</span>${wk.trip.size ? `<span class="text-[11px] font-semibold text-purple-700">✈${wk.trip.size}</span>` : ''}</button>` : '';
         return { m, projects, mine, badges, away, dutyHtml, monthBtn, status, wk, load };
       });
       const visibleStatuses = statuses.filter(st => st === '전체' || st === currentFilter || workMembers().some(m => memberView(m).status === st));
@@ -4700,7 +4701,7 @@
               ${avatar(r.m, 'w-9 h-9 text-[11px] rounded-lg')}
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(r.m.name)} <span class="text-xs font-medium text-slate-400">${escapeHtml(r.m.role)}</span>${r.badges}</p>
-                <p class="text-[11px] text-slate-500 truncate">${r.away ? r.away + ' · ' : ''}프로젝트 ${r.projects.length} · 연차 ${memberLeaveDays(r.m)}일${r.wk ? ` · 부하 ${r.wk.off ? '휴' : wlNum(r.wk.score)}` : ''}</p>
+                <p class="text-[11px] text-slate-500 truncate">${r.away ? r.away + ' · ' : ''}프로젝트 ${r.projects.length} · 연차 ${memberLeaveDays(r.m)}일${r.wk ? ` · 부하 ${wlPct(r.wk)}${r.wk.trip.size ? ' ✈' + r.wk.trip.size : ''}` : ''}</p>
               </div>
               <div class="shrink-0 flex flex-col items-end gap-1">${r.status}${r.monthBtn}</div>
             </div>`).join('')}
@@ -5283,45 +5284,33 @@
       if (commit([{ op: 'upsert', collection: 'knowledgePool', item: { ...doc, pinned: !doc.pinned } }])) renderAll();
     }
 
+    function setPoolView(v) { state.poolView = v; saveUi(); renderAll(); }
+    // 수정일 짧게: 2026-12-07 → 12/7 (올해가 아니면 26/12/7)
+    function poolDateText(d) {
+      const v = String(d || '').slice(0, 10);
+      if (!DATE_RE.test(v)) return '';
+      return v.slice(0, 4) === TODAY.slice(0, 4) ? `${+v.slice(5, 7)}/${+v.slice(8)}` : `${v.slice(2, 4)}/${+v.slice(5, 7)}/${+v.slice(8)}`;
+    }
+
     function renderPool() {
       const q = (state.poolSearch || '').trim().toLowerCase();
-      const filtered = state.knowledgePool.filter(k => {
-        const matchCat = state.poolFilterCategory === '전체' || k.category === state.poolFilterCategory;
-        const matchQ = !q ||
-          k.title.toLowerCase().includes(q) ||
-          k.content.toLowerCase().includes(q) ||
-          (k.tags || []).some(t => t.toLowerCase().includes(q)) ||
-          (k.attachments || []).some(a => a.name.toLowerCase().includes(q));
-        return matchCat && matchQ;
-      }).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt.localeCompare(a.updatedAt));
+      const matchQ = k => !q ||
+        k.title.toLowerCase().includes(q) ||
+        k.content.toLowerCase().includes(q) ||
+        (k.tags || []).some(t => t.toLowerCase().includes(q)) ||
+        (k.attachments || []).some(a => a.name.toLowerCase().includes(q));
+      const searched = state.knowledgePool.filter(matchQ);
+      const filtered = searched.filter(k => state.poolFilterCategory === '전체' || k.category === state.poolFilterCategory)
+        .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt.localeCompare(a.updatedAt));
+      const view = state.poolView === 'list' ? 'list' : 'card';
+      const catCount = cat => cat === '전체' ? searched.length : searched.filter(k => k.category === cat).length;
+      const pinBtn = doc => `<button type="button" onclick="togglePoolPin('${doc.id}', event)" class="p-1 rounded-lg hover:bg-slate-100 shrink-0 ${doc.pinned ? 'text-amber-500' : 'text-slate-300'}" title="${doc.pinned ? '고정 풀기' : '상단 고정 (팀 현황 공지 칸 아래에도 보임)'}"><i data-lucide="pin" class="w-4 h-4"></i></button>`;
+      const clip = doc => (doc.attachments || []).length ? `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-semibold shrink-0" title="첨부 ${doc.attachments.length}개"><i data-lucide="paperclip" class="w-3 h-3"></i>${doc.attachments.length}</span>` : '';
+      const viewBtn = (id, icon, label) => `<button type="button" onclick="setPoolView('${id}')" title="${label}" aria-label="${label}" class="p-1.5 rounded-md ${view === id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}"><i data-lucide="${icon}" class="w-4 h-4"></i></button>`;
 
-      return `
-        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex flex-wrap gap-1.5">
-              ${POOL_CATEGORIES.map(cat => `
-                <button type="button" onclick="setPoolFilter('${cat}')"
-                  class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                    state.poolFilterCategory === cat
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }">${cat}</button>
-              `).join('')}
-            </div>
-            <div class="flex items-center gap-2">
-              <div class="relative flex-1 sm:w-56">
-                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                <input id="pool-search" type="text" value="${escapeHtml(state.poolSearch)}" oninput="onPoolSearchInput(this, event)" placeholder="제목, 태그, 본문 검색..." class="w-full pl-8 pr-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg bg-slate-50 focus:bg-white outline-none" />
-              </div>
-              <button type="button" onclick="openPoolEditModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition shrink-0">
-                <i data-lucide="plus" class="w-4 h-4"></i> 문서 등록
-              </button>
-            </div>
-          </div>
-        </div>
-
+      const cards = `
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          ${filtered.length ? filtered.map(doc => {
+          ${filtered.map(doc => {
             const author = getMember(doc.authorId);
             return `
               <div onclick="openPoolDetailModal('${doc.id}')" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-indigo-300 hover:shadow transition cursor-pointer flex flex-col justify-between gap-3">
@@ -5329,11 +5318,9 @@
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                       ${renderPoolCategoryBadge(doc.category)}
-                      <span class="text-[11px] text-slate-400">수정: ${doc.updatedAt}</span>
+                      <span class="text-[11px] text-slate-400">${poolDateText(doc.updatedAt)} 수정</span>
                     </div>
-                    <button type="button" onclick="togglePoolPin('${doc.id}', event)" class="p-1 rounded-lg hover:bg-slate-100 ${doc.pinned ? 'text-amber-500' : 'text-slate-300'}" title="상단 고정">
-                      <i data-lucide="pin" class="w-4 h-4"></i>
-                    </button>
+                    ${pinBtn(doc)}
                   </div>
                   <h4 class="text-sm font-bold text-slate-900 leading-snug">${escapeHtml(doc.title)}</h4>
                   <p class="text-xs text-slate-500 line-clamp-3 leading-relaxed">${escapeHtml(doc.content.replace(/#+ /g, ''))}</p>
@@ -5342,18 +5329,55 @@
                   <div class="flex flex-wrap gap-1">
                     ${(doc.tags || []).map(t => `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px]">#${escapeHtml(t)}</span>`).join('')}
                   </div>
-                  <span class="flex items-center gap-2 text-[11px] text-slate-400 shrink-0">
-                    ${(doc.attachments || []).length ? `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-semibold" title="첨부 ${doc.attachments.length}개"><i data-lucide="paperclip" class="w-3 h-3"></i>${doc.attachments.length}</span>` : ''}
-                    ${escapeHtml(author.name)}
-                  </span>
+                  <span class="flex items-center gap-2 text-[11px] text-slate-400 shrink-0">${clip(doc)}${escapeHtml(author.name)}</span>
                 </div>
+              </div>`;
+          }).join('')}
+        </div>`;
+
+      const rows = `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100">
+          ${filtered.map(doc => `
+            <div onclick="openPoolDetailModal('${doc.id}')" class="flex items-center gap-2.5 px-3 sm:px-4 py-2.5 hover:bg-slate-50 cursor-pointer min-w-0">
+              ${pinBtn(doc)}
+              <span class="hidden sm:inline-flex w-24 shrink-0">${renderPoolCategoryBadge(doc.category)}</span>
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(doc.title)}</p>
+                <p class="sm:hidden text-[11px] text-slate-400 truncate">${escapeHtml(doc.category)} · ${escapeHtml(getMember(doc.authorId).name)} · ${poolDateText(doc.updatedAt)}</p>
               </div>
-            `;
-          }).join('') : '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">검색 조건에 맞는 문서가 없습니다.</div>'}
+              <span class="hidden lg:flex gap-1 shrink-0 max-w-[240px] overflow-hidden">${(doc.tags || []).slice(0, 3).map(t => `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] whitespace-nowrap">#${escapeHtml(t)}</span>`).join('')}</span>
+              <span class="text-[11px]">${clip(doc)}</span>
+              <span class="hidden sm:block w-16 shrink-0 text-[11px] text-slate-500 truncate text-right">${escapeHtml(getMember(doc.authorId).name)}</span>
+              <span class="hidden sm:block w-14 shrink-0 text-[11px] text-slate-400 text-right">${poolDateText(doc.updatedAt)}</span>
+            </div>`).join('')}
+        </div>`;
+
+      return `
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-1.5">
+              ${POOL_CATEGORIES.map(cat => {
+                const n = catCount(cat);
+                const active = state.poolFilterCategory === cat;
+                return `<button type="button" onclick="setPoolFilter('${cat}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${active ? 'bg-indigo-600 text-white' : n ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-slate-50 text-slate-400 hover:bg-slate-100'}">${cat} <span class="${active ? 'opacity-80' : 'opacity-60'}">${n}</span></button>`;
+              }).join('')}
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="relative flex-1 sm:w-56">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input id="pool-search" type="text" value="${escapeHtml(state.poolSearch)}" oninput="onPoolSearchInput(this, event)" placeholder="제목, 태그, 본문 검색..." class="w-full pl-8 pr-3 py-1.5 text-xs sm:text-sm border border-slate-200 rounded-lg bg-slate-50 focus:bg-white outline-none" />
+              </div>
+              <div class="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200 shrink-0">${viewBtn('card', 'layout-grid', '카드로 보기')}${viewBtn('list', 'list', '목록으로 보기')}</div>
+              <button type="button" onclick="openPoolEditModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition shrink-0">
+                <i data-lucide="plus" class="w-4 h-4"></i> 문서 등록
+              </button>
+            </div>
+          </div>
         </div>
+
+        ${filtered.length ? (view === 'list' ? rows : cards) : '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">검색 조건에 맞는 문서가 없습니다.</div>'}
       `;
     }
-
     // =========================================================================
     // 9-1. 공지·NEWS
     // =========================================================================
@@ -11924,7 +11948,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     // 업무 부하 히트맵 (관리자): 팀원 × 주 — 출장·외근 일수 + 프로젝트 + 담당 이슈를 점수로
     // =========================================================================
     const WORKLOAD_TRIP_CATS = ['국내출장', '해외출장', '외근'];
-    const WORKLOAD_ISSUE_W = { '긴급': 2, '높음': 1.5, '보통': 1, '낮음': 0.5 };
+    // 부하율 % = 할 일(프로젝트·이슈) ÷ 기준(주 3, 휴가·공휴일만큼 줄임). 출장·외근은 %에 넣지 않고 ✈ 일수로 따로
+    const WORKLOAD_ISSUE_W = { '긴급': 1, '높음': 0.5, '보통': 0.3, '낮음': 0.2 };
+    const WORKLOAD_FULL = 3; // 근무일을 다 일하는 주에 이만큼이면 100%
     let workloadOffset = 0;
     function workloadCell(m, mon) {
       const fri = addDays(mon, 4), sun = addDays(mon, 6);
@@ -11951,8 +11977,12 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         if (!DATE_RE.test(op) || op > sun) return false;
         return issueOpen(i) || (DATE_RE.test(i.closedAt) && i.closedAt >= mon);
       });
-      const score = trip.size + projs.reduce((a, x) => a + x.w, 0) + issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 1), 0);
-      return { trip, workdays, leave, projs, issues, score, off: workdays > 0 && leave >= workdays };
+      const points = projs.reduce((a, x) => a + x.w, 0) + issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 0.3), 0);
+      const avail = Math.max(0, workdays - leave);
+      const off = avail <= 0; // 그 주 내내 휴가·공휴일
+      const base = off ? 0 : WORKLOAD_FULL * avail / 5;
+      const pct = off ? 0 : Math.round(points / base * 100);
+      return { trip, workdays, leave, avail, projs, issues, points, base, pct, off };
     }
     function workloadWeeks() {
       const cur = ymd(weekMonday(parseYmd(TODAY)));
@@ -11961,9 +11991,10 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
     function workloadColor(c) {
       if (c.off) return 'bg-slate-100 text-slate-400';
-      return c.score >= 8 ? 'bg-rose-500 text-white' : c.score >= 6 ? 'bg-orange-300 text-orange-950' : c.score >= 4 ? 'bg-amber-200 text-amber-900' : c.score >= 2 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-50 text-slate-400';
+      return c.pct >= 120 ? 'bg-rose-500 text-white' : c.pct >= 100 ? 'bg-orange-300 text-orange-950' : c.pct >= 80 ? 'bg-amber-200 text-amber-900' : c.pct >= 50 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-50 text-slate-400';
     }
     const wlNum = n => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+    const wlPct = c => (c.off ? '휴' : c.pct + '%');
     function openWorkloadModal(offset) {
       if (!isAdmin()) return;
       if (offset !== undefined) workloadOffset = offset;
@@ -11973,14 +12004,14 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const rows = members.map(m => ({ m, cells: weeks.map(w => workloadCell(m, w)) }));
       const ci = weeks.indexOf(cur);
       const now = ci >= 0 ? rows.map(r => ({ m: r.m, c: r.cells[ci] })) : [];
-      const busy = now.filter(x => !x.c.off && x.c.score >= 6).sort((a, b) => b.c.score - a.c.score);
-      const free = now.filter(x => !x.c.off && x.c.score < 2 && !x.c.trip.size);
+      const busy = now.filter(x => !x.c.off && x.c.pct >= 100).sort((a, b) => b.c.pct - a.c.pct);
+      const free = now.filter(x => !x.c.off && x.c.pct < 50 && !x.c.trip.size);
       const wl = w => `${+w.slice(5, 7)}/${+w.slice(8)}`;
       openModal('업무 부하 (팀원 × 주)', `
         <div class="space-y-3">
-          <p class="text-xs text-slate-500">한 칸 = 그 주의 바쁜 정도 점수입니다. <b>출장·외근 근무일 1점</b> + <b>진행 프로젝트</b>(주업무 1 · 보조 0.5, 단계 일정이 있으면 그 주에 걸친 것만) + <b>담당 이슈</b>(긴급 2 · 높음 1.5 · 보통 1 · 낮음 0.5). 칸을 누르면 내역이 보입니다.</p>
+          <p class="text-xs text-slate-500">한 칸 = 그 주의 <b>부하율</b>입니다. 할 일 = <b>진행 프로젝트</b>(주업무 1 · 보조 0.5, 단계 일정이 있으면 그 주에 걸친 것만) + <b>담당 이슈</b>(긴급 1 · 높음 0.5 · 보통 0.3 · 낮음 0.2). <b>${WORKLOAD_FULL}이면 100%</b>이고, 휴가·공휴일이 낀 주는 기준을 그만큼 줄입니다. 출장·외근은 %에 넣지 않고 <b>✈일수</b>로 따로 보여 줍니다. 칸을 누르면 내역이 보입니다.</p>
           ${ci >= 0 ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-            <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-100"><p class="font-semibold text-rose-700 mb-0.5">이번 주 바쁜 사람</p><p class="text-slate-700">${busy.length ? busy.map(x => `${escapeHtml(x.m.name)} <b>${wlNum(x.c.score)}</b>`).join(' · ') : '없음'}</p></div>
+            <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-100"><p class="font-semibold text-rose-700 mb-0.5">이번 주 바쁜 사람</p><p class="text-slate-700">${busy.length ? busy.map(x => `${escapeHtml(x.m.name)} <b>${x.c.pct}%</b>${x.c.trip.size ? ` ✈${x.c.trip.size}` : ''}`).join(' · ') : '없음'}</p></div>
             <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100"><p class="font-semibold text-emerald-700 mb-0.5">이번 주 여유 있는 사람</p><p class="text-slate-700">${free.length ? free.map(x => escapeHtml(x.m.name)).join(' · ') : '없음'}</p></div>
           </div>` : ''}
           <div class="flex items-center justify-between gap-2">
@@ -11993,13 +12024,13 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <thead><tr><th class="sticky left-0 bg-white text-left font-semibold text-slate-400 pr-1 min-w-[4rem]">팀원</th>${weeks.map(w => `<th class="font-semibold tabular-nums ${w === cur ? 'text-indigo-700' : 'text-slate-400'} min-w-[2.6rem]">${wl(w)}${w === cur ? '<br><span class="text-[9px]">이번 주</span>' : ''}</th>`).join('')}</tr></thead>
               <tbody>${rows.map(r => `<tr>
                 <td class="sticky left-0 bg-white pr-1"><button type="button" onclick="openMemberMonth('${r.m.id}')" title="한 달 카드" class="font-semibold text-slate-700 hover:text-indigo-700 truncate max-w-[5rem] text-left">${escapeHtml(r.m.name)}</button></td>
-                ${r.cells.map((c, k) => `<td class="p-0"><button type="button" onclick="workloadDetail('${r.m.id}', '${weeks[k]}')" class="w-full h-9 rounded-md font-bold tabular-nums ${workloadColor(c)} ${weeks[k] === cur ? 'ring-2 ring-indigo-300' : ''} hover:opacity-80">${c.off ? '휴' : wlNum(c.score)}${!c.off && c.trip.size ? '<span class="block text-[9px] font-semibold leading-none -mt-0.5">✈' + c.trip.size + '</span>' : ''}</button></td>`).join('')}
+                ${r.cells.map((c, k) => `<td class="p-0"><button type="button" onclick="workloadDetail('${r.m.id}', '${weeks[k]}')" class="w-full h-9 rounded-md font-bold tabular-nums ${workloadColor(c)} ${weeks[k] === cur ? 'ring-2 ring-indigo-300' : ''} hover:opacity-80">${wlPct(c)}${!c.off && c.trip.size ? '<span class="block text-[9px] font-semibold leading-none -mt-0.5">✈' + c.trip.size + '</span>' : ''}</button></td>`).join('')}
               </tr>`).join('')}</tbody>
             </table>
           </div>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-            ${[['bg-slate-50 border border-slate-200', '0~2 여유'], ['bg-emerald-100', '2~4'], ['bg-amber-200', '4~6'], ['bg-orange-300', '6~8 바쁨'], ['bg-rose-500', '8 이상 과부하'], ['bg-slate-100', '휴 = 그 주 내내 휴가']].map(([c, l]) => `<span class="inline-flex items-center gap-1"><i class="w-3 h-3 rounded ${c} inline-block"></i>${l}</span>`).join('')}
-            <span>✈N = 출장·외근 일수</span>
+            ${[['bg-slate-50 border border-slate-200', '50% 미만 여유'], ['bg-emerald-100', '50~80% 적당'], ['bg-amber-200', '80~100% 꽉 참'], ['bg-orange-300', '100~120% 넘침'], ['bg-rose-500', '120% 이상 과부하'], ['bg-slate-100', '휴 = 그 주 내내 휴가·공휴일']].map(([c, l]) => `<span class="inline-flex items-center gap-1"><i class="w-3 h-3 rounded ${c} inline-block"></i>${l}</span>`).join('')}
+            <span>✈N = 출장·외근 일수 (%에는 안 넣음)</span>
           </div>
           <div id="wl-detail" class="rounded-xl bg-slate-50 border border-slate-100 p-3 text-xs text-slate-400">칸을 누르면 그 사람의 그 주 내역이 여기에 나옵니다.</div>
           <div class="flex justify-end"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">닫기</button></div>
@@ -12015,10 +12046,10 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const li = t => `<li class="truncate">${t}</li>`;
       el.className = 'rounded-xl bg-white border border-indigo-200 p-3 text-xs text-slate-700 space-y-2';
       el.innerHTML = `
-        <p class="font-bold text-slate-900">${escapeHtml(m.name)} · ${+mon.slice(5, 7)}/${+mon.slice(8)} 주 <span class="ml-1 px-1.5 py-0.5 rounded ${workloadColor(c)}">${c.off ? '휴가' : wlNum(c.score) + '점'}</span>${c.leave ? ` <span class="text-slate-500 font-normal">· 휴가 ${wlNum(c.leave)}일</span>` : ''}</p>
-        <div><p class="font-semibold text-slate-500">✈ 출장·외근 ${days.length}일 <span class="font-normal">(+${days.length})</span></p>${days.length ? `<ul class="pl-3 list-disc">${days.map(([d, k]) => li(`${+d.slice(5, 7)}/${+d.slice(8)} ${escapeHtml(k)}`)).join('')}</ul>` : ''}</div>
+        <p class="font-bold text-slate-900">${escapeHtml(m.name)} · ${+mon.slice(5, 7)}/${+mon.slice(8)} 주 <span class="ml-1 px-1.5 py-0.5 rounded ${workloadColor(c)}">${c.off ? '휴' : c.pct + '%'}</span>${c.off ? '' : ` <span class="text-slate-500 font-normal">· 할 일 ${wlNum(c.points)} ÷ 기준 ${wlNum(c.base)}</span>`}${c.leave ? ` <span class="text-slate-500 font-normal">· 휴가 ${wlNum(c.leave)}일</span>` : ''}</p>
         <div><p class="font-semibold text-slate-500">📁 프로젝트 ${c.projs.length}건 <span class="font-normal">(+${wlNum(c.projs.reduce((a, x) => a + x.w, 0))})</span></p>${c.projs.length ? `<ul class="pl-3 list-disc">${c.projs.map(x => li(`${escapeHtml(x.p.title)} <span class="text-slate-400">· ${x.main ? '주업무' : '보조'}${x.phase ? ' · ' + escapeHtml(x.phase) : ''}</span>`)).join('')}</ul>` : ''}</div>
-        <div><p class="font-semibold text-slate-500">🐞 담당 이슈 ${c.issues.length}건 <span class="font-normal">(+${wlNum(c.issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 1), 0))})</span></p>${c.issues.length ? `<ul class="pl-3 list-disc">${c.issues.map(i => li(`[${escapeHtml(i.severity)}] ${escapeHtml(i.title)} <span class="text-slate-400">· ${escapeHtml(i.status)}</span>`)).join('')}</ul>` : ''}</div>`;
+        <div><p class="font-semibold text-slate-500">🐞 담당 이슈 ${c.issues.length}건 <span class="font-normal">(+${wlNum(c.issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 0.3), 0))})</span></p>${c.issues.length ? `<ul class="pl-3 list-disc">${c.issues.map(i => li(`[${escapeHtml(i.severity)}] ${escapeHtml(i.title)} <span class="text-slate-400">· ${escapeHtml(i.status)}</span>`)).join('')}</ul>` : ''}</div>
+        <div><p class="font-semibold text-slate-500">✈ 출장·외근 ${days.length}일 <span class="font-normal">(부하율에는 안 넣음)</span></p>${days.length ? `<ul class="pl-3 list-disc">${days.map(([d, k]) => li(`${+d.slice(5, 7)}/${+d.slice(8)} ${escapeHtml(k)}`)).join('')}</ul>` : ''}</div>`;
     }
 
     // =========================================================================
