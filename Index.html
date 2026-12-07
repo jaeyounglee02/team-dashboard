@@ -263,6 +263,7 @@
     const API_KEY_STORAGE = 'teamhub_api_key_v1';
     const AUTO_REFRESH_MS = 60000;
 
+    const POLL_COMMENT_MAX = 300; // 투표 의견 글자 수 (Code.gs와 같게)
     const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls', 'contacts'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
     const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory', 'contactSort'];
@@ -1081,8 +1082,16 @@
             if (v.length) votes[k] = p.multi === true ? v : v.slice(0, 1);
           });
         }
+        const comments = {};
+        if (p.comments && typeof p.comments === 'object' && !Array.isArray(p.comments)) {
+          Object.keys(p.comments).forEach(k => {
+            if (!ID_RE.test(k) || k === '__proto__') return;
+            const t = str(p.comments[k]).trim().slice(0, POLL_COMMENT_MAX);
+            if (t) comments[k] = t;
+          });
+        }
         return {
-          id: p.id, title: str(p.title).slice(0, 150), desc: str(p.desc).slice(0, 1000), options, votes,
+          id: p.id, title: str(p.title).slice(0, 150), desc: str(p.desc).slice(0, 1000), options, votes, comments,
           multi: p.multi === true, anonymous: p.anonymous === true, showBefore: p.showBefore === true, closed: p.closed === true,
           endDate: dateOr(p.endDate), authorId: idOr(p.authorId), date: dateOr(p.date), updatedAt: dateOr(p.updatedAt)
         };
@@ -2580,7 +2589,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261204-201040';
+    const APP_VERSION = '20261207-093616';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5119,6 +5128,20 @@
     function setNoticeView(v) { noticeView = v; renderAll(); }
     function setPollFilter(f) { pollFilter = f; renderAll(); }
     function pollEnded(p) { return p.closed || (!!p.endDate && p.endDate < TODAY); }
+    // '기타'·'직접 입력' 같은 선택지를 고르면 의견을 꼭 쓰게 함
+    function pollOptionNeedsText(o) { return /^\s*(기타|그\s*외|직접\s*(입력|쓰기)|other)/i.test(o.text || ''); }
+    function myPollComment(p) { const me = myMemberId(); return (me && p.comments && p.comments[me]) || ''; }
+    function pollFormChange(form, id) {
+      const p = (state.polls || []).find(x => x.id === id);
+      const box = form.querySelector('textarea[name="comment"]');
+      if (!p || !box) return;
+      const picked = [...form.querySelectorAll('input[name="opt"]:checked')].map(x => x.value);
+      const need = p.options.some(o => picked.includes(o.id) && pollOptionNeedsText(o));
+      box.placeholder = need ? `'기타'를 골랐습니다. 어떤 의견인지 써 주세요. (필수)` : '의견 남기기 (선택)';
+      box.classList.toggle('border-amber-400', need);
+      box.classList.toggle('bg-amber-50', need);
+      box.classList.toggle('border-slate-200', !need);
+    }
     function myPollVote(p) { const me = myMemberId(); return (me && p.votes[me]) || []; }
     function pollCanManage(p) { return isAdmin() || (!!myMemberId() && p.authorId === myMemberId()); }
     function pendingPolls() {
@@ -5190,6 +5213,18 @@
       const maxCount = Math.max(0, ...p.options.map(o => counts[o.id].length));
       const names = ids => ids.map(id => escapeHtml(getMember(id).name)).join(', ');
       const missing = state.members.filter(m => !p.votes[m.id]).map(m => m.id);
+      const myComment = myPollComment(p);
+      const needNow = p.options.some(o => mine.includes(o.id) && pollOptionNeedsText(o));
+      const comments = Object.entries(p.comments || {}).filter(([, t]) => t);
+      const optText = oid => { const o = p.options.find(x => x.id === oid); return o ? o.text : ''; };
+      const commentRows = comments.length ? `
+        <div class="mt-3 rounded-xl bg-slate-50 border border-slate-100 p-3">
+          <p class="text-[11px] font-semibold text-slate-500 mb-1.5 flex items-center gap-1"><i data-lucide="message-square-text" class="w-3.5 h-3.5"></i>의견 ${comments.length}</p>
+          <div class="space-y-1.5">${comments.map(([m, t]) => {
+            const picks = (p.votes[m] || []).map(optText).filter(Boolean).join(', ');
+            return `<div class="text-xs text-slate-700 break-words"><span class="font-semibold ${m === me ? 'text-indigo-700' : 'text-slate-800'}">${p.anonymous ? (m === me ? '나' : '익명') : escapeHtml(getMember(m).name)}</span>${!p.anonymous && picks ? `<span class="text-slate-400"> · ${escapeHtml(picks)}</span>` : ''}<span class="text-slate-400"> : </span><span class="whitespace-pre-line">${escapeHtml(t)}</span></div>`;
+          }).join('')}</div>
+        </div>` : '';
       const dLeft = p.endDate ? daysUntil(p.endDate) : null;
       const pending = !ended && !!me && !voted;
       const marks = [
@@ -5240,23 +5275,25 @@
           </div>
           <p class="text-xs text-slate-500 mt-1">${escapeHtml(getMember(p.authorId).name)} · ${p.date ? shortDate(p.date) : ''}${p.desc ? ' · ' : ''}<span class="whitespace-pre-line">${escapeHtml(p.desc)}</span></p>
           ${showForm ? `
-            <form onsubmit="votePoll(event, '${p.id}')" class="mt-3 space-y-2">
+            <form onsubmit="votePoll(event, '${p.id}')" onchange="pollFormChange(this, '${p.id}')" class="mt-3 space-y-2">
               ${formRows}
+              <textarea name="comment" rows="2" maxlength="${POLL_COMMENT_MAX}" placeholder="${needNow ? `'기타'를 골랐습니다. 어떤 의견인지 써 주세요. (필수)` : '의견 남기기 (선택)'}" class="w-full border ${needNow ? 'border-amber-400 bg-amber-50' : 'border-slate-200'} rounded-lg px-3 py-2 text-sm">${escapeHtml(myComment)}</textarea>
               <div class="flex items-center justify-between gap-2 pt-1">
                 <p class="text-[11px] text-slate-400">${p.multi ? '여러 개 고를 수 있습니다 · ' : ''}${showResult && !editing ? '' : '투표하면 결과가 보입니다 · '}${voters.length}/${total}명 참여</p>
                 <div class="flex gap-1.5">
-                  ${editing ? `<button type="button" onclick="pollEditing.delete('${p.id}'); renderAll()" class="px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">취소</button>` : ''}
-                  <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">${editing ? '표 바꾸기' : '투표하기'}</button>
+                  ${editing ? `<button type="button" onclick="pollEditing.delete('${p.id}'); renderAll()" class="px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100 whitespace-nowrap">취소</button>` : ''}
+                  <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold whitespace-nowrap">${editing ? '표 바꾸기' : '투표하기'}</button>
                 </div>
               </div>
             </form>` : ''}
-          ${!showForm && showResult ? `<div class="mt-3 space-y-2.5">${resultRows}</div>` : ''}
+          ${!showForm && showResult ? `<div class="mt-3 space-y-2.5">${resultRows}</div>${commentRows}` : ''}
+          ${!showForm && !showResult && myComment ? `<p class="mt-3 text-xs text-slate-500 break-words"><span class="font-semibold text-indigo-700">내 의견</span> : ${escapeHtml(myComment)}</p>` : ''}
           ${!showForm && !showResult && !me ? '<p class="mt-3 text-xs text-slate-400">로그인한 팀원만 투표할 수 있습니다.</p>' : ''}
           ${!showForm ? `
             <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
               <p class="text-slate-500">${voters.length}/${total}명 참여${!p.anonymous && missing.length && !ended ? ` · <span class="text-amber-600 font-semibold">미참여: ${names(missing)}</span>` : ''}</p>
               <div class="flex gap-1">
-                ${!ended && voted ? `<button type="button" onclick="pollEditing.add('${p.id}'); renderAll()" class="px-2.5 py-1 rounded-lg font-medium text-slate-600 hover:bg-slate-100">표 바꾸기</button>` : ''}
+                ${!ended && voted ? `<button type="button" onclick="pollEditing.add('${p.id}'); renderAll()" class="px-2.5 py-1 rounded-lg font-medium text-slate-600 hover:bg-slate-100">표·의견 바꾸기</button>` : ''}
                 ${manage}
               </div>
             </div>` : manage ? `<div class="mt-2 flex justify-end gap-1 text-xs">${manage}</div>` : ''}
@@ -5271,9 +5308,18 @@
       if (pollEnded(p)) return showToast('마감된 투표입니다.', 'error');
       const picked = [...e.target.querySelectorAll('input[name="opt"]:checked')].map(x => x.value);
       if (!picked.length) return showToast('하나 이상 고르세요.', 'error');
+      const comment = String((e.target.querySelector('textarea[name="comment"]') || {}).value || '').trim().slice(0, POLL_COMMENT_MAX);
+      const need = p.options.find(o => picked.includes(o.id) && pollOptionNeedsText(o));
+      if (need && !comment) {
+        const box = e.target.querySelector('textarea[name="comment"]');
+        if (box) box.focus();
+        return showToast(`'${need.text}'를 골랐다면 의견을 써 주세요.`, 'error');
+      }
       const changed = myPollVote(p).length > 0;
       const item = clone(p);
       item.votes[me] = p.multi ? picked : picked.slice(0, 1);
+      item.comments = { ...(p.comments || {}) };
+      if (comment) item.comments[me] = comment; else delete item.comments[me];
       if (!commit([{ op: 'upsert', collection: 'polls', item }])) return;
       pollEditing.delete(id);
       renderAll();
@@ -5341,6 +5387,7 @@
             <label class="block text-xs font-semibold text-slate-600 mb-1">선택지 * <span class="font-normal text-slate-400">(2개 이상)</span></label>
             <div id="poll-opts" class="space-y-1.5">${opts.map(pollOptionRow).join('')}</div>
             <button type="button" onclick="addPollOption()" class="mt-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-800">+ 선택지 추가</button>
+            <p class="text-[11px] text-slate-400 mt-1">누구나 투표할 때 의견을 남길 수 있습니다. '기타'로 시작하는 선택지를 고르면 의견을 꼭 써야 합니다.</p>
             ${hasVotes ? '<p class="text-[11px] text-amber-600 mt-1">이미 투표한 사람이 있습니다. 선택지를 빼면 그 선택지에 들어간 표도 사라집니다.</p>' : ''}
           </div>
           <div>
@@ -5384,6 +5431,7 @@
         title: fd.get('title').trim(),
         desc: (fd.get('desc') || '').trim(),
         options, votes, multi,
+        comments: prev ? clone(prev.comments || {}) : {},
         anonymous: fd.get('anonymous') === 'on',
         showBefore: fd.get('showBefore') === 'on',
         closed: prev ? prev.closed : false,
@@ -9670,6 +9718,57 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       state.contacts.forEach(co => (co.cats || []).forEach(c => count.set(c, (count.get(c) || 0) + 1)));
       return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'));
     }
+    // --- 품목 카테고리 정리 (관리자): 이름 바꾸기 / 다른 카테고리로 합치기 / 지우기 → 붙은 회사 전체에 한 번에 ---
+    function openContactCatManager() {
+      if (!isAdmin()) return showToast('품목 정리는 관리자만 할 수 있습니다.', 'error');
+      const cats = contactCatsAll().filter(([, n]) => n > 0);
+      openModal('품목 카테고리 정리', `
+        <div class="space-y-3">
+          <p class="text-xs text-slate-500">이름을 고치고 <b>바꾸기</b>를 누르면 그 카테고리가 붙은 <b>회사 전체</b>가 한 번에 바뀝니다. 이미 있는 이름으로 바꾸면 두 카테고리가 하나로 합쳐집니다. 오타 정리용입니다.</p>
+          ${cats.length ? `<datalist id="cat-names">${cats.map(([c]) => `<option value="${escapeHtml(c)}"></option>`).join('')}</datalist>
+          <div class="space-y-1.5">${cats.map(([c, n]) => `
+            <div data-cat="${escapeHtml(c)}" class="flex flex-wrap sm:flex-nowrap items-center gap-2 p-2 rounded-xl border border-slate-200">
+              <div class="flex items-center gap-2 basis-full sm:basis-auto min-w-0"><span class="flex-1 sm:flex-none sm:w-28 min-w-0 truncate text-xs font-semibold text-slate-700" title="${escapeHtml(c)}">${escapeHtml(c)}</span>
+              <span class="shrink-0 sm:w-10 text-[11px] text-slate-400">${n}곳</span></div>
+              <input value="${escapeHtml(c)}" maxlength="20" list="cat-names" aria-label="새 이름" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.nextElementSibling.click(); }" class="flex-1 min-w-0 border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm" />
+              <button type="button" onclick="renameContactCat(this.closest('[data-cat]').dataset.cat, this.previousElementSibling.value)" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">바꾸기</button>
+              <button type="button" onclick="renameContactCat(this.closest('[data-cat]').dataset.cat, '')" title="모든 회사에서 이 카테고리 빼기" class="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+            </div>`).join('')}</div>` : '<p class="text-xs text-slate-400">회사에 붙은 카테고리가 없습니다.</p>'}
+          <div class="flex justify-end"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">닫기</button></div>
+        </div>`);
+    }
+    function renameContactCat(oldName, newName) {
+      if (!isAdmin()) return;
+      const to = String(newName || '').replace(/\s+/g, ' ').trim().slice(0, 20);
+      if (to === oldName) return showToast('바꿀 이름을 넣어 주세요.', 'info');
+      const hit = state.contacts.filter(co => (co.cats || []).includes(oldName));
+      if (!hit.length) return showToast('이 카테고리가 붙은 회사가 없습니다.', 'info');
+      const exists = to && state.contacts.some(co => (co.cats || []).some(c => c !== oldName && c.toLowerCase() === to.toLowerCase()));
+      const canon = exists ? state.contacts.flatMap(co => co.cats || []).find(c => c !== oldName && c.toLowerCase() === to.toLowerCase()) : to;
+      askConfirm({
+        title: to ? (exists ? '카테고리 합치기' : '카테고리 이름 바꾸기') : '카테고리 빼기',
+        message: to
+          ? `"${oldName}" → "${canon}"\n회사 ${hit.length}곳의 품목 카테고리를 바꿉니다.${exists ? `\n이미 있는 "${canon}"와 합쳐집니다.` : ''}\n\n${hit.slice(0, 8).map(co => '· ' + co.name).join('\n')}${hit.length > 8 ? `\n외 ${hit.length - 8}곳` : ''}`
+          : `"${oldName}"을(를) 회사 ${hit.length}곳에서 뺍니다.\n\n${hit.slice(0, 8).map(co => '· ' + co.name).join('\n')}${hit.length > 8 ? `\n외 ${hit.length - 8}곳` : ''}`,
+        confirmLabel: to ? '바꾸기' : '빼기',
+        onConfirm: () => {
+          const me = myMemberId();
+          const ops = hit.map(co => {
+            const next = clone(co);
+            const seen = new Set();
+            next.cats = (co.cats || []).map(c => (c === oldName ? canon : c)).filter(c => c && !seen.has(c.toLowerCase()) && seen.add(c.toLowerCase()));
+            next.updatedBy = me; next.updatedAt = TODAY;
+            return { op: 'upsert', collection: 'contacts', item: next, position: 'end' };
+          });
+          if (!commit(ops)) return;
+          if (state.contactFilter.cat === oldName) state.contactFilter = { ...state.contactFilter, cat: canon || '' };
+          renderAll();
+          openContactCatManager();
+          showToast(to ? `회사 ${hit.length}곳의 "${oldName}"을(를) "${canon}"(으)로 바꿨습니다.` : `회사 ${hit.length}곳에서 "${oldName}"을(를) 뺐습니다.`, 'success');
+        },
+        onCancel: openContactCatManager
+      });
+    }
     function contactSearchText(co) {
       return [co.name, co.kind, ...(co.cats || []), co.phone, co.address, co.note, issueSiteName(co.siteId),
         ...(co.people || []).flatMap(p => [p.name, p.dept, p.title, p.mobile, p.phone, p.email, p.note])].join(' ').toLowerCase();
@@ -9768,6 +9867,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-[11px] font-semibold text-slate-400 mr-0.5">품목</span>
               ${cats.map(([c, n]) => `<button type="button" data-cat="${escapeHtml(c)}" onclick="setContactFilter('cat', state.contactFilter.cat === this.dataset.cat ? '' : this.dataset.cat)" class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${f.cat === c ? 'bg-indigo-600 text-white border-transparent' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">${escapeHtml(c)} <span class="opacity-70">${n}</span></button>`).join('')}
+              ${isAdmin() ? `<button type="button" onclick="openContactCatManager()" title="카테고리 이름 바꾸기·합치기·지우기 (관리자)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border border-dashed border-slate-300 text-slate-500 hover:text-indigo-700 hover:border-indigo-300"><i data-lucide="pencil" class="w-3 h-3"></i>품목 정리</button>` : ''}
               <span class="text-xs text-slate-400 ml-1">회사 ${list.length}곳 · 담당자 ${people}명</span>
             </div>` : ''}
           </div>
