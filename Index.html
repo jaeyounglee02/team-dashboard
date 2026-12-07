@@ -2708,7 +2708,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-184140';
+    const APP_VERSION = '20261207-184955';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -10322,7 +10322,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           <p class="text-[11px] font-semibold text-slate-500 mb-1.5 flex items-center gap-1"><i data-lucide="contact" class="w-3.5 h-3.5"></i>${title} (명함첩)</p>
           ${rows.length ? rows.map(({ co, p }) => `
             <button type="button" onclick="openContactModal('${co.id}')" class="block w-full text-left py-0.5 hover:text-indigo-700">
-              ${p.main ? '<span class="text-amber-500">★</span>' : ''}<b>${escapeHtml(p.name)}</b> <span class="text-xs text-slate-500">${escapeHtml([p.title, co.name].filter(Boolean).join(' · '))}</span>${p.mobile || p.phone ? ` <span class="text-xs text-slate-700">· ${escapeHtml(p.mobile || p.phone)}</span>` : ''}
+              ${contactRoleBadge(p)}<b>${escapeHtml(p.name)}</b> <span class="text-xs text-slate-500">${escapeHtml([p.title, co.name].filter(Boolean).join(' · '))}</span>${p.mobile || p.phone ? ` <span class="text-xs text-slate-700">· ${escapeHtml(p.mobile || p.phone)}</span>` : ''}
             </button>`).join('') : companies.map(co => `<button type="button" onclick="openContactModal('${co.id}')" class="text-xs text-indigo-600 hover:underline">${escapeHtml(co.name)} (담당자 없음)</button>`).join(' ')}
         </div>`;
     }
@@ -10377,6 +10377,13 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         </div>`;
     }
     // 목록에 보일 담당자: 주 담당 → 일반 (이전 담당은 명함 창에서만, 단 검색어가 그 사람에 맞으면 보임)
+    // 담당 표시: 주 담당은 채운 네모 '주', 나머지 현재 담당은 테두리 네모 '부' (이전 담당은 따로 '이전' 표시)
+    function contactRoleBadge(p) {
+      if (p.former) return '';
+      return p.main
+        ? '<span title="주 담당" class="inline-flex items-center justify-center w-4 h-4 rounded bg-amber-500 text-white text-[10px] font-bold leading-none align-[1px] mr-1">주</span>'
+        : '<span title="부 담당" class="inline-flex items-center justify-center w-4 h-4 rounded border border-slate-300 text-slate-500 text-[10px] font-bold leading-none align-[1px] mr-1">부</span>';
+    }
     function contactListPeople(co) {
       const q = (state.contactFilter.q || '').trim().toLowerCase();
       const hitP = p => q && [p.name, p.dept, p.title, p.mobile, p.phone, p.email, p.note].join(' ').toLowerCase().includes(q);
@@ -10386,7 +10393,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (!list.length) return `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">${state.contacts.length ? '조건에 맞는 회사가 없습니다.' : '아직 등록된 명함이 없습니다. [회사 등록]으로 시작하세요.'}</div>`;
       const V = 'border-r border-slate-200/70';
       const former = p => p.former ? ' <span class="px-1 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-semibold">이전</span>' : '';
-      const who = p => `${p.main ? '<span class="text-amber-500" title="주 담당">★</span> ' : ''}<b class="text-slate-900">${escapeHtml(p.name || '(이름 없음)')}</b>`;
+      const who = p => `${contactRoleBadge(p)}<b class="text-slate-900">${escapeHtml(p.name || '(이름 없음)')}</b>`;
       const sub = p => escapeHtml(p.title || p.dept || '');
       const card = p => p.photo ? ' <span title="명함 사진 있음">🪪</span>' : '';
       const telOf = (co, p) => (p && (p.mobile || p.phone)) || co.phone || '';
@@ -10468,7 +10475,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                 <div class="flex gap-3 p-3 rounded-xl border ${p.main ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200'} ${p.former ? 'opacity-60' : ''}">
                   ${p.photo ? `<button type="button" onclick="openInlinePhoto('${p.photo}')" title="명함 크게 보기" class="shrink-0">${contactPhotoThumb(p, 'w-28 h-[4.25rem]')}</button>` : contactPhotoThumb(p, 'w-28 h-[4.25rem]')}
                   <div class="min-w-0 flex-1 space-y-0.5">
-                    <p class="text-sm font-bold text-slate-900">${p.main ? '<span class="text-amber-500">★</span> ' : ''}${escapeHtml(p.name || '(이름 없음)')} <span class="text-xs font-normal text-slate-500">${escapeHtml([p.dept, p.title].filter(Boolean).join(' · '))}</span>${p.former ? ' <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-semibold">이전 담당</span>' : ''}</p>
+                    <p class="text-sm font-bold text-slate-900">${contactRoleBadge(p)}${escapeHtml(p.name || '(이름 없음)')} <span class="text-xs font-normal text-slate-500">${escapeHtml([p.dept, p.title].filter(Boolean).join(' · '))}</span>${p.former ? ' <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-semibold">이전 담당</span>' : ''}</p>
                     ${p.mobile ? `<p class="text-xs"><span class="text-slate-400">휴대폰</span> ${tel(p.mobile)}</p>` : ''}
                     ${p.phone ? `<p class="text-xs"><span class="text-slate-400">전화</span> ${tel(p.phone)}</p>` : ''}
                     ${p.email ? `<p class="text-xs"><span class="text-slate-400">이메일</span> <a href="mailto:${escapeHtml(p.email)}" class="text-indigo-700 hover:underline break-all">${escapeHtml(p.email)}</a></p>` : ''}
@@ -10489,7 +10496,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             </div>
           </div>
         </div>`);
-      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-3xl');
+      // 명함 창은 기본 너비(max-w-xl) 그대로: 넓으면 오른쪽이 비어 보임
     }
 
     // --- 회사 등록·수정 (담당자 여러 명을 한 화면에서) ---
@@ -10589,7 +10596,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
-            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" ${p.main ? 'checked' : ''} onchange="contactSetMain(${i}, this.checked)" class="rounded text-amber-500" />★ 주 담당</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" ${p.main ? 'checked' : ''} onchange="contactSetMain(${i}, this.checked)" class="rounded text-amber-500" />주 담당</label>
             <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" ${p.former ? 'checked' : ''} onchange="contactDraft.people[${i}].former = this.checked; if (this.checked) contactDraft.people[${i}].main = false; renderContactPeople()" class="rounded text-slate-500" />이전 담당 (퇴사·변경)</label>
             <button type="button" onclick="contactRemovePerson(${i})" class="ml-auto text-rose-500 hover:text-rose-700 font-semibold">담당자 빼기</button>
           </div>
