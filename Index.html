@@ -2705,7 +2705,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-155933';
+    const APP_VERSION = '20261207-160954';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3677,6 +3677,19 @@
       const statusHtml = statusRows.map(r => `
           <div class="flex items-start gap-2"><span class="px-2 py-0.5 rounded-full ${r.list.length ? STATUS_STYLE[r.st] : 'bg-slate-100 text-slate-400'} font-semibold w-24 text-center shrink-0 whitespace-nowrap">${statusShort(r.st)} ${r.list.length}</span><div style="word-break:keep-all" class="min-w-0 flex-1 pt-0.5 ${r.list.length ? 'text-slate-700' : 'text-slate-300'}">${!r.list.length ? '-' : AWAY_STATUSES.includes(r.st) ? `<div class="space-y-1">${r.list.map(awayLine).join('')}</div>` : r.list.map(m => `<span class="${r.st === '본사' ? 'text-slate-500' : 'font-semibold text-slate-800'}">${escapeHtml(m.name)}</span>`).join(', ')}</div></div>
         `).join('');
+      // 일정 카드 안 '자리 비움': 출장·외근·휴가인 사람만 (본사는 인원수만)
+      const offRows = statusRows.filter(r => r.st !== '본사');
+      const offCount = offRows.reduce((a, r) => a + r.list.length, 0);
+      const hqCount = workMembers().filter(m => statusToday(m) === '본사').length;
+      const awayStrip = `
+            <div class="mt-3 px-3 py-2.5 rounded-xl ${offCount ? 'bg-purple-50/60 border border-purple-100' : 'bg-slate-50 border border-slate-100'} text-xs space-y-1.5">
+              <div class="flex items-center gap-2">
+                <i data-lucide="users" class="w-3.5 h-3.5 ${offCount ? 'text-purple-600' : 'text-slate-400'}"></i>
+                <span class="font-bold ${offCount ? 'text-purple-800' : 'text-slate-500'}">자리 비움 ${offCount ? offCount + '명' : '없음'}</span>
+                <button type="button" onclick="setActiveTab('members')" class="ml-auto text-[11px] text-slate-400 hover:text-indigo-700">본사 ${hqCount}명 →</button>
+              </div>
+              ${offRows.map(r => `<div class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded-full ${STATUS_STYLE[r.st]} text-[10px] font-semibold shrink-0 whitespace-nowrap">${statusShort(r.st)} ${r.list.length}</span><div class="min-w-0 flex-1 pt-px space-y-0.5">${AWAY_STATUSES.includes(r.st) ? r.list.map(awayLine).join('') : r.list.map(m => `<span onclick="openMemberModal('${m.id}')" class="font-semibold text-slate-800 cursor-pointer hover:text-indigo-700">${escapeHtml(m.name)}</span>`).join(', ')}</div></div>`).join('')}
+            </div>`;
 
       const card = 'bg-white rounded-2xl border border-slate-200 shadow-sm p-5';
       const linkBtn = (tab, label) => `<button type="button" onclick="setActiveTab('${tab}')" class="ml-auto text-xs font-medium text-indigo-600 hover:text-indigo-800 shrink-0">${label} →</button>`;
@@ -3728,13 +3741,10 @@
           </div>` : ''}
         </section>
 
-        <!-- ② 오늘 팀원 상태 | 일정(오늘 + 다가오는) -->
-        <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div class="bg-white rounded-2xl border-2 ${away.length ? 'border-purple-200' : 'border-slate-200'} shadow-sm p-5 min-w-0">
-            <div class="flex items-center gap-2 mb-3"><i data-lucide="users" class="w-4 h-4 text-sky-600"></i><h3 class="text-sm font-bold text-slate-900">오늘 팀원 상태</h3>${away.length ? `<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[11px] font-bold">출장·외근 ${away.length}명</span>` : ''}${linkBtn('members', `${workMembers().length}명`)}</div>
-            <div class="space-y-3 text-sm">${workMembers().length ? statusHtml : '<p class="text-slate-400">등록된 팀원 없음</p>'}</div>
-          </div>
-          <div class="${card} min-w-0">
+        <!-- ② 일정(오늘 + 자리 비움 + 다가오는, 2/3) | 보고 현황(1/3) -->
+        <section class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+          <div class="xl:col-span-2 min-w-0">
+          <div class="${card} h-full min-w-0">
             <div class="flex items-center gap-2 mb-3"><i data-lucide="calendar-days" class="w-4 h-4 text-indigo-600"></i><h3 class="text-sm font-bold text-slate-900">일정</h3>${linkBtn('schedule', '일정 관리')}</div>
             <p class="text-[11px] font-bold text-indigo-700 mb-1.5">오늘 <span class="text-slate-400 font-medium">${todaySchedules.length}건</span></p>
             <div class="space-y-1.5">
@@ -3745,6 +3755,7 @@
                   <span class="shrink-0">${renderScheduleBadge(s.category)}</span>
                 </div>`).join('') : '<p class="text-xs text-slate-400 py-1">오늘 일정 없음</p>'}
             </div>
+            ${awayStrip}
             <div class="flex flex-wrap items-center gap-2 mt-4 mb-1.5 pt-3 border-t border-slate-100">
               <p class="text-[11px] font-bold text-slate-600">다가오는 일정</p>
               <span class="ml-auto inline-flex rounded-lg whitespace-nowrap bg-slate-100 p-0.5">${Object.entries(UPCOMING_RANGES).map(([k, r]) => `<button type="button" onclick="setUpcomingRange('${k}')" title="${r.title}" class="px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${k === upRange ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}">${r.label}</button>`).join('')}</span>
@@ -3759,11 +3770,7 @@
               ${upcomingAll.length > upcoming.length ? `<button type="button" onclick="setActiveTab('schedule')" class="w-full text-center text-[11px] text-indigo-600 hover:underline pt-1">외 ${upcomingAll.length - upcoming.length}건 더 보기 →</button>` : ''}
             </div>
           </div>
-        </section>
-
-        <!-- 공지·News(2/3) + 보고 현황(일간·주간, 1/3) -->
-        <section class="grid grid-cols-1 xl:grid-cols-3 gap-5">
-          <div class="xl:col-span-2 min-w-0">${renderOverviewNotices()}</div>
+          </div>
           <div class="${card} h-full min-w-0 space-y-3">
             <div class="flex flex-wrap items-center gap-2"><i data-lucide="file-bar-chart-2" class="w-4 h-4 text-indigo-600"></i><h3 class="text-sm font-bold text-slate-900">보고 현황</h3><span class="ml-auto flex items-center gap-3"><button type="button" onclick="setActiveTab('daily')" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 whitespace-nowrap">일간보고 →</button><button type="button" onclick="setActiveTab('weekly')" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 whitespace-nowrap">주간보고 →</button></span></div>
             <div>
@@ -3786,6 +3793,9 @@
             </div>
           </div>
         </section>
+
+        <!-- 공지·News (전체 폭) -->
+        <div class="min-w-0">${renderOverviewNotices()}</div>
 
         <!-- ③ 프로젝트 진행 현황 -->
         <section class="${card}">
