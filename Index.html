@@ -923,7 +923,7 @@
       notices: [
         {
           id: 'n1', title: '팀 대시보드 사용 안내', category: '공지', authorId: 'm1', date: '2026-11-26', updatedAt: '2026-11-26', important: true,
-          content: '일간보고는 매일 10:30까지, 주간보고는 금요일 16:00까지 작성해 주세요.\n출장·외근·휴가는 인원 관리에서 본인 상태를 바꾸면 일정에 자동으로 올라갑니다.'
+          content: '일간보고는 매일 10:30까지, 주간보고는 목요일 12:00까지 작성해 주세요.\n출장·외근·휴가는 인원 관리에서 본인 상태를 바꾸면 일정에 자동으로 올라갑니다.'
         }
       ],
       knowledgePool: [
@@ -2704,7 +2704,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-121337';
+    const APP_VERSION = '20261207-124117';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3219,7 +3219,9 @@
     const LATE_NIGHT_UNTIL = 6;          // 이 시각(시) 전에 쓰면 어제 날짜 보고로 봄 (퇴근 후 집에서 늦게 쓰는 경우)
     const DUE_WARN_DAYS = 7;             // 마감 7일 이내면 '마감 임박'
     const DUE_DANGER_DAYS = 3;           // 3일 이내 또는 지남이면 빨간색
-    const WEEKLY_DEADLINE_LABEL = '금 16:00 마감';
+    const WEEKLY_DEADLINE_DOW = 3;          // 주간보고 마감: 월요일 + 3일 = 목요일 (알림 메일과 같은 기준)
+    const WEEKLY_DEADLINE_TIME = '12:00';
+    const WEEKLY_DEADLINE_LABEL = '목 12:00 마감';
     const NO_BLOCKER_RE = /^[\s•\-·]*(없음|없습니다|특이사항\s*없음|해당\s*없음|n\/?a|none)?[\s.]*$/i;
 
     function daysUntil(dateStr) {
@@ -3324,7 +3326,7 @@
       const dailyMissing = reportMembers().filter(m => {
         if (statusToday(m) === '휴가') return false;
         const z = memberZone(m);
-        if (!z.abroad) return !hasDaily(m.id, homeToday());
+        if (!z.abroad) return isWorkday(homeToday()) && !hasDaily(m.id, homeToday()); // 주말·공휴일은 미작성 아님
         const date = zoneDate(z.tz), time = zoneHHMM(z.tz), prev = addDays(date, -1);
         const dow = parseYmd(date).getDay();
         const row = { m, where: z.where, date, time, done: hasDaily(m.id, date), weekend: dow === 0 || dow === 6, beforeWork: time < '09:00', prev, prevDone: hasDaily(m.id, prev) };
@@ -6895,7 +6897,8 @@
         reportExempt: fd.get('reportExempt') === 'on' || fd.get('executive') === 'on',
         tripExempt: fd.get('tripExempt') === 'on' || fd.get('executive') === 'on',
         visa: (fd.get('visa') || '').trim().slice(0, 20),
-        duties: parseDuties(fd.get('duties'))
+        duties: parseDuties(fd.get('duties')),
+        joinedAt: id ? ((state.members.find(m => m.id === id) || {}).joinedAt || '') : TODAY // 합류일: 제출률은 이날부터 셈
       };
       if (data.email && state.members.some(m => m.id !== data.id && (m.email === data.email || m.workEmail === data.email))) {
         return showToast('이 Google 계정은 이미 다른 팀원에게 등록되어 있습니다.', 'error');
@@ -10418,6 +10421,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     function setMeetingView(v) { meetingView = v; renderAll(); }
     function retroCanManage(r) { return isAdmin() || (!!myMemberId() && r.authorId === myMemberId()); }
     function retroPeople() { return state.members.filter(m => !m.executive); }
+    function retroJoined(r, people) { const ids = new Set(people.map(m => m.id)); return new Set(r.notes.map(n => n.authorId).filter(id => ids.has(id))); } // 참여 = 대상 중 쓴 사람 (임원·삭제된 팀원 제외)
     function retroTodo() { const me = myMemberId(); return me ? (state.retros || []).filter(r => !r.closed && !r.notes.some(n => n.authorId === me)) : []; }
     function meetingSubTabs() {
       const todo = retroTodo().length;
@@ -10439,8 +10443,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           ${list.length ? list.map(r => {
-            const joined = new Set(r.notes.map(n => n.authorId));
-            const mine = me && joined.has(me);
+            const joined = retroJoined(r, people);
+            const mine = me && r.notes.some(n => n.authorId === me);
             return `<button type="button" onclick="openRetroBoard('${r.id}')" class="text-left bg-white rounded-2xl shadow-sm p-4 hover:border-indigo-300 ${!r.closed && me && !mine ? 'border-2 border-amber-200' : 'border border-slate-200'} ${r.closed ? 'opacity-80' : ''}">
               <div class="flex items-center gap-2 flex-wrap">
                 ${r.closed ? '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">마감</span>' : mine ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">참여함</span>' : me ? '<span class="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[10px] font-bold">참여 전</span>' : ''}
@@ -10512,7 +10516,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const canAdd = !r.closed && !!me;
       const manage = retroCanManage(r);
       const people = retroPeople();
-      const joined = new Set(r.notes.map(n => n.authorId));
+      const joined = retroJoined(r, people);
       const missing = people.filter(m => !joined.has(m.id));
       const who = n => n.authorId === me ? '나' : r.anonymous ? '익명' : escapeHtml(getMember(n.authorId).name);
       const noteHtml = (n, c) => {
@@ -11025,7 +11029,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <p>· <b>평일</b> = 주말·공휴일을 뺀 날. 그중 <b>휴가</b>(일정 관리의 휴가/부재)인 날을 빼고 <b>제출 대상일</b>로 셉니다.</p>
             <p>· 오늘은 ${DAILY_DEADLINE}이 지나야 미제출로 셉니다. 보고 대상에서 제외된 팀원은 집계하지 않습니다.</p>
             <p>· 시트: <b>요약</b>(사람별 평일·휴가·제출·미제출·제출률·미제출 날짜) / <b>날짜별</b>(✓ 제출, ✕ 미제출, 휴가) / <b>미제출 목록</b></p>` : `
-            <p>· 기간에 걸친 주(월~금)마다 셉니다. 금요일 16:00 마감이 지난 주만 미제출로 봅니다.</p>
+            <p>· 기간에 걸친 주(월~금)마다 셉니다. 목요일 12:00 마감이 지난 주만 미제출로 봅니다.</p>
             <p>· 그 주 평일을 모두 휴가로 쉰 주와 평일이 모두 공휴일인 주는 빼고 셉니다. 보고 대상에서 제외된 팀원은 집계하지 않습니다.</p>
             <p>· 시트: <b>요약</b>(사람별 대상 주·제출·미제출·제출률·미제출 주) / <b>주별</b> / <b>미제출 목록</b></p>`}
           </div>
@@ -11042,14 +11046,16 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (done.has(d)) return 'ok';
       if (m.reportExempt) return 'exempt';
       if (d > cutoff) return 'wait';
+      if (m.joinedAt && d < m.joinedAt) return 'wait'; // 합류하기 전
       if (leaveDaysIn(m.id, d, d) > 0) return 'leave';
       return 'miss';
     }
     function weeklyStatusOf(m, mon, done) {
-      const fri = addDays(mon, 4);
+      const due = addDays(mon, WEEKLY_DEADLINE_DOW);
       if (done.has(getWeekInfo(mon).code)) return 'ok';
       if (m.reportExempt) return 'exempt';
-      if (fri > TODAY || (fri === TODAY && nowHHMM() < '16:00')) return 'wait';
+      if (due > TODAY || (due === TODAY && nowHHMM() < WEEKLY_DEADLINE_TIME)) return 'wait';
+      if (m.joinedAt && addDays(mon, 4) < m.joinedAt) return 'wait'; // 합류하기 전 주
       const work = [0, 1, 2, 3, 4].map(i => addDays(mon, i)).filter(isWorkday);
       if (!work.length) return 'off';
       if (leaveDaysIn(m.id, work[0], work[work.length - 1]) >= work.length) return 'leave';
@@ -11128,7 +11134,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         Object.assign(s1.getCell(1, 1), { value: title, font: { bold: true, size: 14 } });
         s1.mergeCells(2, 1, 2, h1.length);
         Object.assign(s1.getCell(2, 1), {
-          value: daily ? `평일 = 주말·공휴일 제외, 오늘은 ${DAILY_DEADLINE} 지나야 셈 · 제출 대상일 = 평일 − 휴가 · 만든 날 ${TODAY}` : `금 16:00 마감이 지난 주만 셈 · 평일을 모두 휴가로 쉰 주는 제외 · 만든 날 ${TODAY}`,
+          value: daily ? `평일 = 주말·공휴일 제외, 오늘은 ${DAILY_DEADLINE} 지나야 셈 · 제출 대상일 = 평일 − 휴가 · 만든 날 ${TODAY}` : `목 12:00 마감이 지난 주만 셈 · 평일을 모두 휴가로 쉰 주는 제외 · 만든 날 ${TODAY}`,
           font: { size: 9, color: { argb: 'FF64748B' } }
         });
         s1.getRow(3).values = h1;
@@ -11551,7 +11557,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       return out;
     }
     function dayGap(a, b) { return Math.round((parseYmd(b) - parseYmd(a)) / 86400000); } // 두 날짜 사이 일수 (daysBetween 은 양끝 포함이라 따로)
-    // 주간보고 제출률: 월요일이 그 기간에 든 주마다 (제출 / 제출+미제출). 마감(금 16:00) 전·휴가로 쉰 주는 빼고, 첫 주간보고가 든 주부터
+    // 주간보고 제출률: 월요일이 그 기간에 든 주마다 (제출 / 제출+미제출). 마감(목 12:00) 전·휴가로 쉰 주·합류 전 주는 빼고, 첫 주간보고가 든 주부터
     function weeklyRateIn(from, to, members) {
       const first = state.weeklyReports.reduce((a, r) => (r.week && (!a || r.week < a) ? r.week : a), '');
       if (!first) return null;
@@ -11569,23 +11575,24 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       }
       return got + miss ? { got, need: got + miss, rate: Math.round(got / (got + miss) * 100) } : null;
     }
-    // 일간보고 제출률: 제출(사람·근무일 1건) / 써야 할 날(근무일 − 휴가, 오늘까지)
+    // 일간보고 제출률: 제출(사람·근무일 1건) / 써야 할 날(근무일 − 휴가). 오늘은 퇴근(18:00) 지나야 셈(엑셀 현황과 같은 기준), 합류일 전은 안 셈
     function dailyRateIn(ym, members) { return dailyRateRange(...monthRange(ym), members); }
     function dailyRateRange(mFrom, end, members) {
       const first = state.dailyReports.reduce((a, d) => (d.date && (!a || d.date < a) ? d.date : a), '');
       const from = first && first > mFrom ? first : mFrom; // 일간보고를 쓰기 시작한 날 전은 세지 않음
-      const to = end > TODAY ? TODAY : end;
+      const cutoff = nowHHMM() >= DAILY_DEADLINE ? TODAY : addDays(TODAY, -1);
+      const to = end > cutoff ? cutoff : end;
       if (!first) return null;
       if (from > to) return null;
       let need = 0, got = 0;
       const sent = new Set(state.dailyReports.filter(d => d.date >= from && d.date <= to).map(d => d.authorId + '|' + d.date));
       members.forEach(m => {
-        for (let d = from; d <= to; d = addDays(d, 1)) {
+        const start = m.joinedAt && m.joinedAt > from ? m.joinedAt : from;
+        for (let d = start; d <= to; d = addDays(d, 1)) {
           if (!isWorkday(d)) continue;
-          if (sent.has(m.id + '|' + d)) got++;
-          need++;
+          if (sent.has(m.id + '|' + d)) { got++; need++; continue; } // 쓴 날은 휴가여도 1/1
+          need += 1 - leaveDaysIn(m.id, d, d);                     // 안 쓴 날: 휴가 하루면 0, 반차면 0.5
         }
-        need -= leaveDaysIn(m.id, from, to);
       });
       return need > 0 ? { need, got, rate: Math.min(100, Math.round(got / need * 100)) } : null;
     }
@@ -11756,7 +11763,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               ${x.r ? bar(x.r.rate, rateColor(x.r.rate)) : '<div class="flex-1"></div>'}
               <span class="w-20 shrink-0 text-right tabular-nums text-slate-700">${x.r ? `${x.r.rate}% <span class="text-slate-400">(${x.r.got}/${x.r.need})</span>` : '-'}</span>
             </div>`).join('')}
-            <details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">팀원별 보기 (월간 · 연간)</summary><div id="mm-weekly" class="mt-2">${metricsMemberHtml('weekly')}</div></details>`, '월요일 기준 주 · 금 16:00 마감 지난 주만 · 휴가로 쉰 주 제외 · 첫 주간보고부터')}
+            <details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">팀원별 보기 (월간 · 연간)</summary><div id="mm-weekly" class="mt-2">${metricsMemberHtml('weekly')}</div></details>`, '월요일 기준 주 · 목 12:00 마감 지난 주만 · 휴가로 쉰 주 제외 · 첫 주간보고부터')}
           </div>
           <div class="flex justify-end pt-1"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">닫기</button></div>
         </div>`);
