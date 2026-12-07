@@ -2708,7 +2708,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-190758';
+    const APP_VERSION = '20261207-191404';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -9909,16 +9909,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           ${options.map(o => `<option value="${escapeHtml(o)}" ${f[key] === o ? 'selected' : ''}>${escapeHtml(o)}</option>`).join('')}
         </select>`;
       const chip = (key, label, n, color) => `<button type="button" onclick="setPartFilter('quick', '${f.quick === key ? '' : key}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold border ${f.quick === key ? color + ' border-transparent' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">${label} <span class="opacity-70">${n}</span></button>`;
-      const tile = (label, value, tone) => `<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm"><p class="text-xs text-slate-500">${label}</p><p class="text-2xl font-bold mt-1 ${tone}">${value}</p></div>`;
       const overdue = due.filter(p => partDueDays(p) < 0).length;
       return `
         <div class="space-y-4">
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            ${tile('관리 중인 품목', `${active.length}<span class="text-sm font-medium text-slate-400 ml-1">종 · ${active.reduce((s, p) => s + p.qty, 0)}개</span>`, 'text-slate-900')}
-            ${tile('현장 반출 중', active.filter(p => p.status === '현장 반출').length, 'text-indigo-600')}
-            ${tile('대여 중', active.filter(partRented).length, 'text-violet-600')}
-            ${tile(`반납 임박 (${PART_DUE_WARN_DAYS}일 이내)`, `${due.length}${overdue ? `<span class="text-sm font-bold text-rose-600 ml-1">지남 ${overdue}</span>` : ''}`, due.length ? 'text-amber-600' : 'text-slate-300')}
-          </div>
           <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
@@ -9927,8 +9920,6 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                   <input id="part-search" value="${escapeHtml(f.q || '')}" oninput="setPartFilter('q', this.value)" placeholder="품명·모델·시리얼·대여처 검색" class="w-56 pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white" />
                 </div>
                 ${sel('category', PART_CATEGORIES, '분류: 전체')}
-                ${sel('status', PART_STATUSES, '상태: 전체')}
-                ${sel('ownership', PART_OWNERSHIP, '보유·대여: 전체')}
               </div>
               <div class="flex flex-wrap gap-2">
                 <button type="button" onclick="exportPartsExcel()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold whitespace-nowrap"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>엑셀로 내보내기</button>
@@ -9938,9 +9929,10 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <div class="flex flex-wrap items-center gap-1.5">
               ${chip('out', '현장 반출', active.filter(p => p.status === '현장 반출').length, 'bg-indigo-600 text-white')}
               ${chip('rented', '대여품', active.filter(partRented).length, 'bg-violet-600 text-white')}
-              ${chip('due', '반납 임박·지남', due.length, 'bg-amber-500 text-white')}
+              ${chip('due', `반납 임박·지남${overdue ? ` <span class="text-rose-600 font-bold">지남 ${overdue}</span>` : ''}`, due.length, 'bg-amber-500 text-white')}
               ${chip('done', '반납 완료·폐기', state.parts.length - active.length, 'bg-slate-600 text-white')}
-              <span class="text-xs text-slate-400 ml-1">표시 ${list.length}건</span>
+              ${f.q || f.quick || (f.category && f.category !== '전체') ? `<span class="text-xs text-slate-400 ml-1">${list.length}건</span>` : ''}
+              <span class="ml-auto text-xs text-slate-500">관리 중 <b class="text-slate-700">${active.length}</b>종 · ${active.reduce((n, p) => n + p.qty, 0)}개</span>
             </div>
           </div>
           ${list.length ? `
@@ -9960,7 +9952,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                 <th class="px-3 py-2 w-36 border-r border-slate-200/70">보유 · 대여처</th><th class="px-3 py-2 w-24 border-r border-slate-200/70">상태</th><th class="px-3 py-2 border-r border-slate-200/70">위치 · 사용자</th><th class="px-3 py-2 w-28">반납 기한</th>
               </tr></thead>
               <tbody>${list.map((p, ri) => `
-                <tr onclick="openPartModal('${p.id}')" class="border-t border-slate-100 ${rowStripe(ri)} hover:bg-indigo-50 cursor-pointer ${p.status === '반납 완료' || p.status === '폐기' ? 'opacity-50' : ''}">
+                <tr onclick="openPartModal('${p.id}')" class="border-t border-slate-100 ${rowStripe(ri + 1)} hover:bg-indigo-50 cursor-pointer ${p.status === '반납 완료' || p.status === '폐기' ? 'opacity-50' : ''}">
                   <td class="px-3 py-2.5 border-r border-slate-200/70 text-xs text-slate-600">${escapeHtml(p.category)}</td>
                   <td class="px-3 py-2.5 border-r border-slate-200/70"><p class="font-semibold text-slate-900">${escapeHtml(p.name)}</p><p class="text-[11px] text-slate-500">${escapeHtml([p.maker, p.serial].filter(Boolean).join(' · ') || '-')}</p></td>
                   <td class="px-3 py-2.5 border-r border-slate-200/70 text-center text-slate-700">${p.qty}</td>
@@ -9995,8 +9987,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           </div>
           ${p.note ? `<div><p class="text-xs font-bold text-slate-600 mb-1">메모</p><p class="text-sm text-slate-700 whitespace-pre-line">${escapeHtml(p.note)}</p></div>` : ''}
           ${partContactsHtml(p)}
-          <form onsubmit="changePartStatus(event, '${p.id}')" class="p-3 rounded-xl border border-slate-200 space-y-2">
-            <p class="text-xs font-bold text-slate-600">상태 바꾸기 (반출·복귀·반납)</p>
+          <button type="button" onclick="const f = document.getElementById('part-status-form'); f.classList.toggle('hidden'); if (!f.classList.contains('hidden')) f.querySelector('select').focus()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700"><i data-lucide="repeat" class="w-3.5 h-3.5"></i>상태 바꾸기 (반출·복귀·반납)</button>
+          <form id="part-status-form" onsubmit="changePartStatus(event, '${p.id}')" class="hidden p-3 rounded-xl border border-slate-200 space-y-2">
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <select name="status" onchange="document.getElementById('part-out-box').classList.toggle('hidden', this.value !== '현장 반출'); document.getElementById('part-ret-box').classList.toggle('hidden', this.value !== '반납 완료')" class="col-span-2 sm:col-span-1 text-xs border border-slate-200 rounded-lg px-2 py-1.5">
                 ${PART_STATUSES.filter(s => p.ownership === '대여' || s !== '반납 완료').map(s => `<option value="${s}" ${p.status === s ? 'selected' : ''}>${s}</option>`).join('')}
@@ -10034,7 +10026,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             </div>
           </div>
         </div>`);
-      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-3xl');
+      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-2xl');
     }
 
     function partLog(text) { return { id: uid('l'), at: nowIso(), authorId: myMemberId(), type: 'status', text }; }
@@ -10401,7 +10393,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const telOf = (co, p) => (p && (p.mobile || p.phone)) || co.phone || '';
       const rows = list.map((co, ci) => {
         const ps = contactListPeople(co);
-        const bg = rowStripe(ci);
+        const bg = rowStripe(ci + 1); // 첫 줄은 흰색
         const coCell = `<b class="text-slate-900">${escapeHtml(co.name)}</b> ${contactKindBadge(co.kind)}${co.siteId ? `<span class="block text-[11px] text-slate-500 mt-0.5">📍 ${escapeHtml(issueSiteName(co.siteId))}</span>` : ''}`;
         const catCell = `<span class="flex flex-wrap gap-1">${(co.cats || []).map(contactCatChip).join('')}</span>`;
         const line = (p, i) => `
@@ -10414,7 +10406,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           </tr>`;
         return ps.length ? ps.map(line).join('') : line(null, 0);
       }).join('');
-      let mi = 0;
+      let mi = 1; // 첫 줄은 흰색
       const mobile = list.flatMap(co => { const ps = contactListPeople(co); return (ps.length ? ps : [null]).map(p => ({ co, p })); }).map(({ co, p }) => {
         const t = telOf(co, p);
         return `
