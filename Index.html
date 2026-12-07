@@ -264,7 +264,9 @@
     const AUTO_REFRESH_MS = 60000;
 
     const POLL_COMMENT_MAX = 300; // 투표 의견 글자 수 (Code.gs와 같게)
-    const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls', 'contacts'];
+    const RETRO_COL_KEYS = ['good', 'bad', 'try']; // 회고 보드 칸: 잘한 것 · 아쉬운 것 · 시도할 것
+    const RETRO_NOTE_MAX = 200;
+    const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls', 'contacts', 'retros'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
     const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory', 'contactSort'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
@@ -1096,6 +1098,13 @@
           endDate: dateOr(p.endDate), authorId: idOr(p.authorId), date: dateOr(p.date), updatedAt: dateOr(p.updatedAt)
         };
       },
+      retros: r => ({
+        id: r.id, title: str(r.title).trim().slice(0, 100) || '회고', date: dateOr(r.date), closed: r.closed === true, anonymous: r.anonymous === true,
+        authorId: idOr(r.authorId), updatedAt: dateOr(r.updatedAt),
+        notes: (Array.isArray(r.notes) ? r.notes : []).filter(x => x && typeof x === 'object' && ID_RE.test(str(x.id)) && RETRO_COL_KEYS.includes(str(x.col))).slice(0, 300)
+          .map(x => ({ id: str(x.id), col: str(x.col), text: str(x.text).trim().slice(0, RETRO_NOTE_MAX), authorId: idOr(x.authorId), at: str(x.at).slice(0, 30), votes: [...new Set(idList(x.votes))] }))
+          .filter(x => x.text)
+      }),
       notices: n => ({
         id: n.id, title: str(n.title), category: NOTICE_CATEGORIES.includes(str(n.category)) ? str(n.category) : '공지',
         authorId: idOr(n.authorId), date: dateOr(n.date), updatedAt: dateOr(n.updatedAt), important: n.important === true,
@@ -1276,8 +1285,111 @@
     function richText(str) {
       let h = escapeHtml(str);
       RICH_RULES.forEach(([re, rep]) => { h = h.replace(re, rep); });
-      return h;
+      return mentionHtml(h);
     }
+    // ---- @멘션: 글 속 @이름(또는 @전체)을 강조. 입력칸에서 @ 를 치면 팀원 목록이 뜸 ----
+    const MENTION_ALL = '전체';
+    let mentionReCache = { key: '', re: null };
+    function mentionRegex() {
+      const names = (state.members || []).map(m => m.name).filter(Boolean);
+      const key = names.join('|');
+      if (mentionReCache.key !== key || !mentionReCache.re) {
+        const list = [...names, MENTION_ALL].sort((a, b) => b.length - a.length).map(n => escapeHtml(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        mentionReCache = { key, re: new RegExp('@(' + list.join('|') + ')', 'g') };
+      }
+      mentionReCache.re.lastIndex = 0;
+      return mentionReCache.re;
+    }
+    function mentionHtml(escaped) { // escapeHtml 을 거친 글에 씀
+      if (!escaped || escaped.indexOf('@') === -1) return escaped;
+      return escaped.replace(mentionRegex(), (m, n) => `<span class="font-semibold text-indigo-700 bg-indigo-50 rounded px-0.5">@${n}</span>`);
+    }
+    function mentionText(str) { return mentionHtml(escapeHtml(str)); }
+    function mentionsMe(text) {
+      const n = myName();
+      const t = String(text || '');
+      return !!n && t.indexOf('@') !== -1 && (t.includes('@' + n) || t.includes('@' + MENTION_ALL));
+    }
+    function mentionSnippet(text) {
+      const t = plainText(text).replace(/\s+/g, ' ');
+      const n = myName();
+      let at = t.indexOf('@' + n);
+      if (at === -1) at = t.indexOf('@' + MENTION_ALL);
+      const from = Math.max(0, at - 12);
+      return (from ? '…' : '') + t.slice(from, from + 60) + (t.length > from + 60 ? '…' : '');
+    }
+    const mentionPick = { ta: null, start: 0, end: 0, list: [], idx: 0 };
+    function mentionBoxEl() {
+      let box = document.getElementById('mention-box');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'mention-box';
+        box.className = 'hidden fixed z-[300] bg-white border border-slate-200 rounded-xl shadow-lg p-1 text-sm max-h-60 overflow-y-auto';
+        document.body.appendChild(box);
+      }
+      return box;
+    }
+    function mentionHide() { const b = document.getElementById('mention-box'); if (b) b.classList.add('hidden'); mentionPick.ta = null; }
+    function mentionUpdate(ta) {
+      if (ta.id === 'chat-input') return; // 대화방은 자체 @ 목록이 있음
+      if (ta.selectionStart !== ta.selectionEnd) return mentionHide();
+      const pos = ta.selectionStart;
+      const m = ta.value.slice(0, pos).match(/(^|[\s(\[,])@([^\s@]{0,10})$/);
+      if (!m) return mentionHide();
+      const q = m[2];
+      const list = state.members.filter(x => x.name && x.name.includes(q)).map(x => ({ name: x.name, color: x.color, initials: x.initials }));
+      if (MENTION_ALL.startsWith(q)) list.push({ name: MENTION_ALL, color: 'bg-slate-500', initials: '全' });
+      if (!list.length) return mentionHide();
+      Object.assign(mentionPick, { ta, start: pos - q.length - 1, end: pos, list: list.slice(0, 8), idx: 0 });
+      mentionRender();
+    }
+    function mentionRender() {
+      const box = mentionBoxEl(), ta = mentionPick.ta;
+      if (!ta) return;
+      box.innerHTML = mentionPick.list.map((x, k) => `<button type="button" onmousedown="event.preventDefault()" onclick="mentionInsert(${k})" class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left ${k === mentionPick.idx ? 'bg-indigo-50 text-indigo-800' : 'hover:bg-slate-50 text-slate-700'}"><span class="w-5 h-5 rounded-md ${x.color} text-white text-[9px] font-bold flex items-center justify-center shrink-0">${escapeHtml(x.initials)}</span><span class="font-semibold">@${escapeHtml(x.name)}</span>${x.name === MENTION_ALL ? '<span class="text-[11px] text-slate-400">팀 모두에게 알림</span>' : ''}</button>`).join('');
+      box.classList.remove('hidden');
+      const r = ta.getBoundingClientRect();
+      const w = Math.min(240, Math.max(180, r.width));
+      box.style.width = w + 'px';
+      box.style.left = Math.max(4, Math.min(r.left, window.innerWidth - w - 4)) + 'px';
+      const h = box.offsetHeight;
+      box.style.top = (r.bottom + 4 + h > window.innerHeight && r.top - h - 4 > 0 ? r.top - h - 4 : Math.min(r.bottom + 4, window.innerHeight - h - 4)) + 'px';
+    }
+    function mentionInsert(k) {
+      const ta = mentionPick.ta, x = mentionPick.list[k];
+      if (!ta || !x) return mentionHide();
+      const ins = '@' + x.name + ' ';
+      ta.value = ta.value.slice(0, mentionPick.start) + ins + ta.value.slice(mentionPick.end);
+      const caret = mentionPick.start + ins.length;
+      mentionHide();
+      ta.focus();
+      ta.setSelectionRange(caret, caret);
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    document.addEventListener('input', e => {
+      const t = e.target;
+      if (t && t.tagName === 'TEXTAREA' && !e.isComposing) mentionUpdate(t);
+      else if (t && t.tagName === 'TEXTAREA' && e.isComposing && mentionPick.ta === t) mentionUpdate(t);
+    }, true);
+    document.addEventListener('compositionend', e => { if (e.target && e.target.tagName === 'TEXTAREA') mentionUpdate(e.target); }, true);
+    document.addEventListener('keydown', e => {
+      if (!mentionPick.ta || e.target !== mentionPick.ta) return;
+      const box = document.getElementById('mention-box');
+      if (!box || box.classList.contains('hidden')) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); e.stopPropagation();
+        const n = mentionPick.list.length;
+        mentionPick.idx = (mentionPick.idx + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+        mentionRender();
+      } else if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) {
+        e.preventDefault(); e.stopPropagation();
+        mentionInsert(mentionPick.idx);
+      } else if (e.key === 'Escape') {
+        e.stopPropagation(); mentionHide();
+      }
+    }, true);
+    document.addEventListener('focusout', e => { if (e.target === mentionPick.ta) setTimeout(() => { if (document.activeElement !== mentionPick.ta) mentionHide(); }, 150); }, true);
+    window.addEventListener('scroll', () => { if (mentionPick.ta) mentionHide(); }, true);
     function richTextPreview(str) { return richText(String(str == null ? '' : str).replace(PHOTO_RE, '🖼사진')); } // 목록 미리보기용 (사진은 글자로)
     function plainText(str) { // 엑셀·복사용: 서식 기호 빼기
       return String(str == null ? '' : str).replace(PHOTO_RE, '[사진]').replace(/\*\*([^\n]+?)\*\*/g, '$1').replace(/!!([^\n]+?)!!/g, '$1').replace(/==([^\n]+?)==/g, '$1');
@@ -2589,7 +2701,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-100330';
+    const APP_VERSION = '20261207-104011';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3260,6 +3372,25 @@
       pendingPolls().forEach(p => {
         out.push({ key: 'pl:' + p.id, group: 'pl', icon: 'vote', color: 'text-violet-600', label: '투표 (미참여)', text: p.title, sub: getMember(p.authorId).name, due: p.endDate, go: `openPoll('${p.id}')` });
       });
+      // 회고: 열려 있고 아직 한 장도 안 붙인 회고
+      (state.retros || []).forEach(r => {
+        if (r.closed || (r.date || '') < since || r.notes.some(n => n.authorId === me)) return;
+        out.push({ key: 'rt:' + r.id, group: 'rt', icon: 'sticky-note', color: 'text-amber-600', label: '회고 (참여 전)', text: r.title, sub: getMember(r.authorId).name, due: '', go: `openRetroBoard('${r.id}')`, change: '의견 붙여 주세요' });
+      });
+      // @멘션: 최근 14일 동안 다른 사람이 쓴 글에서 나를 부름 (@이름 또는 @전체)
+      const mn = (key, at, author, text, title, go) => {
+        if (!author || author === me || !mentionsMe(text) || String(at || '').slice(0, 10) < since) return;
+        out.push({ key: 'mn:' + key, group: 'mn', icon: 'at-sign', color: 'text-amber-600', label: '@멘션', text: title, sub: mentionSnippet(text), due: '', go, change: `${getMember(author).name}님이 부름` });
+      };
+      state.issues.forEach(i => {
+        mn('is:' + i.id, i.createdAt || i.openedAt, i.authorId, i.content, i.title, `openIssueModal('${i.id}')`);
+        i.logs.forEach(l => mn('il:' + l.id, l.at, l.authorId, l.text, i.title, `openIssueModal('${i.id}')`));
+      });
+      state.projects.forEach(p => (p.logs || []).forEach(l => mn('pl:' + l.id, l.at, l.authorId, l.text, p.title, `openProjectDetail('${p.id}')`)));
+      state.meetings.forEach(m => mn('mt:' + m.id, m.updatedAt || m.createdAt || m.date, m.authorId, [m.agenda, m.notes, m.decisions].join('\n'), m.title, `openMeetingModal('${m.id}')`));
+      (state.knowledgePool || []).forEach(k => mn('kp:' + k.id, k.updatedAt, k.authorId, k.content, k.title, `openPoolDetailModal('${k.id}')`));
+      state.notices.forEach(n => mn('nt:' + n.id, n.updatedAt || n.date, n.authorId, n.content, n.title, `openNoticeModal('${n.id}')`));
+      (state.polls || []).forEach(p => { if (!pollEnded(p)) Object.entries(p.comments || {}).forEach(([mid, t]) => mn('pc:' + p.id + ':' + mid + ':' + nameHash(t), p.updatedAt || p.date, mid, t, p.title, `openPoll('${p.id}')`)); });
       return out;
     }
     // 새 소식 = 저장된 key 에 없는 항목. 처음 쓰는 기기는 지금 상태를 기준으로 삼음(한꺼번에 쏟아지지 않게)
@@ -6469,7 +6600,7 @@
                   <div class="min-w-0 flex-1 p-2.5 rounded-xl ${reuse ? 'bg-emerald-50/70 border border-emerald-100' : 'bg-slate-50'}">
                     <div class="flex items-start gap-1"><p class="flex-1 text-[11px] text-slate-500"><span class="px-1.5 py-px rounded ${reuse ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'} font-bold mr-1">${escapeHtml(l.type)}</span><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>${logDelBtn('swAssets', s.id, l.id, 'openSwDetail')}</div>
                     ${tgt ? `<p class="text-sm font-semibold text-slate-800 mt-1">→ ${escapeHtml(tgt)}</p>` : ''}
-                    ${l.text ? `<p class="text-sm text-slate-700 whitespace-pre-line mt-0.5 break-words">${escapeHtml(l.text)}</p>` : ''}
+                    ${l.text ? `<p class="text-sm text-slate-700 whitespace-pre-line mt-0.5 break-words">${mentionText(l.text)}</p>` : ''}
                   </div>
                 </div>`; }).join('') : '<p class="text-xs text-slate-400">아직 기록이 없습니다. 다른 프로젝트에 가져다 쓰거나 기능을 넣으면 남겨 주세요.</p>'}
             </div>
@@ -9050,13 +9181,13 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                   <span class="w-7 h-7 rounded-lg ${m.color} text-white text-[10px] font-bold flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>
                   <div class="min-w-0 flex-1 p-2.5 rounded-xl ${l.type === 'status' ? 'bg-indigo-50/70 border border-indigo-100' : 'bg-slate-50'}">
                     <div class="flex items-start gap-1"><p class="flex-1 text-[11px] text-slate-500"><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>${logDelBtn('issues', i.id, l.id, 'openIssueModal')}</div>
-                    <p class="text-sm text-slate-800 whitespace-pre-line mt-0.5">${escapeHtml(l.text)}</p>
+                    <p class="text-sm text-slate-800 whitespace-pre-line mt-0.5">${mentionText(l.text)}</p>
                   </div>
                 </div>`; }).join('') : '<p class="text-xs text-slate-400">아직 기록이 없습니다.</p>'}
             </div>
           </div>
           <form onsubmit="addIssueLog(event, '${i.id}')" class="space-y-2 p-3 rounded-xl border border-slate-200">
-            <textarea name="text" rows="2" placeholder="처리 내용 기록 (예: 조명 각도 조정 → 과검 30% 감소)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
+            <textarea name="text" rows="2" placeholder="처리 내용 기록 (예: 조명 각도 조정 → 과검 30% 감소) · @이름으로 팀원 부르기" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
             <div class="flex flex-wrap items-center gap-2">
               <label class="text-xs text-slate-500">상태</label>
               <select name="status" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5">
@@ -9869,7 +10000,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <div class="flex flex-wrap items-center gap-2">
                 <div class="relative">
                   <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
-                  <input type="search" data-keep="contact-search" value="${escapeHtml(f.q || '')}" oninput="setContactFilter('q', this.value)" placeholder="회사·이름·전화·이메일·메모 검색" class="w-64 pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white" />
+                  <input type="search" data-keep="contact-search" value="${escapeHtml(f.q || '')}" oninput="contactSearchInput(this.value)" placeholder="회사·이름·전화·이메일·메모 검색" class="w-64 pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:bg-white" />
                 </div>
                 <div class="flex flex-wrap gap-1.5">
                   ${kindChip('', '전체', state.contacts.length)}
@@ -9889,10 +10020,14 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <span class="text-[11px] font-semibold text-slate-400 mr-0.5">품목</span>
               ${cats.map(([c, n]) => `<button type="button" data-cat="${escapeHtml(c)}" onclick="setContactFilter('cat', state.contactFilter.cat === this.dataset.cat ? '' : this.dataset.cat)" class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${f.cat === c ? 'bg-indigo-600 text-white border-transparent' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">${escapeHtml(c)} <span class="opacity-70">${n}</span></button>`).join('')}
               ${isAdmin() ? `<button type="button" onclick="openContactCatManager()" title="카테고리 이름 바꾸기·합치기·지우기 (관리자)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border border-dashed border-slate-300 text-slate-500 hover:text-indigo-700 hover:border-indigo-300"><i data-lucide="pencil" class="w-3 h-3"></i>품목 정리</button>` : ''}
-              <span class="text-xs text-slate-400 ml-1">회사 ${list.length}곳 · 담당자 ${people}명</span>
+              <span id="contact-count" class="text-xs text-slate-400 ml-1">회사 ${list.length}곳 · 담당자 ${people}명</span>
             </div>` : ''}
           </div>
-          ${list.length ? `
+          <div id="contact-results">${contactResultsHtml(list)}</div>
+        </div>`;
+    }
+    function contactResultsHtml(list) {
+      return `${list.length ? `
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             ${list.map(co => {
               const ps = contactPeopleSorted(co);
@@ -9913,8 +10048,19 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                   </button>`).join('')}</div>` : '<p class="px-4 py-3 text-xs text-slate-400">등록된 담당자가 없습니다.</p>'}
               </div>`;
             }).join('')}
-          </div>` : `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">${state.contacts.length ? '조건에 맞는 회사가 없습니다.' : '아직 등록된 명함이 없습니다. [회사 등록]으로 시작하세요.'}</div>`}
-        </div>`;
+          </div>` : `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">${state.contacts.length ? '조건에 맞는 회사가 없습니다.' : '아직 등록된 명함이 없습니다. [회사 등록]으로 시작하세요.'}</div>`}`;
+    }
+    // 검색칸에 글자를 칠 때는 결과 목록만 다시 그림 (검색칸을 다시 그리면 한글 조합이 끊기고 커서가 빠짐)
+    function contactSearchInput(v) {
+      state.contactFilter = { ...state.contactFilter, q: v };
+      const box = document.getElementById('contact-results');
+      if (!box) return renderAll();
+      const list = filteredContacts();
+      box.innerHTML = contactResultsHtml(list);
+      const cnt = document.getElementById('contact-count');
+      if (cnt) cnt.textContent = `회사 ${list.length}곳 · 담당자 ${list.reduce((s, co) => s + (co.people || []).filter(p => !p.former).length, 0)}명`;
+      lucide.createIcons();
+      hydrateInlinePhotos(box);
     }
 
     function openContactModal(id) {
@@ -10226,6 +10372,231 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
 
     function renderMeetings() {
+      if (meetingView === 'retros') return `<div class="space-y-4">${meetingSubTabs()}${renderRetros()}</div>`;
+      return `<div class="space-y-4">${meetingSubTabs()}${renderMeetingList()}</div>`;
+    }
+    // =========================================================================
+    // 회고 보드 (회의록 하위 탭): 잘한 것 · 아쉬운 것 · 시도할 것 포스트잇 + 👍 투표 → 회의록으로
+    // =========================================================================
+    let meetingView = 'meetings'; // 'meetings' | 'retros'
+    let retroEditing = '';        // 고치는 중인 포스트잇 id
+    const RETRO_COLS = [
+      { key: 'good', label: '잘한 것', emoji: '😀', box: 'bg-emerald-50 border-emerald-200', head: 'text-emerald-700', note: 'bg-white border-emerald-200', ph: '잘 된 일, 계속할 것' },
+      { key: 'bad', label: '아쉬운 것', emoji: '😥', box: 'bg-rose-50 border-rose-200', head: 'text-rose-700', note: 'bg-white border-rose-200', ph: '막혔던 일, 아쉬웠던 점' },
+      { key: 'try', label: '시도할 것', emoji: '💡', box: 'bg-amber-50 border-amber-200', head: 'text-amber-700', note: 'bg-white border-amber-200', ph: '다음에 바꿔 볼 것' }
+    ];
+    function setMeetingView(v) { meetingView = v; renderAll(); }
+    function retroCanManage(r) { return isAdmin() || (!!myMemberId() && r.authorId === myMemberId()); }
+    function retroPeople() { return state.members.filter(m => !m.executive); }
+    function retroTodo() { const me = myMemberId(); return me ? (state.retros || []).filter(r => !r.closed && !r.notes.some(n => n.authorId === me)) : []; }
+    function meetingSubTabs() {
+      const todo = retroTodo().length;
+      const tab = (v, label, extra = '') => `<button type="button" onclick="setMeetingView('${v}')" class="px-4 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition ${meetingView === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${label}${extra}</button>`;
+      return `
+        <div class="inline-flex p-1 rounded-xl bg-slate-200/70">
+          ${tab('meetings', '회의록')}
+          ${tab('retros', '회고', todo ? ` <span class="px-1.5 rounded-full bg-amber-500 text-white text-[10px] font-bold" title="아직 의견을 붙이지 않은 회고">${todo}</span>` : '')}
+        </div>`;
+    }
+    function renderRetros() {
+      const list = [...(state.retros || [])].sort((a, b) => (a.closed ? 1 : 0) - (b.closed ? 1 : 0) || (b.date || '').localeCompare(a.date || ''));
+      const me = myMemberId();
+      const people = retroPeople();
+      return `
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p class="text-xs text-slate-500">팀원이 <b>잘한 것 · 아쉬운 것 · 시도할 것</b>에 포스트잇을 붙이고 👍로 고릅니다. 끝나면 회의록으로 남깁니다.</p>
+          <button type="button" onclick="openRetroEditModal()" class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition shrink-0"><i data-lucide="sticky-note" class="w-4 h-4"></i> 회고 만들기</button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          ${list.length ? list.map(r => {
+            const joined = new Set(r.notes.map(n => n.authorId));
+            const mine = me && joined.has(me);
+            return `<button type="button" onclick="openRetroBoard('${r.id}')" class="text-left bg-white rounded-2xl shadow-sm p-4 hover:border-indigo-300 ${!r.closed && me && !mine ? 'border-2 border-amber-200' : 'border border-slate-200'} ${r.closed ? 'opacity-80' : ''}">
+              <div class="flex items-center gap-2 flex-wrap">
+                ${r.closed ? '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">마감</span>' : mine ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">참여함</span>' : me ? '<span class="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[10px] font-bold">참여 전</span>' : ''}
+                ${r.anonymous ? '<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 text-[10px] font-bold">익명</span>' : ''}
+                <h4 class="text-sm font-bold text-slate-900">${escapeHtml(r.title)}</h4>
+              </div>
+              <p class="text-xs text-slate-500 mt-1">${escapeHtml(getMember(r.authorId).name)} · ${r.date ? shortDate(r.date) : ''} · ${joined.size}/${people.length}명 참여</p>
+              <div class="flex gap-1.5 mt-2">${RETRO_COLS.map(c => `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${c.box} ${c.head}">${c.emoji} ${c.label} ${r.notes.filter(n => n.col === c.key).length}</span>`).join('')}</div>
+            </button>`;
+          }).join('') : '<div class="md:col-span-2 bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">아직 회고가 없습니다. [회고 만들기]로 첫 회고를 열어 보세요.</div>'}
+        </div>`;
+    }
+    function openRetroEditModal(id = '') {
+      const r = id ? (state.retros || []).find(x => x.id === id) : null;
+      if (r && !retroCanManage(r)) return showToast('만든 사람과 관리자만 고칠 수 있습니다.', 'error');
+      if (!myMemberId()) return showToast('팀원으로 로그인해야 만들 수 있습니다.', 'error');
+      const mo = +TODAY.slice(5, 7);
+      openModal(r ? '회고 수정' : '회고 만들기', `
+        <form onsubmit="saveRetro(event, '${id}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">제목 *</label>
+            <input required name="title" maxlength="100" value="${escapeHtml(r ? r.title : `${mo}월 팀 회고`)}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">날짜</label>
+            <input type="date" name="date" value="${escapeHtml(r ? r.date : TODAY)}" class="border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <label class="flex items-center gap-2 cursor-pointer text-[13px] text-slate-700"><input type="checkbox" name="anonymous" ${r && r.anonymous ? 'checked' : ''} class="accent-indigo-600" /> 익명 (포스트잇에 이름을 숨김)</label>
+          <p class="text-[11px] text-slate-400">익명이어도 시트에는 누가 썼는지 기록이 남습니다. 화면에서만 이름을 숨깁니다.</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="${r ? `openRetroBoard('${r.id}')` : 'closeModal()'}" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
+            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">${r ? '저장' : '열기'}</button>
+          </div>
+        </form>`);
+    }
+    function saveRetro(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const prev = id ? (state.retros || []).find(x => x.id === id) : null;
+      const data = {
+        ...(prev ? clone(prev) : { notes: [], closed: false, authorId: myMemberId() }),
+        id: id || uid('rt'),
+        title: (fd.get('title') || '').trim().slice(0, 100) || '회고',
+        date: DATE_RE.test(fd.get('date') || '') ? fd.get('date') : TODAY,
+        anonymous: fd.get('anonymous') === 'on',
+        updatedAt: TODAY
+      };
+      if (!saveItem('retros', data, 'start', prev ? '회고를 고쳤습니다.' : '회고를 열었습니다. 팀원들이 포스트잇을 붙일 수 있습니다.')) return;
+      meetingView = 'retros';
+      renderAll();
+      openRetroBoard(data.id);
+    }
+    function openRetroBoard(id) {
+      const r = (state.retros || []).find(x => x.id === id);
+      if (!r) return showToast('회고를 찾을 수 없습니다.', 'error');
+      retroEditing = '';
+      openModal(r.title, `<div id="retro-board" data-id="${r.id}">${retroBoardHtml(r)}</div>`);
+      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-4xl');
+    }
+    function refreshRetroBoard(id) {
+      const el = document.getElementById('retro-board');
+      const r = (state.retros || []).find(x => x.id === id);
+      if (!el || !r || el.dataset.id !== id) return;
+      el.innerHTML = retroBoardHtml(r);
+      lucide.createIcons();
+    }
+    function retroBoardHtml(r) {
+      const me = myMemberId();
+      const canAdd = !r.closed && !!me;
+      const manage = retroCanManage(r);
+      const people = retroPeople();
+      const joined = new Set(r.notes.map(n => n.authorId));
+      const missing = people.filter(m => !joined.has(m.id));
+      const who = n => n.authorId === me ? '나' : r.anonymous ? '익명' : escapeHtml(getMember(n.authorId).name);
+      const noteHtml = (n, c) => {
+        const mineNote = n.authorId === me;
+        const voted = me && n.votes.includes(me);
+        if (retroEditing === n.id && mineNote && !r.closed) return `
+          <div class="p-2 rounded-xl border ${c.note} space-y-1.5">
+            <textarea id="rn-edit-${n.id}" rows="3" maxlength="${RETRO_NOTE_MAX}" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-sm">${escapeHtml(n.text)}</textarea>
+            <div class="flex justify-end gap-1"><button type="button" onclick="retroEditing = ''; refreshRetroBoard('${r.id}')" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-500 hover:bg-slate-100">취소</button><button type="button" onclick="saveRetroNote('${r.id}', '${n.id}')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white">저장</button></div>
+          </div>`;
+        return `
+          <div class="p-2.5 rounded-xl border shadow-sm ${c.note}">
+            <p class="text-sm text-slate-800 whitespace-pre-line break-words">${mentionText(n.text)}</p>
+            <div class="flex items-center gap-1 mt-1.5 text-[11px]">
+              <span class="text-slate-400 truncate">${who(n)}</span>
+              ${mineNote && !r.closed ? `<button type="button" onclick="retroEditing = '${n.id}'; refreshRetroBoard('${r.id}')" title="고치기" class="p-0.5 rounded text-slate-400 hover:text-indigo-600"><i data-lucide="pencil" class="w-3 h-3"></i></button><button type="button" onclick="deleteRetroNote('${r.id}', '${n.id}')" title="떼기" class="p-0.5 rounded text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-3 h-3"></i></button>` : ''}
+              <button type="button" ${me && !r.closed ? `onclick="toggleRetroVote('${r.id}', '${n.id}')"` : 'disabled'} class="ml-auto inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md font-bold ${voted ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'} ${me && !r.closed ? 'hover:opacity-80' : 'cursor-default'}" title="${voted ? '👍 취소' : '공감하면 👍'}">👍 ${n.votes.length || ''}</button>
+            </div>
+          </div>`;
+      };
+      return `
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            ${r.closed ? '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">마감</span>' : ''}
+            ${r.anonymous ? '<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 text-[10px] font-bold">익명</span>' : ''}
+            <span>${escapeHtml(getMember(r.authorId).name)} · ${r.date ? shortDate(r.date) : ''} · <b class="text-slate-700">${joined.size}/${people.length}명</b> 참여</span>
+            ${!r.anonymous && missing.length && !r.closed ? `<span class="text-amber-600">· 아직: ${missing.map(m => escapeHtml(m.name)).join(', ')}</span>` : ''}
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            ${RETRO_COLS.map(c => {
+              const notes = r.notes.filter(n => n.col === c.key).sort((a, b) => b.votes.length - a.votes.length || String(a.at).localeCompare(String(b.at)));
+              return `<section class="p-2.5 rounded-2xl border ${c.box} space-y-2 min-w-0">
+                <h4 class="text-sm font-bold ${c.head} flex items-center gap-1">${c.emoji} ${c.label} <span class="text-xs font-semibold opacity-70">${notes.length}</span></h4>
+                ${notes.map(n => noteHtml(n, c)).join('')}
+                ${canAdd ? `<form onsubmit="addRetroNote(event, '${r.id}', '${c.key}')" class="space-y-1">
+                  <textarea name="text" rows="2" maxlength="${RETRO_NOTE_MAX}" placeholder="${c.ph}" onkeydown="if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); this.form.requestSubmit(); }" class="w-full border border-white/0 rounded-lg px-2 py-1.5 text-sm bg-white/80 focus:bg-white"></textarea>
+                  <button type="submit" class="w-full py-1 rounded-lg text-xs font-semibold bg-white/80 hover:bg-white ${c.head} border border-dashed border-current">+ 붙이기</button>
+                </form>` : ''}
+              </section>`;
+            }).join('')}
+          </div>
+          <div class="flex flex-wrap items-center justify-end gap-1.5 pt-1 text-xs">
+            ${manage ? `
+              <button type="button" onclick="retroToMeeting('${r.id}')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100"><i data-lucide="file-text" class="w-3.5 h-3.5"></i>회의록으로 남기기</button>
+              <button type="button" onclick="toggleRetroClosed('${r.id}')" class="px-3 py-1.5 rounded-lg font-semibold text-slate-600 hover:bg-slate-100">${r.closed ? '다시 열기' : '마감하기'}</button>
+              <button type="button" onclick="openRetroEditModal('${r.id}')" class="px-3 py-1.5 rounded-lg font-semibold text-slate-600 hover:bg-slate-100">수정</button>
+              <button type="button" onclick="deleteItem('retros', '${r.id}')" class="px-3 py-1.5 rounded-lg font-semibold text-rose-600 hover:bg-rose-50">삭제</button>` : ''}
+            <button type="button" onclick="closeModal()" class="px-4 py-1.5 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">닫기</button>
+          </div>
+        </div>`;
+    }
+    function retroMutate(id, fn, toast) {
+      const r = (state.retros || []).find(x => x.id === id);
+      if (!r) return false;
+      if (r.closed && !retroCanManage(r)) { showToast('마감된 회고입니다.', 'error'); return false; }
+      const item = clone(r);
+      delete item.removeNoteIds;
+      if (fn(item) === false) return false;
+      item.updatedAt = TODAY;
+      if (!commit([{ op: 'upsert', collection: 'retros', item }])) return false;
+      renderAll();
+      refreshRetroBoard(id);
+      if (toast) showToast(toast, 'success');
+      return true;
+    }
+    function addRetroNote(e, id, col) {
+      e.preventDefault();
+      const me = myMemberId();
+      if (!me) return showToast('팀원으로 로그인해야 붙일 수 있습니다.', 'error');
+      const text = String(new FormData(e.target).get('text') || '').trim().slice(0, RETRO_NOTE_MAX);
+      if (!text) return showToast('내용을 써 주세요.', 'error');
+      retroMutate(id, it => { it.notes.push({ id: uid('rn'), col, text, authorId: me, at: nowIso(), votes: [] }); });
+      const ta = document.querySelector(`#retro-board form[onsubmit*="'${col}'"] textarea`);
+      if (ta) ta.focus();
+    }
+    function saveRetroNote(id, nid) {
+      const el = document.getElementById('rn-edit-' + nid);
+      const text = el ? el.value.trim().slice(0, RETRO_NOTE_MAX) : '';
+      if (!text) return showToast('내용을 써 주세요. 떼려면 ✕를 누르세요.', 'error');
+      retroEditing = '';
+      retroMutate(id, it => { const n = it.notes.find(x => x.id === nid); if (!n || n.authorId !== myMemberId()) return false; n.text = text; });
+    }
+    function deleteRetroNote(id, nid) {
+      retroMutate(id, it => { const before = it.notes.length; it.notes = it.notes.filter(x => !(x.id === nid && x.authorId === myMemberId())); it.removeNoteIds = [nid]; return it.notes.length !== before; }, '포스트잇을 뗐습니다.');
+    }
+    function toggleRetroVote(id, nid) {
+      const me = myMemberId();
+      if (!me) return;
+      retroMutate(id, it => { const n = it.notes.find(x => x.id === nid); if (!n) return false; n.votes = n.votes.includes(me) ? n.votes.filter(x => x !== me) : [...n.votes, me]; });
+    }
+    function toggleRetroClosed(id) {
+      const r = (state.retros || []).find(x => x.id === id);
+      if (!r || !retroCanManage(r)) return;
+      retroMutate(id, it => { it.closed = !r.closed; }, r.closed ? '회고를 다시 열었습니다.' : '회고를 마감했습니다. 이제 포스트잇을 붙이거나 바꿀 수 없습니다.');
+    }
+    function retroToMeeting(id) {
+      const r = (state.retros || []).find(x => x.id === id);
+      if (!r) return;
+      const sorted = col => r.notes.filter(n => n.col === col).sort((a, b) => b.votes.length - a.votes.length);
+      const line = n => `- ${n.text.replace(/\n+/g, ' ')}${n.votes.length ? ` (👍${n.votes.length})` : ''}${r.anonymous ? '' : ` · ${getMember(n.authorId).name}`}`;
+      const tries = sorted('try');
+      const preset = {
+        title: r.title, date: r.date || TODAY, type: '내부 회의',
+        attendeeIds: [...new Set(r.notes.map(n => n.authorId))].filter(x => state.members.some(m => m.id === x)),
+        agenda: '팀 회고: 잘한 것 · 아쉬운 것 · 시도할 것',
+        notes: [`■ 잘한 것`, ...sorted('good').map(line), '', `■ 아쉬운 것`, ...sorted('bad').map(line)].join('\n'),
+        decisions: [`■ 시도할 것 (👍 많은 순)`, ...tries.map(line)].join('\n'),
+        actions: tries.filter(n => n.votes.length).slice(0, 5).map(n => ({ id: uid('ac'), text: n.text.replace(/\n+/g, ' ').slice(0, 300), assigneeId: '', dueDate: '', done: false, issueId: '' }))
+      };
+      closeModal();
+      openMeetingEditModal('', preset);
+      showToast('회고 내용으로 회의록 초안을 만들었습니다. 확인하고 저장하세요.', 'info');
+    }
+    function renderMeetingList() {
       const f = state.meetingFilter;
       const list = filteredMeetings();
       const me = myMemberId();
@@ -10817,7 +11188,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     const COLLECTION_LABELS = {
       members: '팀원', projects: '프로젝트', weeklyReports: '주간보고',
       dailyReports: '일간보고', schedules: '일정', knowledgePool: '업무 Pool 문서', notices: '공지·News',
-      tripPlans: '출장 계획', tripSites: '출장 사이트', tripStaffing: '월별 인력 현황', issues: '이슈', parts: 'Parts', meetings: '회의록', swAssets: 'SW', polls: '투표', contacts: '명함첩 회사'
+      tripPlans: '출장 계획', tripSites: '출장 사이트', tripStaffing: '월별 인력 현황', issues: '이슈', parts: 'Parts', meetings: '회의록', swAssets: 'SW', polls: '투표', contacts: '명함첩 회사', retros: '회고'
     };
 
     function describeItem(collectionKey, item) {
