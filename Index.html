@@ -268,7 +268,7 @@
     const RETRO_NOTE_MAX = 200;
     const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls', 'contacts', 'retros'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
-    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory', 'contactSort'];
+    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory', 'contactSort', 'navOpen', 'navClosed'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
     const AWAY_STATUSES = ['국내 출장 중', '해외 출장 중', '외근'];
     // SW 개발 관리 (팀원이 만든 라이브러리·SW + 재사용 기록)
@@ -587,6 +587,8 @@
     // ---- 화면 상태 기본값
     const DEFAULT_UI = {
       activeTab: 'overview',
+      navClosed: '',
+      navOpen: 'daily', // 왼쪽 메뉴에서 펼쳐 둔 묶음 (쉼표로 구분, 기기마다 기억)
       projectViewMode: 'kanban',
       projectSchedMode: 'project', // 스케줄 보기: 'project'(프로젝트별) | 'person'(사람별)
       projectSchedFrom: '',        // 스케줄 보기 첫 달 (YYYY-MM, 비면 두 달 전부터)
@@ -2701,7 +2703,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-104011';
+    const APP_VERSION = '20261207-105450';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2924,12 +2926,33 @@
       { id: 'members', label: '인원 관리', icon: 'users' },
       { id: 'trips', label: '출장 계획', icon: 'plane' },
       { id: 'parts', label: 'Parts 관리', icon: 'package' },
-      { id: 'contacts', label: '명함첩', icon: 'contact' },
-      { id: 'pool', label: '업무 Pool (매뉴얼/이슈)', icon: 'book-open' }
+      { id: 'pool', label: '업무 Pool (매뉴얼/이슈)', icon: 'book-open' },
+      { id: 'contacts', label: '명함첩', icon: 'contact' }
     ];
+    // 왼쪽 메뉴 묶음: 매일(기본 펼침) · 업무 · 자료
+    const NAV_GROUPS = [
+      { key: 'daily', label: '매일', ids: ['overview', 'notices', 'schedule', 'issues', 'daily'] },
+      { key: 'work', label: '업무', ids: ['weekly', 'projects', 'sw', 'meetings'] },
+      { key: 'ref', label: '자료', ids: ['members', 'trips', 'parts', 'pool', 'contacts'] }
+    ];
+    function navOpenKeys() { return String(state.navOpen || '').split(',').filter(k => NAV_GROUPS.some(g => g.key === k)); }
+    function toggleNavGroup(key) {
+      const open = navOpenKeys();
+      const g = NAV_GROUPS.find(x => x.key === key);
+      // 지금 보고 있는 메뉴가 든 묶음은 자동으로 펼쳐 보이므로, 접으려면 펼친 목록에서 빼고 "접힘"으로 기억
+      const shown = open.includes(key) || (g && g.ids.includes(state.activeTab) && !String(state.navClosed || '').split(',').includes(key));
+      const closed = String(state.navClosed || '').split(',').filter(Boolean).filter(k => k !== key);
+      if (shown) { state.navOpen = open.filter(k => k !== key).join(','); closed.push(key); }
+      else state.navOpen = open.concat(key).join(',');
+      state.navClosed = closed.join(',');
+      saveUi();
+      renderSidebar();
+      if (window.lucide) lucide.createIcons();
+    }
 
     function setActiveTab(tabId) {
       state.activeTab = tabId;
+      state.navClosed = ''; // 새 메뉴로 가면 그 메뉴의 묶음은 다시 자동으로 펼쳐 보임
       saveUi();
       toggleMobileSidebar(false);
       renderAll();
@@ -2966,7 +2989,7 @@
       const checkCount = computeOverview().checkCount;
       const pollTodo = pendingPolls().length;
       const urgentIssues = state.issues.filter(i => !ISSUE_CLOSED.includes(i.status) && i.severity === '긴급').length;
-      nav.innerHTML = NAV_ITEMS.map(item => {
+      const navItemHtml = item => {
         const active = state.activeTab === item.id;
         const count = counts[item.id];
         if (item.id === 'members' && authOn() && isAdmin() && auth.joinRequests.length) {
@@ -3024,6 +3047,28 @@
               : `<span class="ml-2 px-2 py-0.5 text-[11px] rounded-full ${active ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-500'}">${count}</span>`) : ''}
           </button>
         `;
+      };
+      const retroTodoN = retroTodo().length;
+      const joinN = authOn() && isAdmin() ? auth.joinRequests.length : 0;
+      const groupAlert = {
+        daily: [checkCount ? '확인 ' + checkCount : '', pollTodo ? '투표 ' + pollTodo : '', urgentIssues ? '긴급 ' + urgentIssues : ''],
+        work: [retroTodoN ? '회고 ' + retroTodoN : ''],
+        ref: [joinN ? '요청 ' + joinN : '']
+      };
+      const openKeys = navOpenKeys();
+      const closedKeys = String(state.navClosed || '').split(',');
+      nav.innerHTML = NAV_GROUPS.map((g, k) => {
+        const open = openKeys.includes(g.key) || (g.ids.includes(state.activeTab) && !closedKeys.includes(g.key));
+        const alert = groupAlert[g.key].filter(Boolean).join(' · ');
+        const head = `<button type="button" onclick="toggleNavGroup('${g.key}')" aria-expanded="${open}"
+            class="w-full flex items-center gap-1.5 px-3 pt-2.5 pb-1.5 rounded-xl hover:bg-slate-50 transition">
+            <i data-lucide="${open ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5 text-slate-400"></i>
+            <span class="text-[11px] font-bold tracking-wide text-slate-400">${g.label}</span>
+            ${open ? '' : `<span class="text-[11px] text-slate-300">${g.ids.length}개</span>`}
+            ${!open && alert ? `<span class="ml-auto px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-semibold whitespace-nowrap">● ${alert}</span>` : ''}
+          </button>`;
+        const items = open ? g.ids.map(id => NAV_ITEMS.find(n => n.id === id)).filter(Boolean).map(navItemHtml).join('') : '';
+        return (k ? '<div class="mx-3 my-1 border-t border-slate-100"></div>' : '') + head + items;
       }).join('');
 
       const activeItem = NAV_ITEMS.find(n => n.id === state.activeTab);
