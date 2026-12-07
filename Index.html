@@ -268,7 +268,7 @@
     const RETRO_NOTE_MAX = 200;
     const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls', 'contacts', 'retros'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
-    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory', 'contactSort', 'navOpen', 'navClosed'];
+    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory', 'contactSort', 'navOpen', 'navClosed', 'upcomingRange'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
     const AWAY_STATUSES = ['국내 출장 중', '해외 출장 중', '외근'];
     // SW 개발 관리 (팀원이 만든 라이브러리·SW + 재사용 기록)
@@ -588,6 +588,7 @@
     const DEFAULT_UI = {
       activeTab: 'overview',
       navClosed: '',
+      upcomingRange: 'month', // 팀 현황 '다가오는 일정' 범위: week | month | year
       navOpen: 'daily', // 왼쪽 메뉴에서 펼쳐 둔 묶음 (쉼표로 구분, 기기마다 기억)
       projectViewMode: 'kanban',
       projectSchedMode: 'project', // 스케줄 보기: 'project'(프로젝트별) | 'person'(사람별)
@@ -2703,7 +2704,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-105450';
+    const APP_VERSION = '20261207-112613';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3300,47 +3301,14 @@
       return state.members.filter(m => !m.reportExempt);
     }
 
-    // 일간보고 누적 미작성 일수 (DAILY_TALLY_START부터, 주말·공휴일·휴가 제외) — 지정한 한 사람(팀장) 화면에서만 보임
-    const DAILY_TALLY_START = '2026-11-30';
-    const DAILY_TALLY_VIEWER = '2v2osc'; // 보는 사람 이름의 해시 (공개 저장소에 이름을 넣지 않으려고)
     function nameHash(str) { let h = 5381; for (const c of String(str)) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(36); }
-    function showDailyTally() { const me = getMember(myMemberId()); return !!me && nameHash(me.name) === DAILY_TALLY_VIEWER; }
-    function dailyMissingDays(m) {
-      const today = memberToday(m); // 해외 출장 중이면 현지 날짜·시각 기준
-      const end = memberNowHHMM(m) >= DAILY_DEADLINE ? today : addDays(today, -1); // 오늘은 퇴근 시간이 지나야 셈
-      const done = new Set(state.dailyReports.filter(r => r.authorId === m.id).map(r => r.date));
-      let n = 0;
-      for (let d = DAILY_TALLY_START; d <= end; d = addDays(d, 1)) {
-        if (!isWorkday(d) || done.has(d)) continue;
-        if (d === today && statusToday(m) === '휴가') continue;
-        if (leaveDaysIn(m.id, d, d) > 0) continue;
-        n++;
-      }
-      return n;
-    }
-    // 주간보고 누적 미작성 주 수 (DAILY_TALLY_START가 든 주부터, 마감(금 16:00)이 지난 주만 셈. 휴가·공휴일 제외 없음)
-    function weeklyMissingCount(m) {
-      const done = new Set(state.weeklyReports.filter(w => w.authorId === m.id).map(w => w.week));
-      const today = memberToday(m), now = memberNowHHMM(m); // 해외 출장 중이면 현지 기준
-      let n = 0;
-      for (let mon = addDays(DAILY_TALLY_START, -((parseYmd(DAILY_TALLY_START).getDay() + 6) % 7)); mon <= today; mon = addDays(mon, 7)) {
-        const fri = addDays(mon, 4);
-        if (fri > today || (fri === today && now < '16:00')) break; // 아직 마감 전
-        if (!done.has(getWeekInfo(mon).code)) n++;
-      }
-      return n;
-    }
-    function weeklyTallyMark(m) {
-      if (!showDailyTally()) return '';
-      const n = weeklyMissingCount(m);
-      return ` <span class="text-slate-400" title="${shortDate(DAILY_TALLY_START)}부터 주간보고 미작성 ${n}주">(${n})</span>`;
-    }
-    function dailyTallyMark(m) {
-      if (!showDailyTally()) return '';
-      const n = dailyMissingDays(m);
-      return ` <span class="text-slate-400" title="${shortDate(DAILY_TALLY_START)}부터 일간보고 미작성 ${n}일 (주말·공휴일·휴가 제외)">(${n})</span>`;
-    }
 
+    const UPCOMING_RANGES = {
+      week: { label: '주간', title: '이번 주 일요일까지', empty: '이번 주 남은 일정 없음', end: () => addDays(TODAY, (7 - parseYmd(TODAY).getDay()) % 7) },
+      month: { label: '월간', title: '이번 달 말일까지', empty: '이번 달 남은 일정 없음', end: () => TODAY.slice(0, 7) + '-31' },
+      year: { label: '연간', title: '올해 12월 31일까지', empty: '올해 남은 일정 없음', end: () => TODAY.slice(0, 4) + '-12-31' }
+    };
+    function setUpcomingRange(k) { state.upcomingRange = k; saveUi(); renderAll(); }
     function computeOverview() {
       const dueSoon = state.projects
         .filter(p => p.status !== '완료' && DATE_RE.test(p.dueDate) && daysUntil(p.dueDate) <= DUE_WARN_DAYS)
@@ -3653,8 +3621,9 @@
       const todaySchedules = state.schedules
         .filter(s => scheduleOn(s, TODAY) && s.auto !== 'absence') // 부재는 출장·외근/팀원 상태 카드에서 보여 줌
         .sort((a, b) => a.time.localeCompare(b.time));
-      // 다가오는 일정: 내일부터 이번 달 말일까지만 (12월이면 12월 일정까지)
-      const monthEnd = TODAY.slice(0, 7) + '-31';
+      // 다가오는 일정: 내일부터 이번 주(일요일) / 이번 달 말일 / 올해 말까지 (고를 수 있음)
+      const upRange = UPCOMING_RANGES[state.upcomingRange] ? state.upcomingRange : 'month';
+      const monthEnd = UPCOMING_RANGES[upRange].end();
       const upcomingAll = state.schedules
         .map(s => ({ ...s, occ: nextOccurrence(s, addDays(TODAY, 1)) }))
         .filter(s => s.occ && s.occ <= monthEnd && (s.repeat || s.date > TODAY))
@@ -3714,12 +3683,12 @@
           : r.beforeWork ? `<span class="text-slate-500">근무 전 · ${md(r.prev)} ${r.prevDone ? '<span class="text-emerald-600 font-semibold">제출 ✓</span>' : '<span class="text-rose-600 font-semibold">미작성</span>'}</span>`
           : `<span class="${r.time >= DAILY_DEADLINE ? 'text-rose-600' : 'text-amber-600'} font-semibold">${md(r.date)} ${r.time >= DAILY_DEADLINE ? '미제출' : '작성 전'}</span>`;
         return `<div class="text-xs min-w-0">
-            <div class="flex items-center gap-2"><span class="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold whitespace-nowrap">${escapeHtml(r.m.name)}${dailyTallyMark(r.m)}</span><span class="ml-auto whitespace-nowrap">${st}</span></div>
+            <div class="flex items-center gap-2"><span class="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold whitespace-nowrap">${escapeHtml(r.m.name)}</span><span class="ml-auto whitespace-nowrap">${st}</span></div>
             <p class="text-[10px] text-slate-400 truncate mt-0.5 pl-0.5" title="${escapeHtml(r.where)} 현지 ${r.date} ${r.time}">${escapeHtml(r.where)} · 현지 ${md(r.date)} ${r.time}</p>
           </div>`;
       };
       const missingHtml = (homeMissing.length
-        ? `<p class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700 leading-relaxed">${homeMissing.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${dailyTallyMark(m)}${isAway(m) ? `<span class="ml-1 px-1 py-px rounded ${STATUS_STYLE[statusToday(m)]} text-[10px] font-bold align-middle">${statusShort(statusToday(m))}</span>` : ''}</span>`).join(', ')}</p>`
+        ? `<p class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700 leading-relaxed">${homeMissing.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${isAway(m) ? `<span class="ml-1 px-1 py-px rounded ${STATUS_STYLE[statusToday(m)]} text-[10px] font-bold align-middle">${statusShort(statusToday(m))}</span>` : ''}</span>`).join(', ')}</p>`
         : ov.dailyMissing.length ? '' : '<p class="text-xs text-emerald-600 py-2 font-medium">모두 제출했습니다</p>')
         + (ov.abroadDaily.length ? `<div class="space-y-1.5 pt-1"><p class="text-[11px] font-semibold text-slate-500 flex items-center gap-1"><i data-lucide="plane" class="w-3 h-3"></i>해외 출장 중 (현지 날짜로 확인)</p>${ov.abroadDaily.map(abroadRow).join('')}</div>` : '');
 
@@ -3777,7 +3746,7 @@
             <div class="p-4 space-y-2.5 min-w-0">
               <p class="text-xs font-bold ${ov.dailyPastDeadline ? 'text-slate-700' : 'text-slate-500'} flex items-center gap-1.5"><i data-lucide="file-x" class="w-3.5 h-3.5"></i>오늘 일간보고 ${ov.dailyPastDeadline ? '미제출' : '미작성'} <span class="text-slate-400 font-medium">${ov.dailyMissing.length} / ${reporters.length - onLeave}명</span></p>
               ${missingHtml}
-              <p class="text-[11px] text-slate-400">제출 기준 퇴근(${DAILY_DEADLINE}) 전${ov.dailyPastDeadline ? ' · 지남' : ' (아직 확인 건수에 넣지 않음)'}${onLeave ? ` · 휴가 ${onLeave}명 제외` : ''}</p>
+              <p class="text-[11px] text-slate-400">제출 기준 퇴근(${DAILY_DEADLINE}) 전${ov.dailyPastDeadline ? ' · 지남' : ''}${onLeave ? ` · 휴가 ${onLeave}명 제외` : ''}</p>
             </div>
           </div>
           ${ov.rentDue.length ? `
@@ -3799,8 +3768,8 @@
               <span class="text-sm font-bold text-slate-900">${weeklyDone.length} / ${reporters.length}명</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2 text-xs">
-              <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-800"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${weeklyTallyMark(m)}</span>`).join(', ') : '-'}</div>
-              <div class="p-2.5 rounded-lg bg-slate-50 text-slate-600"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${weeklyTallyMark(m)}</span>`).join(', ') : '-'}</div>
+              <div class="p-2.5 rounded-lg bg-emerald-50 text-emerald-800"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}</span>`).join(', ') : '-'}</div>
+              <div class="p-2.5 rounded-lg bg-slate-50 text-slate-600"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}</span>`).join(', ') : '-'}</div>
             </div>
           </div>
         </section>
@@ -3821,7 +3790,8 @@
             </div>
           </div>
           <div class="${card}">
-            <div class="flex items-center gap-2 mb-3"><i data-lucide="calendar-range" class="w-4 h-4 text-indigo-600"></i><h3 class="text-sm font-bold text-slate-900">다가오는 일정</h3><span class="text-[11px] text-slate-400">${Number(TODAY.slice(5, 7))}월 말까지</span>${linkBtn('schedule', '일정 관리')}</div>
+            <div class="flex items-center gap-2 mb-3"><i data-lucide="calendar-range" class="w-4 h-4 text-indigo-600"></i><h3 class="text-sm font-bold text-slate-900">다가오는 일정</h3>${linkBtn('schedule', '일정 관리')}</div>
+            <div class="-mt-1.5 mb-3"><span class="inline-flex rounded-lg whitespace-nowrap bg-slate-100 p-0.5">${Object.entries(UPCOMING_RANGES).map(([k, r]) => `<button type="button" onclick="setUpcomingRange('${k}')" title="${r.title}" class="px-2 py-0.5 rounded-md text-[11px] font-semibold transition ${k === upRange ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}">${r.label}</button>`).join('')}</span></div>
             <div class="space-y-2 text-xs">
               ${upcoming.length ? upcoming.map(s => `
                 <div onclick="openScheduleModal('${s.id}')" class="px-2 py-1.5 -mx-1 rounded-lg hover:bg-slate-50 cursor-pointer">
@@ -3830,7 +3800,7 @@
                     <span class="ml-auto shrink-0">${renderScheduleBadge(s.category)}</span>
                   </div>
                   <p class="text-sm text-slate-800 truncate mt-0.5">${escapeHtml(s.title)}</p>
-                </div>`).join('') : `<p class="text-slate-400 py-4 text-center">이번 달 남은 일정 없음</p>`}
+                </div>`).join('') : `<p class="text-slate-400 py-4 text-center">${UPCOMING_RANGES[upRange].empty}</p>`}
               ${upcomingAll.length > upcoming.length ? `<button type="button" onclick="setActiveTab('schedule')" class="w-full text-center text-[11px] text-indigo-600 hover:underline pt-1">외 ${upcomingAll.length - upcoming.length}건 더 보기 →</button>` : ''}
             </div>
           </div>
@@ -11445,9 +11415,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       }
       return got + miss ? { got, need: got + miss, rate: Math.round(got / (got + miss) * 100) } : null;
     }
-    // 한 달의 일간보고 제출률: 제출(사람·근무일 1건) / 써야 할 날(근무일 − 휴가, 오늘까지)
-    function dailyRateIn(ym, members) {
-      const [mFrom, end] = monthRange(ym);
+    // 일간보고 제출률: 제출(사람·근무일 1건) / 써야 할 날(근무일 − 휴가, 오늘까지)
+    function dailyRateIn(ym, members) { return dailyRateRange(...monthRange(ym), members); }
+    function dailyRateRange(mFrom, end, members) {
       const first = state.dailyReports.reduce((a, d) => (d.date && (!a || d.date < a) ? d.date : a), '');
       const from = first && first > mFrom ? first : mFrom; // 일간보고를 쓰기 시작한 날 전은 세지 않음
       const to = end > TODAY ? TODAY : end;
@@ -11465,6 +11435,15 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       });
       return need > 0 ? { need, got, rate: Math.min(100, Math.round(got / need * 100)) } : null;
     }
+    // 연도별 누적 제출률: 1월 1일부터 새로 셈 (올해는 오늘까지)
+    function reportYears() {
+      const firsts = [...state.dailyReports.map(d => d.date), ...state.weeklyReports.map(r => weekMondayFromCode(r.week))].filter(Boolean).sort();
+      const y0 = firsts.length ? +firsts[0].slice(0, 4) : +TODAY.slice(0, 4), y1 = +TODAY.slice(0, 4);
+      const out = [];
+      for (let y = y1; y >= Math.max(y0, y1 - 4); y--) out.push(y); // 최근 5년까지, 올해 먼저
+      return out;
+    }
+    function yearSpan(y) { const to = `${y}-12-31`; return [`${y}-01-01`, to > TODAY ? TODAY : to]; }
     function openTeamMetricsModal() {
       if (!isAdmin()) return;
       const months = lastMonths(6);
@@ -11511,16 +11490,30 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const rm = reportMembers().filter(m => !m.executive);
       const rates = months.map(ym => ({ ym, r: dailyRateIn(ym, rm) }));
       const thisYm = TODAY.slice(0, 7);
-      const perMember = rm.map(m => ({ m, r: dailyRateIn(thisYm, [m]) })).filter(x => x.r).sort((a, b) => a.r.rate - b.r.rate);
       const rateColor = r => r >= 90 ? 'bg-emerald-500' : r >= 70 ? 'bg-amber-400' : 'bg-rose-500';
       const bar = (pct, cls, label = '') => `<div class="h-2.5 rounded-full bg-slate-100 overflow-hidden flex-1 min-w-0"><div class="h-full ${cls} rounded-full" style="width:${Math.max(pct > 0 ? 2 : 0, Math.min(100, pct))}%" title="${label}"></div></div>`;
       const card = (icon, title, body, note = '') => `<section class="p-4 rounded-xl border border-slate-200 bg-white space-y-2.5">
         <h4 class="text-sm font-bold text-slate-800 flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><i data-lucide="${icon}" class="w-4 h-4 text-indigo-500"></i>${title}${note ? `<span class="basis-full sm:basis-auto sm:ml-auto text-[11px] font-normal text-slate-400">${note}</span>` : ''}</h4>${body}</section>`;
       const stat = (label, value, sub = '') => `<div class="p-3 rounded-xl bg-slate-50"><p class="text-[11px] font-semibold text-slate-400">${label}</p><p class="text-lg font-bold text-slate-900 leading-tight mt-0.5">${value}</p>${sub ? `<p class="text-[11px] text-slate-500 truncate">${sub}</p>` : ''}</div>`;
       const curRate = rates[rates.length - 1].r;
+      const thisYear = +TODAY.slice(0, 4);
+      const years = reportYears();
+      const dYears = years.map(y => ({ y, r: dailyRateRange(...yearSpan(y), rm) }));
+      const wYears = years.map(y => ({ y, r: weeklyRateIn(...yearSpan(y), rm) }));
+      const dYearCur = dYears[0].r, wYearCur = wYears[0].r;
+      const yearBlock = list => `<div class="p-2.5 rounded-lg bg-indigo-50/60 space-y-1.5">
+            <p class="text-[11px] font-semibold text-indigo-700">연도별 누적 <span class="font-normal text-indigo-400">· 1월 1일부터 새로 셈</span></p>
+            ${list.map(x => `<div class="flex items-center gap-2 text-xs">
+              <span class="w-16 shrink-0 font-semibold text-slate-700">${x.y}년${x.y === thisYear ? '<span class="block text-[10px] font-normal text-slate-400 leading-none">오늘까지</span>' : ''}</span>
+              ${x.r ? bar(x.r.rate, rateColor(x.r.rate)) : '<div class="flex-1 text-[11px] text-slate-300">기록 없음</div>'}
+              <span class="w-24 shrink-0 text-right tabular-nums text-slate-700">${x.r ? `<b>${x.r.rate}%</b> <span class="text-slate-400">(${x.r.got}/${Math.round(x.r.need * 10) / 10})</span>` : '-'}</span>
+            </div>`).join('')}
+          </div>
+          <p class="text-[11px] font-semibold text-slate-400 pt-0.5">최근 6개월</p>`;
+      const yrPerMember = rm.map(m => ({ m, y: dailyRateRange(...yearSpan(thisYear), [m]), r: dailyRateIn(thisYm, [m]) })).filter(x => x.y || x.r).sort((a, b) => (a.y ? a.y.rate : 101) - (b.y ? b.y.rate : 101));
       // 주간보고 제출률 (월별, 팀원별은 6개월 합계)
       const wRates = months.map(ym => ({ ym, r: weeklyRateIn(...monthRange(ym), rm) }));
-      const wPerMember = rm.map(m => ({ m, r: weeklyRateIn(from, TODAY, [m]) })).filter(x => x.r).sort((a, b) => a.r.rate - b.r.rate);
+      const wPerMember = rm.map(m => ({ m, y: weeklyRateIn(...yearSpan(+TODAY.slice(0, 4)), [m]), r: weeklyRateIn(from, TODAY, [m]) })).filter(x => x.y || x.r).sort((a, b) => (a.y ? a.y.rate : 101) - (b.y ? b.y.rate : 101));
       const wCur = wRates[wRates.length - 1].r || wRates[wRates.length - 2].r;
       // 이슈 처리 목표(SLA): 6개월 동안 해결한 이슈가 심각도별 목표 일수 안에 끝났는지
       const slaRows = ISSUE_SEVERITIES.map(sv => {
@@ -11535,14 +11528,14 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       slaAll.forEach(i => { const k = i.siteId || ''; (siteAvgMap[k] = siteAvgMap[k] || { name: issueSiteName(k), days: [] }).days.push(issueSla(i).days); });
       const siteAvg = Object.values(siteAvgMap).map(s => ({ name: s.name, n: s.days.length, avg: s.days.reduce((a, b) => a + b, 0) / s.days.length })).sort((a, b) => b.avg - a.avg).slice(0, 6);
       const siteAvgMax = Math.max(1, ...siteAvg.map(s => s.avg));
-      openModal('팀 지표 (최근 6개월)', `
+      openModal('팀 지표 (최근 6개월 · 연도별 제출률)', `
         <div class="space-y-3">
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
             ${stat('열린 이슈', `${openNow.length}건`, oldest ? `가장 오래된 것 ${dayGap(opened(oldest), TODAY)}일째` : '')}
             ${stat('평균 해결 기간', avgAll === null ? '-' : `${avgAll.toFixed(1)}일`, `6개월 해결 ${allClosed.length}건`)}
             ${stat('이번 달 출장·외근', `${trips[trips.length - 1].total}인·일`, TRIP_KINDS.map(k => `${k[0]} ${trips[trips.length - 1].cnt[k[0]]}`).join(' · '))}
-            ${stat('이번 달 일간보고', curRate ? `${curRate.rate}%` : '-', curRate ? `${curRate.got} / ${Math.round(curRate.need * 10) / 10}건 (오늘까지)` : '')}
-            ${stat(wRates[wRates.length - 1].r ? '이번 달 주간보고' : '지난달 주간보고', wCur ? `${wCur.rate}%` : '-', wCur ? `${wCur.got} / ${wCur.need}건 (마감 지난 주)` : '')}
+            ${stat('이번 달 일간보고', curRate ? `${curRate.rate}%` : '-', curRate ? `${curRate.got} / ${Math.round(curRate.need * 10) / 10}건${dYearCur ? ` · 올해 ${dYearCur.rate}%` : ''}` : '')}
+            ${stat(wRates[wRates.length - 1].r ? '이번 달 주간보고' : '지난달 주간보고', wCur ? `${wCur.rate}%` : '-', wCur ? `${wCur.got} / ${wCur.need}건${wYearCur ? ` · 올해 ${wYearCur.rate}%` : ''}` : '')}
           </div>
           ${card('alert-octagon', '월별 이슈 발생 · 해결', `
             <div class="flex items-center gap-3 text-[11px] text-slate-500"><span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block"></i>발생</span><span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></i>해결</span><span class="ml-auto">평균 해결 기간</span></div>
@@ -11584,28 +11577,30 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <span class="w-10 shrink-0 text-right tabular-nums font-semibold text-slate-700">${t.total}</span>
             </div>`).join('')}`, '일정 관리의 국내출장·해외출장·외근 · 주말·예정 포함')}
           ${card('clipboard-check', '일간보고 제출률', `
+            ${yearBlock(dYears)}
             ${rates.map(x => `<div class="flex items-center gap-2 text-xs">
               <span class="w-9 shrink-0 font-semibold text-slate-600">${mLabel(x.ym)}</span>
               ${x.r ? bar(x.r.rate, rateColor(x.r.rate)) : '<div class="flex-1"></div>'}
               <span class="w-10 shrink-0 text-right tabular-nums text-slate-700">${x.r ? x.r.rate + '%' : '-'}</span>
             </div>`).join('')}
-            ${perMember.length ? `<details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">이번 달 팀원별 보기</summary>
-              <div class="mt-2 space-y-1.5">${perMember.map(x => `<div class="flex items-center gap-2 text-xs">
+            ${yrPerMember.length ? `<details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">팀원별 보기 (올해 · 이번 달)</summary>
+              <div class="mt-2 space-y-1.5">${yrPerMember.map(x => `<div class="flex items-center gap-2 text-xs">
                 <button type="button" onclick="openMemberMonth('${x.m.id}')" title="한 달 카드" class="w-16 shrink-0 truncate text-left font-semibold text-indigo-700 hover:underline">${escapeHtml(x.m.name)}</button>
-                ${bar(x.r.rate, rateColor(x.r.rate))}
-                <span class="w-24 shrink-0 text-right tabular-nums text-slate-600">${x.r.rate}% <span class="text-slate-400">(${x.r.got}/${Math.round(x.r.need * 10) / 10})</span></span>
+                ${x.y ? bar(x.y.rate, rateColor(x.y.rate), `올해 ${x.y.got}/${Math.round(x.y.need * 10) / 10}`) : '<div class="flex-1"></div>'}
+                <span class="w-32 shrink-0 text-right tabular-nums text-slate-600">올해 <b>${x.y ? x.y.rate + '%' : '-'}</b> <span class="text-slate-400">· 이번 달 ${x.r ? x.r.rate + '%' : '-'}</span></span>
               </div>`).join('')}</div></details>` : ''}`, '근무일 기준 · 휴가 제외 · 보고 대상만 · 첫 일간보고부터')}
           ${card('file-text', '주간보고 제출률', `
+            ${yearBlock(wYears)}
             ${wRates.map(x => `<div class="flex items-center gap-2 text-xs">
               <span class="w-9 shrink-0 font-semibold text-slate-600">${mLabel(x.ym)}</span>
               ${x.r ? bar(x.r.rate, rateColor(x.r.rate)) : '<div class="flex-1"></div>'}
               <span class="w-20 shrink-0 text-right tabular-nums text-slate-700">${x.r ? `${x.r.rate}% <span class="text-slate-400">(${x.r.got}/${x.r.need})</span>` : '-'}</span>
             </div>`).join('')}
-            ${wPerMember.length ? `<details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">팀원별 보기 (6개월)</summary>
+            ${wPerMember.length ? `<details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">팀원별 보기 (올해 · 6개월)</summary>
               <div class="mt-2 space-y-1.5">${wPerMember.map(x => `<div class="flex items-center gap-2 text-xs">
                 <span class="w-16 shrink-0 truncate font-semibold text-slate-700">${escapeHtml(x.m.name)}</span>
-                ${bar(x.r.rate, rateColor(x.r.rate))}
-                <span class="w-24 shrink-0 text-right tabular-nums text-slate-600">${x.r.rate}% <span class="text-slate-400">(${x.r.got}/${x.r.need}주)</span></span>
+                ${x.y ? bar(x.y.rate, rateColor(x.y.rate), `올해 ${x.y.got}/${x.y.need}주`) : '<div class="flex-1"></div>'}
+                <span class="w-32 shrink-0 text-right tabular-nums text-slate-600">올해 <b>${x.y ? x.y.rate + '%' : '-'}</b> <span class="text-slate-400">· 6개월 ${x.r ? x.r.rate + '%' : '-'}</span></span>
               </div>`).join('')}</div></details>` : ''}`, '월요일 기준 주 · 금 16:00 마감 지난 주만 · 휴가로 쉰 주 제외 · 첫 주간보고부터')}
           <div class="flex justify-end pt-1"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">닫기</button></div>
         </div>`);
