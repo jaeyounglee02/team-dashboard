@@ -2705,7 +2705,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261207-162208';
+    const APP_VERSION = '20261207-163614';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -9238,14 +9238,27 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         </div>`;
     }
 
+    // 시간 배지는 하나만: 목표 넘음 > 잠듦(💤) > 목표 가까움
+    function issueTimeBadge(i) {
+      const s = slaBadge(i);
+      return s && s.includes('넘음') ? s : (dormantBadge(i) || s);
+    }
+    // 열린 이슈만 볼 때 맨 아래 '해결·종료 N건은 숨김 · 모두 보기'
+    function issueHiddenLine() {
+      const f = state.issueFilter;
+      if (f.status && f.status !== '열린 이슈') return '';
+      const n = state.issues.filter(i => !issueOpen(i)).length;
+      return n ? `<p class="text-[11px] text-slate-400 px-1">해결·종료 ${n}건은 숨김 · <button type="button" onclick="setIssueFilter('status', '전체')" class="text-indigo-600 hover:underline">모두 보기</button></p>` : '';
+    }
+
     function renderIssueList(list) {
-      if (!list.length) return '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">조건에 맞는 이슈가 없습니다.</div>';
+      if (!list.length) return '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">조건에 맞는 이슈가 없습니다.</div>' + issueHiddenLine();
       // 휴대폰: 카드 목록
       const cards = `
         <div class="md:hidden space-y-2">
           ${list.map(i => `
             <div onclick="openIssueModal('${i.id}')" class="bg-white rounded-2xl border ${issueOverdue(i) ? 'border-rose-200' : 'border-slate-200'} p-3.5 shadow-sm active:bg-slate-50 ${issueOpen(i) ? '' : 'opacity-60'}">
-              <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueBadge(ISSUE_STATUS_STYLE, i.status)}${issueSiteChip(i.siteId)}${dormantBadge(i)}${slaBadge(i)}</div>
+              <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueBadge(ISSUE_STATUS_STYLE, i.status)}${issueSiteChip(i.siteId)}${issueTimeBadge(i)}</div>
               <p class="text-[15px] font-semibold text-slate-900 mt-1.5 leading-snug">${escapeHtml(i.title)}</p>
               <p class="text-xs text-slate-500 mt-1">${i.equipment ? escapeHtml(i.equipment) + ' · ' : ''}${escapeHtml(issueAssignees(i))}${i.dueDate ? ` · <span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : ''}">~${i.dueDate.slice(5).replace('-', '/')}${issueOverdue(i) ? ' 지남' : ''}</span>` : ''}${i.logs.length ? ` · 💬${i.logs.length}` : ''}${i.attachments.length ? ` · 📎${i.attachments.length}` : ''}</p>
             </div>`).join('')}
@@ -9261,7 +9274,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <tr onclick="openIssueModal('${i.id}')" class="border-t border-slate-100 hover:bg-indigo-50/40 cursor-pointer ${issueOpen(i) ? '' : 'opacity-60'}">
                 <td class="px-3 py-2.5">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}</td>
                 <td class="px-3 py-2.5 min-w-0">
-                  <p class="font-semibold text-slate-900 line-clamp-2">${dormantBadge(i)}${slaBadge(i)} ${escapeHtml(i.title)}</p>
+                  <p class="font-semibold text-slate-900 line-clamp-2">${escapeHtml(i.title)} ${issueTimeBadge(i)}</p>
                   <p class="text-[11px] text-slate-500 truncate max-w-[420px]">${i.equipment ? escapeHtml(i.equipment) + ' · ' : ''}${DATE_RE.test(i.openedAt || '') ? i.openedAt.slice(5).replace('-', '/') : i.openedAt} 발생${i.logs.length ? ` · 💬${i.logs.length}` : ''}${i.attachments.length ? ` · 📎${i.attachments.length}` : ''}</p>
                 </td>
                 <td class="px-3 py-2.5">${issueSiteChip(i.siteId)}</td>
@@ -9272,7 +9285,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               </tr>`).join('')}
             </tbody>
           </table>
-        </div>`;
+        </div>` + issueHiddenLine();
     }
 
     function renderIssueKanban(list) {
@@ -9286,7 +9299,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <div class="space-y-2">
                 ${col.map(i => `
                   <div draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${i.id}')" onclick="openIssueModal('${i.id}')" class="bg-white rounded-xl border ${issueOverdue(i) ? 'border-rose-200' : 'border-slate-200'} p-3 shadow-sm hover:border-indigo-300 cursor-pointer space-y-1.5">
-                    <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueSiteChip(i.siteId)}${dormantBadge(i)}${slaBadge(i)}</div>
+                    <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueSiteChip(i.siteId)}${issueTimeBadge(i)}</div>
                     <p class="text-sm font-semibold text-slate-900 leading-snug">${escapeHtml(i.title)}</p>
                     <p class="text-[11px] text-slate-500">${escapeHtml(issueAssignees(i))}${i.dueDate ? ` · <span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : ''}">~${i.dueDate.slice(5).replace('-', '/')}</span>` : ''}${i.logs.length ? ` · 💬${i.logs.length}` : ''}</p>
                   </div>`).join('') || '<p class="text-[11px] text-slate-400 text-center py-4">없음</p>'}
