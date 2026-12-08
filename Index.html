@@ -338,7 +338,7 @@
     const MEMBER_STATUS_STYLE = {
       '본사': 'bg-emerald-100 text-emerald-700',
       '국내 출장 중': 'bg-purple-100 text-purple-700',
-      '해외 출장 중': 'bg-fuchsia-100 text-fuchsia-700',
+      '해외 출장 중': 'bg-orange-100 text-orange-700',
       '외근': 'bg-teal-100 text-teal-700',
       '휴가': 'bg-slate-200 text-slate-600'
     };
@@ -373,7 +373,19 @@
       pink: { bg: '#f8cbd8', fg: '#5a1730', label: '분홍' },
       brown: { bg: '#c9a227', fg: '#2e2300', label: '황토' },
       lavender: { bg: '#b4a7d6', fg: '#251a4a', label: '연보라' },
-      teal: { bg: '#7fd1c7', fg: '#0b3b36', label: '청록' }
+      teal: { bg: '#7fd1c7', fg: '#0b3b36', label: '청록' },
+      red: { bg: '#f28b82', fg: '#4a0f0a', label: '빨강' },
+      rose: { bg: '#f48fb1', fg: '#4a0d24', label: '장미' },
+      magenta: { bg: '#e59ad8', fg: '#45103c', label: '자주' },
+      green: { bg: '#7cc47f', fg: '#10361a', label: '초록' },
+      mint: { bg: '#b7ebd3', fg: '#0d3b29', label: '민트' },
+      olive: { bg: '#c2be6a', fg: '#33300a', label: '올리브' },
+      cyan: { bg: '#7fd8ec', fg: '#073845', label: '하늘' },
+      sky: { bg: '#b9dcf7', fg: '#0d2f4d', label: '연하늘' },
+      indigo: { bg: '#9fa8f0', fg: '#1a1f5c', label: '남보라' },
+      navy: { bg: '#6f8fd1', fg: '#0b1f45', label: '남색' },
+      sand: { bg: '#ead9b0', fg: '#3d3010', label: '베이지' },
+      slate: { bg: '#a8b4c4', fg: '#1d2836', label: '청회색' }
     };
     const TRIP_COLOR_KEYS = Object.keys(TRIP_COLORS);
     // 출장 사이트 시간대 (일간보고 알림 메일을 현지 17:30에 보낼 때 씀)
@@ -2708,7 +2720,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-091903';
+    const APP_VERSION = '20261208-092444';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5058,7 +5070,7 @@
         '미팅': 'bg-cyan-100 text-cyan-700',
         '회의': 'bg-indigo-100 text-indigo-700',
         '국내출장': 'bg-purple-100 text-purple-700',
-        '해외출장': 'bg-fuchsia-100 text-fuchsia-700',
+        '해외출장': 'bg-orange-100 text-orange-700',
         '외근': 'bg-teal-100 text-teal-700',
         '교육': 'bg-lime-100 text-lime-800',
         '기타': 'bg-slate-100 text-slate-700',
@@ -8769,9 +8781,11 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
 
     // --- 사이트 관리: 이름·색을 한 화면에서 고치고 한 번에 저장 ---
     let tripSiteDraft = [];
+    let tripSitePalette = -1; // 팔레트를 펼친 줄
     function openTripSitesModal() {
       if (!canEditTrips()) return;
       tripSiteDraft = tripSitesSorted().map(s => ({ ...s }));
+      tripSitePalette = -1;
       openModal('출장 사이트 관리', `
         <div class="space-y-3">
           <div id="trip-site-list" class="space-y-2">${renderTripSiteRows()}</div>
@@ -8789,18 +8803,20 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       return tripSiteDraft.map((s, i) => {
         const c = tripColor(s);
         const used = state.tripPlans.filter(p => p.siteId === s.id).length;
+        const open = tripSitePalette === i;
+        const others = tripSiteDraft.filter((x, j) => j !== i).map(x => x.color);
         return `
+        <div>
         <div class="flex items-center gap-2">
-          <span class="w-7 h-7 rounded-md shrink-0 border border-black/10" style="background:${c.bg}"></span>
+          <button type="button" onclick="tripSitePalette = ${open ? -1 : i}; refreshTripSiteRows()" title="색 바꾸기 (${c.label})" class="w-8 h-8 rounded-md shrink-0 border-2 ${open ? 'border-indigo-500 ring-2 ring-indigo-200' : 'border-black/10 hover:border-slate-400'} flex items-center justify-center" style="background:${c.bg}"><i data-lucide="chevron-down" class="w-3.5 h-3.5" style="color:${c.fg}"></i></button>
           <input value="${escapeHtml(s.name)}" maxlength="40" oninput="tripSiteDraft[${i}].name = this.value" placeholder="예: 고객사A(오하이오)" class="flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-          <select onchange="tripSiteDraft[${i}].color = this.value; refreshTripSiteRows()" class="border border-slate-200 rounded-lg px-2 py-1.5 text-xs">
-            ${TRIP_COLOR_KEYS.map(k => `<option value="${k}" ${s.color === k ? 'selected' : ''}>${TRIP_COLORS[k].label}</option>`).join('')}
-          </select>
           <select onchange="tripSiteDraft[${i}].timeZone = this.value" title="현지 시간대 (알림 메일 시각)" class="w-28 sm:w-40 border border-slate-200 rounded-lg px-2 py-1.5 text-xs">
             ${TIME_ZONES.map(z => `<option value="${z.tz}" ${(s.timeZone || '') === z.tz ? 'selected' : ''}>${z.tz ? '🕒 ' : ''}${escapeHtml(z.label)}</option>`).join('')}
           </select>
           <button type="button" onclick="moveTripSiteRow(${i}, -1)" class="p-1 rounded text-slate-400 hover:bg-slate-100 ${i ? '' : 'invisible'}" title="위로"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
           <button type="button" onclick="tripSiteDraft.splice(${i}, 1); refreshTripSiteRows()" class="p-1 rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="${used ? `출장 ${used}건에 쓰는 중` : '삭제'}"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
+        ${open ? `<div class="mt-1.5 ml-10 p-2 rounded-lg border border-slate-200 bg-slate-50 flex flex-wrap gap-1.5">${TRIP_COLOR_KEYS.map(k => { const t = TRIP_COLORS[k], sel = s.color === k, taken = others.includes(k); return `<button type="button" onclick="tripSiteDraft[${i}].color = '${k}'; tripSitePalette = -1; refreshTripSiteRows()" title="${t.label}${taken ? ' · 다른 사이트가 쓰는 색' : ''}" class="w-7 h-7 rounded-md border flex items-center justify-center ${sel ? 'border-slate-800 ring-2 ring-slate-800/30' : 'border-black/10 hover:scale-110'} transition" style="background:${t.bg}">${sel ? `<i data-lucide="check" class="w-4 h-4" style="color:${t.fg}"></i>` : taken ? `<span class="w-1.5 h-1.5 rounded-full" style="background:${t.fg}; opacity:.5"></span>` : ''}</button>`; }).join('')}<span class="w-full text-[10px] text-slate-400">점 = 다른 사이트가 쓰는 색</span></div>` : ''}
         </div>`;
       }).join('');
     }
