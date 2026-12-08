@@ -2720,7 +2720,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-092444';
+    const APP_VERSION = '20261208-092921';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3647,14 +3647,14 @@
       const away = workMembers().filter(isAway);
       const todaySchedules = state.schedules
         .filter(s => scheduleOn(s, TODAY) && s.auto !== 'absence') // 부재는 출장·외근/팀원 상태 카드에서 보여 줌
-        .sort((a, b) => a.time.localeCompare(b.time));
+        .sort((a, b) => schTimeKey(a.time).localeCompare(schTimeKey(b.time)));
       // 다가오는 일정: 내일부터 이번 주(일요일) / 이번 달 말일 / 올해 말까지 (고를 수 있음)
       const upRange = UPCOMING_RANGES[state.upcomingRange] ? state.upcomingRange : 'month';
       const monthEnd = UPCOMING_RANGES[upRange].end();
       const upcomingAll = state.schedules
         .map(s => ({ ...s, occ: nextOccurrence(s, addDays(TODAY, 1)) }))
         .filter(s => s.occ && s.occ <= monthEnd && (s.repeat || s.date > TODAY))
-        .sort((a, b) => a.occ.localeCompare(b.occ) || a.time.localeCompare(b.time));
+        .sort((a, b) => a.occ.localeCompare(b.occ) || schTimeKey(a.time).localeCompare(schTimeKey(b.time)));
       const upcoming = upcomingAll.slice(0, 8);
       const openProjects = state.projects
         .filter(p => p.status !== '완료')
@@ -5115,7 +5115,7 @@
 
       const dayEvents = state.schedules
         .filter(s => scheduleOn(s, state.selectedDate))
-        .sort((a, b) => a.time.localeCompare(b.time));
+        .sort((a, b) => schTimeKey(a.time).localeCompare(schTimeKey(b.time)));
       const monthEvents = scheduleMonthEvents(y, m);
       const selHoliday = holidayName(state.selectedDate);
 
@@ -5228,7 +5228,7 @@
     }
     function calendarCellEvents(dateStr) {
       return state.schedules.filter(s => s.category !== HOLIDAY_CATEGORY && showInCalendarCell(s, dateStr))
-        .sort((a, b) => (a.auto === 'absence') - (b.auto === 'absence') || a.time.localeCompare(b.time));
+        .sort((a, b) => (a.auto === 'absence') - (b.auto === 'absence') || schTimeKey(a.time).localeCompare(schTimeKey(b.time)));
     }
     // 긴 출장은 '이름 출발' / '이름 복귀'로 짧게
     function calCellLabel(e, dateStr) {
@@ -7603,6 +7603,7 @@
     }
     // --- 일정 시간 고르기: 하루짜리는 09:00 - 18:00, 여러 날이면 종일 (직접 고치면 그대로 둠)
     const SCH_DAY_TIME = '09:00 - 18:00';
+    function schTimeKey(t) { return String(t || '').replace(/^~\s*/, ''); } // '~12:00' = 12:00까지(마감 시각만)
     function schDefaultTime(date, endDate) { return !endDate || endDate === date ? SCH_DAY_TIME : '종일'; }
     const schTimeSteps = (() => { const a = []; for (let h = 6; h <= 23; h++) a.push(pad2(h) + ':00', pad2(h) + ':30'); return a; })();
     function schAddHour(t) { const [h, m] = t.split(':').map(Number); return pad2(Math.min(23, h + 1)) + ':' + pad2(h + 1 > 23 ? 30 : m); }
@@ -7610,19 +7611,20 @@
       v = String(v || '').trim();
       const allDay = !v || v === '종일';
       const m = v.match(/^(\d{1,2}):(\d{2})(?:\s*[-~]\s*(\d{1,2}):(\d{2}))?$/);
-      const st = m ? pad2(+m[1]) + ':' + m[2] : '09:00';
-      const en = m && m[3] ? pad2(+m[3]) + ':' + m[4] : m ? schAddHour(st) : '18:00';
-      const opts = cur => [...new Set([...schTimeSteps, cur])].sort().map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>${t}</option>`).join('');
+      const dl = v.match(/^~\s*(\d{1,2}):(\d{2})$/); // 마감 시각만: '~12:00'
+      const st = dl ? '' : m ? pad2(+m[1]) + ':' + m[2] : '09:00';
+      const en = dl ? pad2(+dl[1]) + ':' + dl[2] : m && m[3] ? pad2(+m[3]) + ':' + m[4] : m ? schAddHour(st) : '18:00';
+      const opts = (cur, none) => (none ? `<option value="" ${cur === '' ? 'selected' : ''}>(없음)</option>` : '') + [...new Set([...schTimeSteps, cur].filter(Boolean))].sort().map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>${t}</option>`).join('');
       const sel = 'border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white tabular-nums';
       return `
         <input type="hidden" name="time" value="${escapeHtml(v || '종일')}" />
         <div id="sch-time" class="flex items-center gap-1.5" ${touched ? 'data-touched="1"' : ''}>
-          <select data-t="s" onchange="schTimeSet(this.form, true)" class="${sel} ${allDay ? 'hidden' : ''}">${opts(st)}</select>
+          <select data-t="s" onchange="schTimeSet(this.form, true)" title="(없음)을 고르면 끝 시각만: ~12:00" class="${sel} ${allDay ? 'hidden' : ''}">${opts(st, true)}</select>
           <span data-t="dash" class="text-slate-400 ${allDay ? 'hidden' : ''}">~</span>
           <select data-t="e" onchange="schTimeSet(this.form, true)" class="${sel} ${allDay ? 'hidden' : ''}">${opts(en)}</select>
           <label class="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap ${allDay ? 'py-2' : ''}"><input type="checkbox" data-t="all" ${allDay ? 'checked' : ''} onchange="schTimeSet(this.form, true)" class="rounded text-indigo-600" />종일</label>
         </div>
-        ${!allDay && !m ? `<p class="mt-1 text-[11px] text-slate-400">지금 값: ${escapeHtml(v)} (고르면 바뀜)</p>` : ''}`;
+        ${!allDay && !m && !dl ? `<p class="mt-1 text-[11px] text-slate-400">지금 값: ${escapeHtml(v)} (고르면 바뀜)</p>` : ''}`;
     }
     function schTimeSet(form, touched) {
       const box = document.getElementById('sch-time');
@@ -7630,8 +7632,9 @@
       const q = k => box.querySelector(`[data-t="${k}"]`);
       const all = q('all').checked;
       ['s', 'dash', 'e'].forEach(k => q(k).classList.toggle('hidden', all));
-      if (!all && q('e').value <= q('s').value) q('e').value = schAddHour(q('s').value);
-      form.elements.namedItem('time').value = all ? '종일' : `${q('s').value} - ${q('e').value}`;
+      const noStart = !q('s').value; // 시작 (없음) = 마감 시각만
+      if (!all && !noStart && q('e').value <= q('s').value) q('e').value = schAddHour(q('s').value);
+      form.elements.namedItem('time').value = all ? '종일' : noStart ? `~${q('e').value}` : `${q('s').value} - ${q('e').value}`;
       if (touched) box.dataset.touched = '1';
     }
     function schTimeAuto(form) {
