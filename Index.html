@@ -2721,7 +2721,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-141248';
+    const APP_VERSION = '20261208-142656';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3733,7 +3733,7 @@
         const m = memberView(m0); // 일정 관리로 출장·외근이면 일정의 행선지·종료일
         const ret = m.status === '외근' ? (m.tripReturnTime ? `${m.tripReturnTime} 본사 복귀` : '')
           : m.tripReturn ? `${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''} 복귀` : '복귀일 미정';
-        return `<div onclick="openMemberModal('${m.id}')" style="word-break:keep-all" class="cursor-pointer hover:text-indigo-700"><span class="font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(m.name)}</span> <span class="text-slate-500">(${escapeHtml(m.tripPlace || '행선지 미입력')}${ret ? ', ' + escapeHtml(ret) : ''})</span></div>`;
+        return `<div onclick="openMemberModal('${m.id}')" style="word-break:keep-all" class="cursor-pointer hover:text-indigo-700"><span class="font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(m.name)}</span> <span class="text-xs text-slate-500">(${escapeHtml(m.tripPlace || '행선지 미입력')}${ret ? ', ' + escapeHtml(ret) : ''})</span></div>`;
       };
       const statusRows = ['외근', '국내 출장 중', '해외 출장 중', '휴가', '본사'].map(st => ({ st, list: workMembers().filter(m => statusToday(m) === st) })).filter(r => r.list.length);
       const statusHtml = statusRows.map(r => `
