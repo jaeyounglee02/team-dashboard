@@ -2721,7 +2721,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-143046';
+    const APP_VERSION = '20261208-144134';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -12382,7 +12382,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     // 업무 부하 히트맵 (관리자): 팀원 × 주 — 출장·외근 일수 + 프로젝트 + 담당 이슈를 점수로
     // =========================================================================
     const WORKLOAD_TRIP_CATS = ['국내출장', '해외출장', '외근'];
-    // 부하율 % = 할 일(프로젝트·이슈) ÷ 기준(주 3, 휴가·공휴일만큼 줄임). 출장·외근은 %에 넣지 않고 ✈(해외)·🚗(국내·외근) 일수로 따로
+    // 부하율 % = 할 일(프로젝트·이슈) ÷ 기준 3 (휴가·출장으로 빠진 날이 있어도 기준을 줄이지 않음 → 며칠 빠졌다고 %가 부풀지 않게)
+    //  출장·외근 중에는 현장 일만 하므로 %에 넣지 않고 ✈(해외)·🚗(국내·외근) 일수로 따로. 그 주 내내 휴가면 '휴', 내내 출장이면 '출장'
     const WORKLOAD_ISSUE_W = { '긴급': 1, '높음': 0.5, '보통': 0.3, '낮음': 0.2 };
     const WORKLOAD_FULL = 3; // 근무일을 다 일하는 주에 이만큼이면 100%
     let workloadOffset = 0;
@@ -12414,11 +12415,12 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         return issueOpen(i) || (DATE_RE.test(i.closedAt) && i.closedAt >= mon);
       });
       const points = projs.reduce((a, x) => a + x.w, 0) + issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 0.3), 0);
-      const avail = Math.max(0, workdays - leave);
-      const off = avail <= 0; // 그 주 내내 휴가·공휴일
-      const base = off ? 0 : WORKLOAD_FULL * avail / 5;
+      const avail = Math.max(0, workdays - leave - trip.size); // 사무실에서 개발할 수 있는 날
+      const off = avail <= 0; // 그 주 내내 휴가·공휴일·출장
+      const offKind = !off ? '' : trip.size && trip.size >= leave ? '출장' : '휴';
+      const base = WORKLOAD_FULL;
       const pct = off ? 0 : Math.round(points / base * 100);
-      return { trip, air, workdays, leave, avail, projs, issues, points, base, pct, off };
+      return { trip, air, workdays, leave, avail, projs, issues, points, base, pct, off, offKind };
     }
     // 출장·외근 일수 표시: 해외 ✈N, 국내 출장·외근 🚗N
     function wlTripMarks(c, sep = ' ') {
@@ -12435,11 +12437,11 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       return Array.from({ length: 8 }, (_, k) => addDays(start, k * 7));
     }
     function workloadColor(c) {
-      if (c.off) return 'bg-slate-100 text-slate-400';
+      if (c.off) return c.offKind === '출장' ? 'bg-purple-50 text-purple-500' : 'bg-slate-100 text-slate-400';
       return c.pct >= 120 ? 'bg-rose-500 text-white' : c.pct >= 100 ? 'bg-orange-300 text-orange-950' : c.pct >= 80 ? 'bg-amber-200 text-amber-900' : c.pct >= 50 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-50 text-slate-400';
     }
     const wlNum = n => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-    const wlPct = c => (c.off ? '휴' : c.pct + '%');
+    const wlPct = c => (c.off ? c.offKind : c.pct + '%');
     function openWorkloadModal(offset) {
       if (!isAdmin()) return;
       if (offset !== undefined) workloadOffset = offset;
@@ -12450,13 +12452,13 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const ci = weeks.indexOf(cur);
       const now = ci >= 0 ? rows.map(r => ({ m: r.m, c: r.cells[ci] })) : [];
       const busy = now.filter(x => !x.c.off && x.c.pct >= 100).sort((a, b) => b.c.pct - a.c.pct);
-      const free = now.filter(x => !x.c.off && x.c.pct < 50 && !x.c.trip.size);
+      const free = now.filter(x => !x.c.off && x.c.pct < 50 && x.c.avail >= 3); // 그 주에 사무실 근무 3일 이상
       const wl = w => `${+w.slice(5, 7)}/${+w.slice(8)}`;
       openModal('업무 부하 (팀원 × 주)', `
-        <div class="space-y-3">
+        <div class="space-y-2.5">
           ${ci >= 0 ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-            <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-100"><p class="font-semibold text-rose-700 mb-0.5">이번 주 바쁜 사람</p><p class="text-slate-700">${busy.length ? busy.map(x => `${escapeHtml(x.m.name)} <b>${x.c.pct}%</b>${x.c.trip.size ? ' ' + wlTripMarks(x.c) : ''}`).join(' · ') : '없음'}</p></div>
-            <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100"><p class="font-semibold text-emerald-700 mb-0.5">이번 주 여유 있는 사람</p><p class="text-slate-700">${free.length ? free.map(x => escapeHtml(x.m.name)).join(' · ') : '없음'}</p></div>
+            <div class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-100"><p class="text-slate-700"><span class="font-semibold text-rose-700 mr-1.5">이번 주 바쁜 사람</span>${busy.length ? busy.map(x => `${escapeHtml(x.m.name)} <b>${x.c.pct}%</b>${x.c.trip.size ? ' ' + wlTripMarks(x.c) : ''}`).join(' · ') : '없음'}</p></div>
+            <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-100"><p class="text-slate-700"><span class="font-semibold text-emerald-700 mr-1.5">이번 주 여유 있는 사람</span>${free.length ? free.map(x => escapeHtml(x.m.name)).join(' · ') : '없음'}</p></div>
           </div>` : ''}
           <div class="flex items-center justify-between gap-2">
             <button type="button" onclick="openWorkloadModal(${workloadOffset - 4})" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">◀ 이전 4주</button>
@@ -12464,20 +12466,19 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <button type="button" onclick="openWorkloadModal(${workloadOffset + 4})" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">다음 4주 ▶</button>
           </div>
           <div class="overflow-x-auto -mx-1 px-1">
-            <table class="w-full text-xs border-separate" style="border-spacing:3px">
+            <table class="w-full text-xs border-separate" style="border-spacing:3px 2px">
               <thead><tr><th class="sticky left-0 bg-white text-left font-semibold text-slate-400 pr-1 min-w-[4rem]">팀원</th>${weeks.map(w => `<th class="font-semibold tabular-nums ${w === cur ? 'text-indigo-700' : 'text-slate-400'} min-w-[2.6rem]">${wl(w)}${w === cur ? '<br><span class="text-[9px]">이번 주</span>' : ''}</th>`).join('')}</tr></thead>
               <tbody>${rows.map(r => `<tr>
                 <td class="sticky left-0 bg-white pr-1"><button type="button" onclick="openMemberMonth('${r.m.id}')" title="한 달 카드" class="font-semibold text-slate-700 hover:text-indigo-700 truncate max-w-[5rem] text-left">${escapeHtml(r.m.name)}</button></td>
-                ${r.cells.map((c, k) => `<td class="p-0"><button type="button" onclick="workloadDetail('${r.m.id}', '${weeks[k]}')" class="w-full h-9 rounded-md font-bold tabular-nums ${workloadColor(c)} ${weeks[k] === cur ? 'ring-2 ring-indigo-300' : ''} hover:opacity-80">${wlPct(c)}${!c.off && c.trip.size ? '<span class="block text-[9px] font-semibold leading-none -mt-0.5">' + wlTripMarks(c, '') + '</span>' : ''}</button></td>`).join('')}
+                ${r.cells.map((c, k) => `<td class="p-0"><button type="button" onclick="workloadDetail('${r.m.id}', '${weeks[k]}')" class="w-full h-8 rounded-md font-bold tabular-nums leading-tight ${workloadColor(c)} ${weeks[k] === cur ? 'ring-2 ring-indigo-300' : ''} hover:opacity-80">${wlPct(c)}${c.trip.size ? '<span class="block text-[9px] font-semibold leading-none -mt-0.5">' + wlTripMarks(c, '') + '</span>' : ''}</button></td>`).join('')}
               </tr>`).join('')}</tbody>
             </table>
           </div>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-            ${[['bg-slate-50 border border-slate-200', '50% 미만 여유'], ['bg-emerald-100', '50~80% 적당'], ['bg-amber-200', '80~100% 꽉 참'], ['bg-orange-300', '100~120% 넘침'], ['bg-rose-500', '120% 이상 과부하'], ['bg-slate-100', '휴 = 그 주 내내 휴가·공휴일']].map(([c, l]) => `<span class="inline-flex items-center gap-1"><i class="w-3 h-3 rounded ${c} inline-block"></i>${l}</span>`).join('')}
-            <span>✈N = 해외 출장 일수 · 🚗N = 국내 출장·외근 일수 (%에는 안 넣음)</span>
+            ${[['bg-slate-50 border border-slate-200', '50% 미만 여유'], ['bg-emerald-100', '50~80% 적당'], ['bg-amber-200', '80~100% 꽉 참'], ['bg-orange-300', '100~120% 넘침'], ['bg-rose-500', '120% 이상 과부하'], ['bg-slate-100', '휴 = 그 주 내내 휴가·공휴일'], ['bg-purple-50 border border-purple-100', '출장 = 그 주 내내 출장·외근']].map(([c, l]) => `<span class="inline-flex items-center gap-1"><i class="w-3 h-3 rounded ${c} inline-block"></i>${l}</span>`).join('')}
+            <span>✈N = 해외 출장 일수 · 🚗N = 국내 출장·외근 일수 (출장 중엔 현장 일만 하므로 %에 안 넣음) · % = 할 일 ÷ 3</span>
           </div>
-          <div id="wl-detail" class="rounded-xl bg-slate-50 border border-slate-100 p-3 text-xs text-slate-400">칸을 누르면 그 사람의 그 주 내역이 여기에 나옵니다.</div>
-          <div class="flex justify-end"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">닫기</button></div>
+          <div id="wl-detail" class="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2 text-xs text-slate-400">칸을 누르면 그 사람의 그 주 내역이 여기에 나옵니다. <span class="text-slate-300">(닫기는 오른쪽 위 ✕)</span></div>
         </div>`);
       document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-3xl');
     }
@@ -12488,12 +12489,14 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const c = workloadCell(m, mon);
       const days = [...c.trip.entries()].sort((a, b) => a[0].localeCompare(b[0]));
       const li = t => `<li class="truncate">${t}</li>`;
-      el.className = 'rounded-xl bg-white border border-indigo-200 p-3 text-xs text-slate-700 space-y-2';
+      el.className = 'rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs text-slate-700 space-y-1.5';
       el.innerHTML = `
-        <p class="font-bold text-slate-900">${escapeHtml(m.name)} · ${+mon.slice(5, 7)}/${+mon.slice(8)} 주 <span class="ml-1 px-1.5 py-0.5 rounded ${workloadColor(c)}">${c.off ? '휴' : c.pct + '%'}</span>${c.off ? '' : ` <span class="text-slate-500 font-normal">· 할 일 ${wlNum(c.points)} ÷ 기준 ${wlNum(c.base)}</span>`}${c.leave ? ` <span class="text-slate-500 font-normal">· 휴가 ${wlNum(c.leave)}일</span>` : ''}</p>
-        <div><p class="font-semibold text-slate-500">📁 프로젝트 ${c.projs.length}건 <span class="font-normal">(+${wlNum(c.projs.reduce((a, x) => a + x.w, 0))})</span></p>${c.projs.length ? `<ul class="pl-3 list-disc">${c.projs.map(x => li(`${escapeHtml(x.p.title)} <span class="text-slate-400">· ${x.main ? '주업무' : '보조'}${x.phase ? ' · ' + escapeHtml(x.phase) : ''}</span>`)).join('')}</ul>` : ''}</div>
-        <div><p class="font-semibold text-slate-500">🐞 담당 이슈 ${c.issues.length}건 <span class="font-normal">(+${wlNum(c.issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 0.3), 0))})</span></p>${c.issues.length ? `<ul class="pl-3 list-disc">${c.issues.map(i => li(`[${escapeHtml(i.severity)}] ${escapeHtml(i.title)} <span class="text-slate-400">· ${escapeHtml(i.status)}</span>`)).join('')}</ul>` : ''}</div>
-        <div><p class="font-semibold text-slate-500">${wlTripMarks(c) || '✈'} 출장·외근 ${days.length}일 <span class="font-normal">(부하율에는 안 넣음)</span></p>${days.length ? `<ul class="pl-3 list-disc">${days.map(([d, k]) => li(`${c.air.has(d) ? '✈' : '🚗'} ${+d.slice(5, 7)}/${+d.slice(8)} ${escapeHtml(k)}`)).join('')}</ul>` : ''}</div>`;
+        <p class="font-bold text-slate-900">${escapeHtml(m.name)} · ${+mon.slice(5, 7)}/${+mon.slice(8)} 주 <span class="ml-1 px-1.5 py-0.5 rounded ${workloadColor(c)}">${wlPct(c)}</span>${c.off ? '' : ` <span class="text-slate-500 font-normal">· 할 일 ${wlNum(c.points)} ÷ 기준 ${wlNum(c.base)}</span>`}${c.leave ? ` <span class="text-slate-500 font-normal">· 휴가 ${wlNum(c.leave)}일</span>` : ''}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-[3fr_2fr] gap-x-4 gap-y-1.5">
+        <div class="min-w-0"><p class="font-semibold text-slate-500">📁 프로젝트 ${c.projs.length}건 <span class="font-normal">(+${wlNum(c.projs.reduce((a, x) => a + x.w, 0))})</span></p>${c.projs.length ? `<ul class="pl-3 list-disc">${c.projs.map(x => li(`${escapeHtml(x.p.title)} <span class="text-slate-400">· ${x.main ? '주업무' : '보조'}${x.phase ? ' · ' + escapeHtml(x.phase) : ''}</span>`)).join('')}</ul>` : ''}</div>
+        <div class="min-w-0 space-y-1.5"><div><p class="font-semibold text-slate-500">🐞 담당 이슈 ${c.issues.length}건 <span class="font-normal">(+${wlNum(c.issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 0.3), 0))})</span></p>${c.issues.length ? `<ul class="pl-3 list-disc">${c.issues.map(i => li(`[${escapeHtml(i.severity)}] ${escapeHtml(i.title)} <span class="text-slate-400">· ${escapeHtml(i.status)}</span>`)).join('')}</ul>` : ''}</div>
+        <div><p class="font-semibold text-slate-500">${wlTripMarks(c) || '✈'} 출장·외근 ${days.length}일 <span class="font-normal">(부하율에는 안 넣음)</span></p>${days.length ? `<p class="pl-3 text-slate-600">${days.map(([d]) => `${c.air.has(d) ? '✈' : '🚗'}${+d.slice(5, 7)}/${+d.slice(8)}`).join(' ')} <span class="text-slate-400">· ${[...new Set(days.map(([, k]) => k))].map(escapeHtml).join(', ')}</span></p>` : ''}</div></div>
+        </div>`;
     }
 
     // =========================================================================
