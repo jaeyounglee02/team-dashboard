@@ -2720,7 +2720,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-092921';
+    const APP_VERSION = '20261208-093447';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -7613,28 +7613,32 @@
       const m = v.match(/^(\d{1,2}):(\d{2})(?:\s*[-~]\s*(\d{1,2}):(\d{2}))?$/);
       const dl = v.match(/^~\s*(\d{1,2}):(\d{2})$/); // 마감 시각만: '~12:00'
       const st = dl ? '' : m ? pad2(+m[1]) + ':' + m[2] : '09:00';
-      const en = dl ? pad2(+dl[1]) + ':' + dl[2] : m && m[3] ? pad2(+m[3]) + ':' + m[4] : m ? schAddHour(st) : '18:00';
+      const en = dl ? pad2(+dl[1]) + ':' + dl[2] : m && m[3] ? pad2(+m[3]) + ':' + m[4] : m ? '' : '18:00';
       const opts = (cur, none) => (none ? `<option value="" ${cur === '' ? 'selected' : ''}>(없음)</option>` : '') + [...new Set([...schTimeSteps, cur].filter(Boolean))].sort().map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>${t}</option>`).join('');
       const sel = 'border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white tabular-nums';
       return `
         <input type="hidden" name="time" value="${escapeHtml(v || '종일')}" />
         <div id="sch-time" class="flex items-center gap-1.5" ${touched ? 'data-touched="1"' : ''}>
-          <select data-t="s" onchange="schTimeSet(this.form, true)" title="(없음)을 고르면 끝 시각만: ~12:00" class="${sel} ${allDay ? 'hidden' : ''}">${opts(st, true)}</select>
+          <select data-t="s" onchange="schTimeSet(this.form, true, 's')" title="(없음)을 고르면 끝 시각만: ~12:00" class="${sel} ${allDay ? 'hidden' : ''}">${opts(st, true)}</select>
           <span data-t="dash" class="text-slate-400 ${allDay ? 'hidden' : ''}">~</span>
-          <select data-t="e" onchange="schTimeSet(this.form, true)" class="${sel} ${allDay ? 'hidden' : ''}">${opts(en)}</select>
-          <label class="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap ${allDay ? 'py-2' : ''}"><input type="checkbox" data-t="all" ${allDay ? 'checked' : ''} onchange="schTimeSet(this.form, true)" class="rounded text-indigo-600" />종일</label>
+          <select data-t="e" onchange="schTimeSet(this.form, true, 'e')" title="(없음)을 고르면 시작 시각만: 18:30" class="${sel} ${allDay ? 'hidden' : ''}">${opts(en, true)}</select>
+          <label class="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap ${allDay ? 'py-2' : ''}"><input type="checkbox" data-t="all" ${allDay ? 'checked' : ''} onchange="schTimeSet(this.form, true, 'all')" class="rounded text-indigo-600" />종일</label>
         </div>
         ${!allDay && !m && !dl ? `<p class="mt-1 text-[11px] text-slate-400">지금 값: ${escapeHtml(v)} (고르면 바뀜)</p>` : ''}`;
     }
-    function schTimeSet(form, touched) {
+    function schTimeSet(form, touched, from) {
       const box = document.getElementById('sch-time');
       if (!form || !box) return;
       const q = k => box.querySelector(`[data-t="${k}"]`);
+      if (!q('s').value && !q('e').value) { // 시작·끝 둘 다 (없음)
+        if (from === 'all' && !q('all').checked) { q('s').value = '09:00'; q('e').value = '18:00'; } // 종일을 풀면 기본 시간으로
+        else q('all').checked = true; // 시간이 없으면 종일
+      }
       const all = q('all').checked;
       ['s', 'dash', 'e'].forEach(k => q(k).classList.toggle('hidden', all));
-      const noStart = !q('s').value; // 시작 (없음) = 마감 시각만
-      if (!all && !noStart && q('e').value <= q('s').value) q('e').value = schAddHour(q('s').value);
-      form.elements.namedItem('time').value = all ? '종일' : noStart ? `~${q('e').value}` : `${q('s').value} - ${q('e').value}`;
+      const noStart = !q('s').value, noEnd = !q('e').value; // 시작 (없음) = 끝 시각만 '~12:00', 끝 (없음) = 시작 시각만 '18:30'
+      if (!all && !noStart && !noEnd && q('e').value <= q('s').value) q('e').value = schAddHour(q('s').value);
+      form.elements.namedItem('time').value = all ? '종일' : noStart ? `~${q('e').value}` : noEnd ? q('s').value : `${q('s').value} - ${q('e').value}`;
       if (touched) box.dataset.touched = '1';
     }
     function schTimeAuto(form) {
@@ -7672,7 +7676,9 @@
       const placeMode0 = !isAuto && PLACE_SCH_CATEGORIES.includes(category0);
       const place0 = item && placeMode0 ? schPlaceFromTitle(item.title, attendees.map(a => getMember(a).name)) : '';
       openModal(item ? '일정 수정' : '새 일정 등록', `
-        <form onsubmit="saveSchedule(event, '${id}')" oninput="schTitlePreview(this)" onchange="schTitlePreview(this)" class="space-y-4">
+        <form onsubmit="saveSchedule(event, '${id}')" oninput="schTitlePreview(this)" onchange="schTitlePreview(this)" class="space-y-3">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-3 items-start">
+          <div class="space-y-3">
           <div id="sch-title-wrap" class="${placeMode0 ? 'hidden' : ''}">
             <label class="block text-xs font-semibold text-slate-600 mb-1">일정 제목 *</label>
             <input ${placeMode0 ? '' : 'required'} name="title" value="${item ? escapeHtml(item.title) : ''}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
@@ -7696,7 +7702,7 @@
               <input type="date" name="endDate" onchange="schTimeAuto(this.form)" value="${item ? escapeHtml(item.endDate || '') : ''}" ${isAuto ? 'readonly title="팀원 상태에서 바꾸세요"' : ''} class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm ${isAuto ? 'bg-slate-100 text-slate-500' : ''}" />
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">시간</label>
               ${renderSchTimePicker(item ? item.time : schDefaultTime(startDate, ''), !!item)}
@@ -7716,6 +7722,8 @@
               ${workMembers(attendees).map(mm => `<label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-xs cursor-pointer hover:bg-slate-50"><input type="checkbox" name="attendeeIds" value="${mm.id}" ${attendees.includes(mm.id) ? 'checked' : ''} class="rounded text-indigo-600" /><span>${escapeHtml(mm.name)}</span></label>`).join('')}
             </div>
           </div>`}
+          </div>
+          <div class="space-y-3">
           <p id="sch-holiday-note" class="${isHoliday ? '' : 'hidden'} text-[11px] text-rose-700 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">휴일로 등록한 날(종료일까지)은 공휴일과 똑같이 달력에 빨간 날로 나오고, 일보 미작성·연차 계산에서 빠지며, 반복 일정은 그 앞 근무일로 당겨집니다. 제목이 휴일 이름으로 표시됩니다(예: 임시공휴일).</p>
           ${item && item.auto === 'absence' ? '' : `
           <div id="sch-repeat-wrap" class="${isHoliday ? 'hidden' : ''} p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
@@ -7756,6 +7764,8 @@
             <label class="block text-xs font-semibold text-slate-600 mb-1">설명 / 메모</label>
             <textarea name="description" rows="3" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item ? escapeHtml(item.description) : ''}</textarea>
           </div>
+          </div>
+          </div>
           <div class="flex items-center justify-between pt-2">
             ${item && canDeleteShared('schedules', item) ? `<button type="button" onclick="deleteItem('schedules', '${item.id}', true)" class="px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">삭제</button>` : '<div></div>'}
             <div class="flex gap-2">
@@ -7765,6 +7775,7 @@
           </div>
         </form>
       `);
+      document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-4xl'); // 넓게: 2단이라 스크롤 없이
       if (document.getElementById('sch-dow-row')) schPaintDays(pickedDays);
       const pw = document.getElementById('sch-place-wrap');
       if (pw) schTitlePreview(pw.closest('form'));
