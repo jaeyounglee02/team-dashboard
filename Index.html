@@ -2721,7 +2721,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-145524';
+    const APP_VERSION = '20261208-150815';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -12412,7 +12412,11 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const issues = state.issues.filter(i => (i.assigneeIds || []).includes(m.id)).filter(i => {
         const op = issueOpenedDate(i);
         if (!DATE_RE.test(op) || op > sun) return false;
-        return issueOpen(i) || (DATE_RE.test(i.closedAt) && i.closedAt >= mon);
+        if (!(issueOpen(i) || (DATE_RE.test(i.closedAt) && i.closedAt >= mon))) return false;
+        // 열려 있기만 한 이슈는 세지 않음: 긴급이거나, 그 주에 등록·해결·처리 기록이 있었을 때만 (손댄 주만 일로 봄)
+        if (i.severity === '긴급') return true;
+        const inWk = d => DATE_RE.test(d) && d >= mon && d <= sun;
+        return inWk(op) || inWk(String(i.closedAt || '')) || (i.logs || []).some(l => inWk(String(l.at || '').slice(0, 10)));
       });
       const points = projs.reduce((a, x) => a + x.w, 0) + issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 0.3), 0);
       const avail = Math.max(0, workdays - leave - trip.size); // 사무실에서 개발할 수 있는 날
@@ -12495,7 +12499,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         <p class="font-bold text-slate-900">${escapeHtml(m.name)} · ${+mon.slice(5, 7)}/${+mon.slice(8)} 주 <span class="font-semibold text-slate-400">(${+mon.slice(5, 7)}월 ${wlWeekNo(mon)})</span> <span class="ml-1 px-1.5 py-0.5 rounded ${workloadColor(c)}">${wlPct(c)}</span>${c.off ? '' : ` <span class="text-slate-500 font-normal">· 할 일 ${wlNum(c.points)} ÷ 기준 ${wlNum(c.base)}</span>`}${c.leave ? ` <span class="text-slate-500 font-normal">· 휴가 ${wlNum(c.leave)}일</span>` : ''}</p>
         <div class="grid grid-cols-1 sm:grid-cols-[3fr_2fr] gap-x-4 gap-y-1.5">
         <div class="min-w-0"><p class="font-semibold text-slate-500">📁 프로젝트 ${c.projs.length}건 <span class="font-normal">(+${wlNum(c.projs.reduce((a, x) => a + x.w, 0))})</span></p>${c.projs.length ? `<ul class="pl-3 list-disc">${c.projs.map(x => li(`${escapeHtml(x.p.title)} <span class="text-slate-400">· ${x.main ? '주업무' : '보조'}${x.phase ? ' · ' + escapeHtml(x.phase) : ''}</span>`)).join('')}</ul>` : ''}</div>
-        <div class="min-w-0 space-y-1.5"><div><p class="font-semibold text-slate-500">🐞 담당 이슈 ${c.issues.length}건 <span class="font-normal">(+${wlNum(c.issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 0.3), 0))})</span></p>${c.issues.length ? `<ul class="pl-3 list-disc">${c.issues.map(i => li(`[${escapeHtml(i.severity)}] ${escapeHtml(i.title)} <span class="text-slate-400">· ${escapeHtml(i.status)}</span>`)).join('')}</ul>` : ''}</div>
+        <div class="min-w-0 space-y-1.5"><div><p class="font-semibold text-slate-500">🐞 그 주에 손댄 이슈 ${c.issues.length}건 <span class="font-normal">(+${wlNum(c.issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 0.3), 0))})</span></p>${c.issues.length ? `<ul class="pl-3 list-disc">${c.issues.map(i => li(`[${escapeHtml(i.severity)}] ${escapeHtml(i.title)} <span class="text-slate-400">· ${escapeHtml(i.status)}</span>`)).join('')}</ul>` : ''}</div>
         <div><p class="font-semibold text-slate-500">${wlTripMarks(c) || '✈'} 출장·외근 ${days.length}일 <span class="font-normal">(부하율에는 안 넣음)</span></p>${days.length ? `<p class="pl-3 text-slate-600">${days.map(([d]) => `${c.air.has(d) ? '✈' : '🚗'}${+d.slice(5, 7)}/${+d.slice(8)}`).join(' ')} <span class="text-slate-400">· ${[...new Set(days.map(([, k]) => k))].map(escapeHtml).join(', ')}</span></p>` : ''}</div></div>
         </div>`;
     }
