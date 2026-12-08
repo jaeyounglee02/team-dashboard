@@ -2784,7 +2784,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-160536';
+    const APP_VERSION = '20261208-165714';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -8385,19 +8385,31 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
 
     function renderAttachmentEditorShell() {
+      swPasteHtml = '';
       return `
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">첨부 (파일·링크)</label>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">첨부 (파일·붙여넣기·링크)</label>
           <div id="pool-attach-list" class="space-y-1.5">${renderAttachmentEditorItems()}</div>
           <div class="flex flex-wrap items-center gap-2 mt-2">
             <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
               <i data-lucide="upload" class="w-3.5 h-3.5"></i>파일 올리기
               <input type="file" multiple class="hidden" onchange="uploadPoolFiles(this)" />
             </label>
+            <button type="button" onclick="toggleSwPaste()" title="파일을 올릴 수 없을 때: HTML 파일을 메모장으로 열어 전체 복사 → 여기에 붙여넣기" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700">
+              <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>내용 붙여넣기
+            </button>
             <button type="button" onclick="togglePoolLinkForm()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700">
               <i data-lucide="link" class="w-3.5 h-3.5"></i>링크 추가
             </button>
             <span class="text-[11px] text-slate-400">한 개에 ${UPLOAD_MAX_MB}MB까지 · 넘으면 Drive에 올리고 링크로</span>
+          </div>
+          <div id="sw-paste-box" class="hidden mt-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-2">
+            <input id="sw-paste-title" maxlength="80" placeholder="문서 제목 (예: 사용 매뉴얼 1.3.5)" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm bg-white" />
+            <textarea id="sw-paste-text" rows="6" onpaste="swPasteCapture(event)" oninput="if (!this.value.trim()) { swPasteHtml = ''; document.getElementById('sw-paste-note').textContent = ''; }" placeholder="HTML 파일을 메모장으로 열어 전체 복사(Ctrl+A, Ctrl+C)한 코드나, 웹 페이지·문서에서 복사한 내용을 붙여넣으세요." class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white"></textarea>
+            <div class="flex items-center gap-2">
+              <span id="sw-paste-note" class="text-[11px] text-emerald-700"></span>
+              <button type="button" onclick="swAddPastedDoc()" class="ml-auto px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0">문서로 추가</button>
+            </div>
           </div>
           <div id="pool-link-form" class="hidden mt-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-2">
             <input id="pool-link-url" type="url" placeholder="https://drive.google.com/... (Drive, 문서, 사내 사이트 주소)" onkeydown="if(event.key==='Enter'){event.preventDefault();addPoolLink();}" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm bg-white" />
