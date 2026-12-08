@@ -2721,7 +2721,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-105301';
+    const APP_VERSION = '20261208-105700';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5272,7 +5272,7 @@ ${view === 'month' ? `
           const evts = schDayEvents(d);
           return `<div onclick="selectCalendarDate('${d}')" class="grid grid-cols-[5.5rem_minmax(0,1fr)] cursor-pointer hover:bg-slate-50/80 ${bg}">
             <div class="px-3 py-2.5 border-r border-slate-100 ${d === state.selectedDate ? 'border-l-4 border-l-indigo-500' : ''}">${schDayHead(d)}</div>
-            <div class="py-1.5 pr-1 min-h-[2.75rem] flex flex-col justify-center gap-1">
+            <div class="py-1.5 pr-1 min-h-[4.0625rem] flex flex-col justify-start gap-1">
               ${(() => {
                 const AWAY = ['국내출장', '해외출장', '외근', LEAVE_CATEGORY];
                 const kind = { '국내출장': '국내', '해외출장': '해외', '외근': '외근', [LEAVE_CATEGORY]: '휴가' };
