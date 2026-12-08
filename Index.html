@@ -2721,7 +2721,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-144134';
+    const APP_VERSION = '20261208-145524';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -12441,6 +12441,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       return c.pct >= 120 ? 'bg-rose-500 text-white' : c.pct >= 100 ? 'bg-orange-300 text-orange-950' : c.pct >= 80 ? 'bg-amber-200 text-amber-900' : c.pct >= 50 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-50 text-slate-400';
     }
     const wlNum = n => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+    const wlWeekNo = mon => getWeekInfo(mon).code.split('-W')[1] + 'W'; // 그 달의 몇째 주 (주간보고 주차와 같음)
     const wlPct = c => (c.off ? c.offKind : c.pct + '%');
     function openWorkloadModal(offset) {
       if (!isAdmin()) return;
@@ -12457,8 +12458,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       openModal('업무 부하 (팀원 × 주)', `
         <div class="space-y-2.5">
           ${ci >= 0 ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-            <div class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-100"><p class="text-slate-700"><span class="font-semibold text-rose-700 mr-1.5">이번 주 바쁜 사람</span>${busy.length ? busy.map(x => `${escapeHtml(x.m.name)} <b>${x.c.pct}%</b>${x.c.trip.size ? ' ' + wlTripMarks(x.c) : ''}`).join(' · ') : '없음'}</p></div>
-            <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-100"><p class="text-slate-700"><span class="font-semibold text-emerald-700 mr-1.5">이번 주 여유 있는 사람</span>${free.length ? free.map(x => escapeHtml(x.m.name)).join(' · ') : '없음'}</p></div>
+            <div class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-100"><p class="font-semibold text-rose-700 mb-0.5">이번 주 바쁜 사람</p><p class="text-slate-700">${busy.length ? busy.map(x => `${escapeHtml(x.m.name)} <b>${x.c.pct}%</b>${x.c.trip.size ? ' ' + wlTripMarks(x.c) : ''}`).join(' · ') : '없음'}</p></div>
+            <div class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-100"><p class="font-semibold text-emerald-700 mb-0.5">이번 주 여유 있는 사람</p><p class="text-slate-700">${free.length ? free.map(x => escapeHtml(x.m.name)).join(' · ') : '없음'}</p></div>
           </div>` : ''}
           <div class="flex items-center justify-between gap-2">
             <button type="button" onclick="openWorkloadModal(${workloadOffset - 4})" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">◀ 이전 4주</button>
@@ -12467,7 +12468,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           </div>
           <div class="overflow-x-auto -mx-1 px-1">
             <table class="w-full text-xs border-separate" style="border-spacing:3px 2px">
-              <thead><tr><th class="sticky left-0 bg-white text-left font-semibold text-slate-400 pr-1 min-w-[4rem]">팀원</th>${weeks.map(w => `<th class="font-semibold tabular-nums ${w === cur ? 'text-indigo-700' : 'text-slate-400'} min-w-[2.6rem]">${wl(w)}${w === cur ? '<br><span class="text-[9px]">이번 주</span>' : ''}</th>`).join('')}</tr></thead>
+              <thead><tr><th class="sticky left-0 bg-white text-left font-semibold text-slate-400 pr-1 min-w-[4rem]">팀원</th>${weeks.map(w => `<th class="font-semibold tabular-nums ${w === cur ? 'text-indigo-700' : 'text-slate-400'} min-w-[2.6rem]">${wl(w)}<br><span class="text-[10px] whitespace-nowrap ${w === cur ? '' : 'text-slate-300'}">${wlWeekNo(w)}${w === cur ? ' · 이번 주' : ''}</span></th>`).join('')}</tr></thead>
               <tbody>${rows.map(r => `<tr>
                 <td class="sticky left-0 bg-white pr-1"><button type="button" onclick="openMemberMonth('${r.m.id}')" title="한 달 카드" class="font-semibold text-slate-700 hover:text-indigo-700 truncate max-w-[5rem] text-left">${escapeHtml(r.m.name)}</button></td>
                 ${r.cells.map((c, k) => `<td class="p-0"><button type="button" onclick="workloadDetail('${r.m.id}', '${weeks[k]}')" class="w-full h-8 rounded-md font-bold tabular-nums leading-tight ${workloadColor(c)} ${weeks[k] === cur ? 'ring-2 ring-indigo-300' : ''} hover:opacity-80">${wlPct(c)}${c.trip.size ? '<span class="block text-[9px] font-semibold leading-none -mt-0.5">' + wlTripMarks(c, '') + '</span>' : ''}</button></td>`).join('')}
@@ -12491,7 +12492,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const li = t => `<li class="truncate">${t}</li>`;
       el.className = 'rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs text-slate-700 space-y-1.5';
       el.innerHTML = `
-        <p class="font-bold text-slate-900">${escapeHtml(m.name)} · ${+mon.slice(5, 7)}/${+mon.slice(8)} 주 <span class="ml-1 px-1.5 py-0.5 rounded ${workloadColor(c)}">${wlPct(c)}</span>${c.off ? '' : ` <span class="text-slate-500 font-normal">· 할 일 ${wlNum(c.points)} ÷ 기준 ${wlNum(c.base)}</span>`}${c.leave ? ` <span class="text-slate-500 font-normal">· 휴가 ${wlNum(c.leave)}일</span>` : ''}</p>
+        <p class="font-bold text-slate-900">${escapeHtml(m.name)} · ${+mon.slice(5, 7)}/${+mon.slice(8)} 주 <span class="font-semibold text-slate-400">(${+mon.slice(5, 7)}월 ${wlWeekNo(mon)})</span> <span class="ml-1 px-1.5 py-0.5 rounded ${workloadColor(c)}">${wlPct(c)}</span>${c.off ? '' : ` <span class="text-slate-500 font-normal">· 할 일 ${wlNum(c.points)} ÷ 기준 ${wlNum(c.base)}</span>`}${c.leave ? ` <span class="text-slate-500 font-normal">· 휴가 ${wlNum(c.leave)}일</span>` : ''}</p>
         <div class="grid grid-cols-1 sm:grid-cols-[3fr_2fr] gap-x-4 gap-y-1.5">
         <div class="min-w-0"><p class="font-semibold text-slate-500">📁 프로젝트 ${c.projs.length}건 <span class="font-normal">(+${wlNum(c.projs.reduce((a, x) => a + x.w, 0))})</span></p>${c.projs.length ? `<ul class="pl-3 list-disc">${c.projs.map(x => li(`${escapeHtml(x.p.title)} <span class="text-slate-400">· ${x.main ? '주업무' : '보조'}${x.phase ? ' · ' + escapeHtml(x.phase) : ''}</span>`)).join('')}</ul>` : ''}</div>
         <div class="min-w-0 space-y-1.5"><div><p class="font-semibold text-slate-500">🐞 담당 이슈 ${c.issues.length}건 <span class="font-normal">(+${wlNum(c.issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 0.3), 0))})</span></p>${c.issues.length ? `<ul class="pl-3 list-disc">${c.issues.map(i => li(`[${escapeHtml(i.severity)}] ${escapeHtml(i.title)} <span class="text-slate-400">· ${escapeHtml(i.status)}</span>`)).join('')}</ul>` : ''}</div>
