@@ -2787,7 +2787,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-182832';
+    const APP_VERSION = '20261209-085514';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -12359,6 +12359,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (firstMon && mon < firstMon) mon = firstMon;
       let got = 0, miss = 0;
       for (; mon <= to; mon = addDays(mon, 7)) {
+        // 마감(목 12:00) 전인 주는 통째로 뺌 (먼저 낸 사람만 '제출'로 잡혀 1/1 = 100%처럼 보이지 않게)
+        const due = addDays(mon, WEEKLY_DEADLINE_DOW);
+        if (due > TODAY || (due === TODAY && nowHHMM() < WEEKLY_DEADLINE_TIME)) continue;
         members.forEach(m => {
           const done = new Set(state.weeklyReports.filter(r => r.authorId === m.id).map(r => r.week));
           const st = weeklyStatusOf(m, mon, done);
