@@ -2721,7 +2721,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-120041';
+    const APP_VERSION = '20261208-121559';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4796,7 +4796,7 @@
               </div>
               <div class="shrink-0 flex flex-col items-end gap-1">${r.status}${r.monthBtn}</div>
             </div>`).join('')}
-        </div>` : '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">해당 상태의 인원이 없습니다.</div>'}
+        </div>` : '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">조건에 맞는 팀원이 없습니다.</div>'}
       `;
     }
 
@@ -4945,7 +4945,7 @@
                 </div>
               </div>
             `;
-          }).join('') : '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">해당 조건의 주간보고가 없습니다.</div>'}
+          }).join('') : '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">조건에 맞는 주간보고가 없습니다.</div>'}
         </div>
       `;
     }
@@ -5057,7 +5057,7 @@
                 ${dailyNotesHtml(d)}
               </div>
             `;
-          }).join('') : '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">해당 날짜/조건의 일간보고가 없습니다.</div>'}
+          }).join('') : '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">조건에 맞는 일간보고가 없습니다.</div>'}
         </div>
       `;
     }
@@ -5142,7 +5142,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
           <!-- Calendar Card -->
           <div class="lg:col-span-2 xl:col-span-3 bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 shadow-sm">
-            <div class="flex items-center justify-between gap-2 mb-3 sm:mb-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-4">
               <div class="flex items-center gap-1 sm:gap-2 whitespace-nowrap">
 ${view === 'month' ? `
                 <h3 class="text-base font-bold text-slate-900">${y}년 ${m + 1}월</h3>
@@ -5153,7 +5153,7 @@ ${view === 'month' ? `
                 <button type="button" onclick="changeScheduleWeek(1)" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600" aria-label="다음 주"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>`}
                 <button type="button" onclick="selectCalendarDate(TODAY)" class="px-2 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">오늘</button>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
+              <div class="flex items-center gap-2 shrink-0 ml-auto">
                 <div class="inline-flex p-0.5 rounded-lg bg-slate-100 text-xs font-semibold">${[['month', '월간'], ['week', '주간'], ['people', '팀원별']].map(([k, l]) => `<button type="button" onclick="setScheduleView('${k}')" class="px-2.5 py-1 rounded-md ${view === k ? 'bg-white shadow-sm text-indigo-700' : 'text-slate-500 hover:text-slate-800'}">${l}</button>`).join('')}</div>
                 <button type="button" onclick="exportScheduleCalendarExcel()" title="${y}년 ${m + 1}월 달력을 A4 한 장 엑셀로 (인쇄용)" class="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold whitespace-nowrap"><i data-lucide="printer" class="w-4 h-4"></i><span class="hidden sm:inline">엑셀(A4 인쇄용)</span></button>
                 <button type="button" onclick="openScheduleModal('', '${state.selectedDate}')" title="${shortDateWithDay(state.selectedDate)}에 일정 추가" class="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition whitespace-nowrap">
@@ -5551,7 +5551,7 @@ ${view === 'month' ? `
           </div>
         </div>
 
-        ${filtered.length ? rows : '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">검색 조건에 맞는 문서가 없습니다.</div>'}
+        ${filtered.length ? rows : '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">조건에 맞는 문서가 없습니다.</div>'}
       `;
     }
     // =========================================================================
@@ -11276,7 +11276,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                   m.actions.length ? `할 일 ${m.actions.length - open}/${m.actions.length}${open ? ` · <span class="text-amber-700 font-semibold">남은 ${open}건</span>` : ' <span class="text-emerald-600">완료</span>'}` : ''
                 ].filter(Boolean).join(' · ')}</p>` : ''}
               </div>`;
-            }).join('') : '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">회의록이 없습니다.</div>'}
+            }).join('') : '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">조건에 맞는 회의록이 없습니다.</div>'}
           </div>
         </div>`;
     }
