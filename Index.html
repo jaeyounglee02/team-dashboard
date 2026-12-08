@@ -2721,7 +2721,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-124249';
+    const APP_VERSION = '20261208-141248';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3280,6 +3280,12 @@
       const place = schPlaceFromTitle(s.title, [m.name, ...(s.attendeeIds || []).map(id => getMember(id).name)]);
       return { status: tripKindOf(s), place, start: s.date, end: scheduleEnd(s), schId: s.id };
     }
+    // 팀현황 '자리 비움'에 사람으로 이미 나오는 일정인가 (출장·외근·휴가 + 팀원이 들어 있음)
+    function shownInAwayStrip(s) {
+      if (s.repeat || !AWAY_SCH_CATEGORIES.includes(s.category)) return false;
+      const ids = new Set(workMembers().map(m => m.id));
+      return (s.attendeeIds || []).some(id => ids.has(id));
+    }
     // 화면 표시용 팀원: 오늘 일정의 출장·외근·휴가 (없으면 본사)
     function memberView(m) {
       const a = scheduleAbsence(m);
@@ -3648,6 +3654,7 @@
       const away = workMembers().filter(isAway);
       const todaySchedules = state.schedules
         .filter(s => scheduleOn(s, TODAY) && s.auto !== 'absence') // 부재는 출장·외근/팀원 상태 카드에서 보여 줌
+        .filter(s => !shownInAwayStrip(s)) // 아래 '자리 비움'에 이미 나오는 출장·외근·휴가는 빼서 중복 없앰
         .sort((a, b) => schTimeKey(a.time).localeCompare(schTimeKey(b.time)));
       // 다가오는 일정: 내일부터 이번 주(일요일) / 이번 달 말일 / 올해 말까지 (고를 수 있음)
       const upRange = UPCOMING_RANGES[state.upcomingRange] ? state.upcomingRange : 'month';
@@ -3726,7 +3733,7 @@
         const m = memberView(m0); // 일정 관리로 출장·외근이면 일정의 행선지·종료일
         const ret = m.status === '외근' ? (m.tripReturnTime ? `${m.tripReturnTime} 본사 복귀` : '')
           : m.tripReturn ? `${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''} 복귀` : '복귀일 미정';
-        return `<div onclick="openMemberModal('${m.id}')" class="truncate cursor-pointer hover:text-indigo-700"><span class="font-semibold text-slate-800">${escapeHtml(m.name)}</span> <span class="text-slate-500">(${escapeHtml(m.tripPlace || '행선지 미입력')}${ret ? ', ' + escapeHtml(ret) : ''})</span></div>`;
+        return `<div onclick="openMemberModal('${m.id}')" style="word-break:keep-all" class="cursor-pointer hover:text-indigo-700"><span class="font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(m.name)}</span> <span class="text-slate-500">(${escapeHtml(m.tripPlace || '행선지 미입력')}${ret ? ', ' + escapeHtml(ret) : ''})</span></div>`;
       };
       const statusRows = ['외근', '국내 출장 중', '해외 출장 중', '휴가', '본사'].map(st => ({ st, list: workMembers().filter(m => statusToday(m) === st) })).filter(r => r.list.length);
       const statusHtml = statusRows.map(r => `
@@ -3737,13 +3744,13 @@
       const offCount = offRows.reduce((a, r) => a + r.list.length, 0);
       const hqCount = workMembers().filter(m => statusToday(m) === '본사').length;
       const awayStrip = `
-            <div class="mt-3 px-3 py-2.5 rounded-xl ${offCount ? 'bg-purple-50/60 border border-purple-100' : 'bg-slate-50 border border-slate-100'} text-xs space-y-1.5">
+            <div class="mt-3 px-3 py-2.5 rounded-xl ${offCount ? 'bg-purple-50/60 border border-purple-100' : 'bg-slate-50 border border-slate-100'} text-sm space-y-2">
               <div class="flex items-center gap-2">
-                <i data-lucide="users" class="w-3.5 h-3.5 ${offCount ? 'text-purple-600' : 'text-slate-400'}"></i>
+                <i data-lucide="users" class="w-4 h-4 ${offCount ? 'text-purple-600' : 'text-slate-400'}"></i>
                 <span class="font-bold ${offCount ? 'text-purple-800' : 'text-slate-500'}">자리 비움 ${offCount ? offCount + '명' : '없음'}</span>
-                <button type="button" onclick="setActiveTab('members')" class="ml-auto text-[11px] text-slate-400 hover:text-indigo-700">본사 ${hqCount}명 →</button>
+                <button type="button" onclick="setActiveTab('members')" class="ml-auto text-xs text-slate-400 hover:text-indigo-700">본사 ${hqCount}명 →</button>
               </div>
-              ${offRows.map(r => `<div class="flex items-start gap-2"><span class="px-1.5 py-0.5 rounded-full ${STATUS_STYLE[r.st]} text-[10px] font-semibold shrink-0 whitespace-nowrap">${statusShort(r.st)} ${r.list.length}</span><div class="min-w-0 flex-1 pt-px space-y-0.5">${AWAY_STATUSES.includes(r.st) ? r.list.map(awayLine).join('') : r.list.map(m => `<span onclick="openMemberModal('${m.id}')" class="font-semibold text-slate-800 cursor-pointer hover:text-indigo-700">${escapeHtml(m.name)}</span>`).join(', ')}</div></div>`).join('')}
+              ${offRows.map(r => `<div class="space-y-1"><span class="inline-block px-2 py-0.5 rounded-full ${STATUS_STYLE[r.st]} text-xs font-semibold whitespace-nowrap">${statusShort(r.st)} ${r.list.length}</span><div class="min-w-0 pl-1 space-y-0.5">${AWAY_STATUSES.includes(r.st) ? r.list.map(awayLine).join('') : r.list.map(m => `<span onclick="openMemberModal('${m.id}')" class="font-semibold text-slate-800 cursor-pointer hover:text-indigo-700">${escapeHtml(m.name)}</span>`).join(', ')}</div></div>`).join('')}
             </div>`;
 
       const card = 'bg-white rounded-2xl border border-slate-200 shadow-sm p-5';
@@ -3806,7 +3813,7 @@
                   <span class="text-xs font-bold text-indigo-700 w-12 shrink-0">${escapeHtml(s.time) || '종일'}</span>
                   <span class="text-sm font-semibold text-slate-900 truncate flex-1 min-w-0">${escapeHtml(s.title)}</span>
                   <span class="shrink-0">${renderScheduleBadge(s.category)}</span>
-                </div>`).join('') : '<p class="text-xs text-slate-400 py-1">오늘 일정 없음</p>'}
+                </div>`).join('') : '<p class="text-xs text-slate-400 py-1">오늘 다른 일정 없음 <span class="text-slate-300">· 출장·휴가는 아래 자리 비움</span></p>'}
             </div>
             ${awayStrip}
             </div>
