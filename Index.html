@@ -2721,7 +2721,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-115257';
+    const APP_VERSION = '20261208-120041';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5080,6 +5080,19 @@
         '마감일': 'bg-rose-100 text-rose-700',
         '배포/릴리스': 'bg-emerald-100 text-emerald-700'
     };
+    const SCH_CAT_COLOR = {
+      '보고': { dot: 'bg-orange-500', bg: '#ffedd5', fg: '#c2410c' },
+      '미팅': { dot: 'bg-[#8b5a2b]', bg: '#ede0d4', fg: '#6b4423' },
+      '회의': { dot: 'bg-indigo-500', bg: '#e0e7ff', fg: '#4338ca' },
+      '국내출장': { dot: 'bg-purple-500', bg: '#f3e8ff', fg: '#7e22ce' },
+      '해외출장': { dot: 'bg-sky-500', bg: '#e0f2fe', fg: '#0369a1' },
+      '외근': { dot: 'bg-teal-500', bg: '#ccfbf1', fg: '#0f766e' },
+      '교육': { dot: 'bg-lime-500', bg: '#ecfccb', fg: '#3f6212' },
+      '기타': { dot: 'bg-slate-400', bg: '#f1f5f9', fg: '#334155' },
+      '휴가/부재': { dot: 'bg-pink-500', bg: '#fce7f3', fg: '#be185d' },
+      '휴일': { dot: 'bg-rose-500', bg: '#ffe4e6', fg: '#be123c' }
+    };
+    const schCatColor = e => SCH_CAT_COLOR[e.category] || (k => ({ dot: k.dot, bg: k.xls.bg, fg: k.xls.fg }))(calEventKind(e));
     const schCatChip = e => SCH_CAT_STYLE[e.category] || calEventKind(e).chip; // 달력·주간·팀원별 칸 색 = 분류 배지 색
     function renderScheduleBadge(cat) {
       const map = SCH_CAT_STYLE;
@@ -5165,7 +5178,7 @@ ${view === 'month' ? `
                 const isToday = dateStr === TODAY;
                 const isSelected = dateStr === state.selectedDate;
                 const evts = calendarCellEvents(dateStr).sort((a, b) => (a.repeat ? 1 : 0) - (b.repeat ? 1 : 0));
-                const dots = [...new Set(evts.map(e => (e.repeat ? 'bg-slate-300' : calEventKind(e).dot)))].slice(0, 4);
+                const dots = [...new Set(evts.map(e => (e.repeat ? 'bg-slate-300' : schCatColor(e).dot)))].slice(0, 4);
                 return `
                   <button type="button" onclick="selectCalendarDate('${dateStr}')"
                     class="h-11 sm:h-28 p-1 sm:p-2 rounded-lg sm:rounded-xl border text-left flex flex-col justify-between transition ${
@@ -5362,7 +5375,9 @@ ${view === 'month' ? `
         ws.mergeCells(1, 6, 1, 7);
         Object.assign(ws.getCell(1, 6), { value: `출력 ${TODAY}`, font: { size: 9, color: { argb: 'FF94A3B8' } }, alignment: { horizontal: 'right', vertical: 'middle' } });
         ws.getRow(1).height = 26;
-        CAL_KINDS.forEach((k, i) => Object.assign(ws.getCell(2, i + 1), { value: k.label, fill: fill(k.xls.bg), font: { size: 9, bold: true, color: { argb: xlsArgb(k.xls.fg) } }, alignment: { horizontal: 'center', vertical: 'middle' } }));
+        ws.mergeCells(2, 1, 2, 7); // 범례: 분류별 색 (화면 배지와 같은 색)
+        ws.getCell(2, 1).value = { richText: SCHEDULE_CATEGORIES.filter(c => c !== '휴일').flatMap(c => [{ text: '■ ', font: { size: 9, color: { argb: xlsArgb(SCH_CAT_COLOR[c].fg) } } }, { text: (c === LEAVE_CATEGORY ? '휴가' : c) + '    ', font: { size: 9, bold: true, color: { argb: xlsArgb(SCH_CAT_COLOR[c].fg) } } }]) };
+        ws.getCell(2, 1).alignment = { vertical: 'middle' };
         ws.getRow(2).height = 16;
         '일월화수목금토'.split('').forEach((d, i) => Object.assign(ws.getCell(3, i + 1), {
           value: d, border, fill: fill('#f1f5f9'), alignment: { horizontal: 'center', vertical: 'middle' },
@@ -5393,7 +5408,7 @@ ${view === 'month' ? `
             evts.slice(0, MAX_LINES).forEach(e => {
               const k = calEventKind(e);
               const time = e.time && e.time !== '종일' && k.key === 'normal' ? e.time + ' ' : '';
-              parts.push({ text: '\n' + time + calCellLabel(e, dateStr), font: { size: 8, color: { argb: xlsArgb(k.xls.fg) } } });
+              parts.push({ text: '\n' + time + calCellLabel(e, dateStr), font: { size: 8, color: { argb: xlsArgb(schCatColor(e).fg) } } });
             });
             if (evts.length > MAX_LINES) parts.push({ text: `\n외 ${evts.length - MAX_LINES}건`, font: { size: 8, color: { argb: 'FF94A3B8' } } });
             cell.value = { richText: parts };
@@ -5415,7 +5430,7 @@ ${view === 'month' ? `
           const end = scheduleEnd(s);
           const date = s.repeat ? `${s.occ} (${repeatLabel(s)})` : end !== s.date ? `${s.date} ~ ${end}` : s.date;
           const row = ls.addRow({ date, time: s.time || '', cat: s.category, title: s.title, desc: s.description || '' });
-          row.getCell('cat').fill = fill(calEventKind(s).xls.bg);
+          row.getCell('cat').fill = fill(schCatColor(s).bg);
           row.eachCell({ includeEmpty: true }, c => { c.border = border; c.alignment = { vertical: 'top', wrapText: true }; });
         });
 
@@ -9521,8 +9536,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (key === 'q') { const el = document.getElementById('issue-search'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
     }
     function setIssueView(v) { state.issueView = v; saveUi(); renderAll(); }
-    function filteredIssues() {
-      const f = state.issueFilter;
+    function filteredIssues(anyStatus = false) {
+      const f = anyStatus ? { ...state.issueFilter, status: '전체' } : state.issueFilter;
       const q = (f.q || '').trim().toLowerCase();
       const me = myMemberId();
       return state.issues.filter(i => {
@@ -9551,7 +9566,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const chip = (key, label, n, color) => `<button type="button" onclick="setIssueFilter('quick', '${f.quick === key ? '' : key}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold border ${f.quick === key ? color + ' border-transparent' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">${label} <span class="opacity-70">${n}</span></button>`;
       const viewBtn = (id, label, icon) => `<button type="button" onclick="setIssueView('${id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${view === id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${label}</button>`;
       const sites = tripSitesSorted();
-      const body = view === 'kanban' ? renderIssueKanban(list) : view === 'sites' ? renderIssueSites() : renderIssueList(list);
+      const body = view === 'kanban' ? renderIssueKanban(filteredIssues(true)) : view === 'sites' ? renderIssueSites() : renderIssueList(list);
       return `
         <div class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -9643,7 +9658,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,.65fr)_minmax(0,.65fr)] gap-3">
           ${ISSUE_STATUSES.map(st => {
             const all = list.filter(i => i.status === st), done = ISSUE_CLOSED.includes(st);
-            const col = done ? all.slice(0, 8) : all; // 해결·종료는 최근 8건만
+            if (done) all.sort((a, b) => (b.closedAt || b.updatedAt || '').localeCompare(a.closedAt || a.updatedAt || ''));
+            const col = done ? all.slice(0, 8) : all; // 해결·종료는 최근 해결 순 8건만
             const card = i => done
               ? `<div draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${i.id}')" onclick="openIssueModal('${i.id}')" class="bg-white/80 rounded-lg border border-slate-200 px-2.5 py-1.5 hover:border-indigo-300 cursor-pointer"><p class="text-xs font-medium text-slate-600 truncate" title="${escapeHtml(i.title)}">${escapeHtml(i.title)}</p></div>`
               : null;
