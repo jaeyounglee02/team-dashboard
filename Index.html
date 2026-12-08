@@ -2720,7 +2720,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-094738';
+    const APP_VERSION = '20261208-100045';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -7605,7 +7605,8 @@
     const SCH_DAY_TIME = '09:00 - 18:00';
     function schTimeKey(t) { return String(t || '').replace(/^~\s*/, ''); } // '~12:00' = 12:00까지(마감 시각만)
     function schDefaultTime(date, endDate) { return !endDate || endDate === date ? SCH_DAY_TIME : '종일'; }
-    const schTimeSteps = (() => { const a = []; for (let h = 6; h <= 23; h++) a.push(pad2(h) + ':00', pad2(h) + ':30'); return a; })();
+    const SCH_HOURS = Array.from({ length: 18 }, (_, i) => pad2(i + 6)); // 06~23시
+    const SCH_MINS = ['00', '10', '15', '20', '30', '40', '45', '50'];
     function schAddHour(t) { const [h, m] = t.split(':').map(Number); return pad2(Math.min(23, h + 1)) + ':' + pad2(h + 1 > 23 ? 30 : m); }
     function renderSchTimePicker(v, touched) {
       v = String(v || '').trim();
@@ -7614,40 +7615,70 @@
       const dl = v.match(/^~\s*(\d{1,2}):(\d{2})$/); // 마감 시각만: '~12:00'
       const st = dl ? '' : m ? pad2(+m[1]) + ':' + m[2] : '09:00';
       const en = dl ? pad2(+dl[1]) + ':' + dl[2] : m && m[3] ? pad2(+m[3]) + ':' + m[4] : m ? '' : '18:00';
-      const opts = (cur, none) => (none ? `<option value="" ${cur === '' ? 'selected' : ''}>(없음)</option>` : '') + [...new Set([...schTimeSteps, cur].filter(Boolean))].sort().map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>${t}</option>`).join('');
-      const sel = 'h-10 border border-slate-200 rounded-lg px-2 text-sm bg-white tabular-nums';
+      const [sh, sm] = st ? st.split(':') : ['', ''], [eh, em] = en ? en.split(':') : ['', ''];
+      const cls = 'h-10 border border-slate-200 rounded-lg text-sm bg-white tabular-nums';
+      // 목록에서 고르기 (칸을 누르고 숫자를 치면 그 항목으로 이동). 시 (없음) = 그쪽 시각 없음
+      const fld = (k, part, cur) => {
+        const base = part === 'h' ? SCH_HOURS : SCH_MINS, val = part === 'm' ? (cur || '00') : cur;
+        const opts = (part === 'h' ? `<option value="" ${val === '' ? 'selected' : ''}>(없음)</option>` : '') + [...new Set([...base, val].filter(Boolean))].sort().map(x => `<option value="${x}" ${x === val ? 'selected' : ''}>${x}</option>`).join('');
+        return `<select data-t="${k}${part}" onchange="schTimeSet(this.form, true, '${k}')" class="${cls} px-1.5">${opts}</select>`;
+      };
+      const lists = '';
+      const one = (k, h, mi, tip) => `<span data-t="${k}" title="${tip}" class="inline-flex items-center gap-0.5 ${allDay ? 'hidden' : ''}">${fld(k, 'h', h)}<span class="text-slate-400 font-bold">:</span>${fld(k, 'm', mi).replace('class="', 'class="' + (h ? '' : 'opacity-40 '))}</span>`;
       return `
         <input type="hidden" name="time" value="${escapeHtml(v || '종일')}" />
-        <div id="sch-time" class="flex items-center gap-1.5" ${touched ? 'data-touched="1"' : ''}>
-          <select data-t="s" onchange="schTimeSet(this.form, true, 's')" title="(없음)을 고르면 끝 시각만: ~12:00" class="${sel} ${allDay ? 'hidden' : ''}">${opts(st, true)}</select>
+        ${lists}
+        <div id="sch-time" class="flex items-center gap-1.5 flex-wrap" ${touched ? 'data-touched="1"' : ''}>
+          ${one('s', sh, sm, '시작 — 시를 (없음)으로 하면 끝 시각만: ~12:00')}
           <span data-t="dash" class="text-slate-400 ${allDay ? 'hidden' : ''}">~</span>
-          <select data-t="e" onchange="schTimeSet(this.form, true, 'e')" title="(없음)을 고르면 시작 시각만: 18:30" class="${sel} ${allDay ? 'hidden' : ''}">${opts(en, true)}</select>
-          <label class="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap ${allDay ? 'py-2' : ''}"><input type="checkbox" data-t="all" ${allDay ? 'checked' : ''} onchange="schTimeSet(this.form, true, 'all')" class="rounded text-indigo-600" />종일</label>
+          ${one('e', eh, em, '끝 — 시를 (없음)으로 하면 시작 시각만: 18:30')}
+          <label class="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap ml-1 ${allDay ? 'py-2' : ''}"><input type="checkbox" data-t="all" ${allDay ? 'checked' : ''} onchange="schTimeSet(this.form, true, 'all')" class="rounded text-indigo-600" />종일</label>
         </div>
         ${!allDay && !m && !dl ? `<p class="mt-1 text-[11px] text-slate-400">지금 값: ${escapeHtml(v)} (고르면 바뀜)</p>` : ''}`;
+    }
+    function schTimeQ(k) { const box = document.getElementById('sch-time'); return box && box.querySelector(`[data-t="${k}"]`); }
+    // 'HH:MM' / '' (없음) / null (잘못 입력)
+    function schTimeGet(k) {
+      const hv = schTimeQ(k + 'h').value.trim(), mv = schTimeQ(k + 'm').value.trim() || '00';
+      if (!hv) return '';
+      if (!/^\d{1,2}$/.test(hv) || !/^\d{1,2}$/.test(mv) || +hv > 23 || +mv > 59) return null;
+      return pad2(+hv) + ':' + pad2(+mv);
+    }
+    function schTimePut(k, t) {
+      const [h, mi] = t ? t.split(':') : ['', '00'];
+      [[schTimeQ(k + 'h'), h], [schTimeQ(k + 'm'), mi]].forEach(([el, v]) => {
+        if (el.tagName === 'SELECT' && v && ![...el.options].some(o => o.value === v)) el.add(new Option(v, v));
+        el.value = v;
+      });
     }
     function schTimeSet(form, touched, from) {
       const box = document.getElementById('sch-time');
       if (!form || !box) return;
-      const q = k => box.querySelector(`[data-t="${k}"]`);
-      if (!q('s').value && !q('e').value) { // 시작·끝 둘 다 (없음)
-        if (from === 'all' && !q('all').checked) { q('s').value = '09:00'; q('e').value = '18:00'; } // 종일을 풀면 기본 시간으로
+      const q = schTimeQ;
+      let s = schTimeGet('s'), e = schTimeGet('e');
+      if (s === '' && e === '') { // 시작·끝 둘 다 (없음)
+        if (from === 'all' && !q('all').checked) { s = '09:00'; e = '18:00'; schTimePut('s', s); schTimePut('e', e); } // 종일을 풀면 기본 시간으로
         else q('all').checked = true; // 시간이 없으면 종일
       }
       const all = q('all').checked;
       ['s', 'dash', 'e'].forEach(k => q(k).classList.toggle('hidden', all));
-      const noStart = !q('s').value, noEnd = !q('e').value; // 시작 (없음) = 끝 시각만 '~12:00', 끝 (없음) = 시작 시각만 '18:30'
-      if (!all && !noStart && !noEnd && q('e').value <= q('s').value) q('e').value = schAddHour(q('s').value);
-      form.elements.namedItem('time').value = all ? '종일' : noStart ? `~${q('e').value}` : noEnd ? q('s').value : `${q('s').value} - ${q('e').value}`;
+      if (!all && s && e && e <= s) { e = schAddHour(s); schTimePut('e', e); }
+      if (s) schTimePut('s', s); // 9 → 09처럼 맞춰 보여 줌
+      if (e) schTimePut('e', e);
+      ['s', 'e'].forEach(k => {
+        const bad = !all && (k === 's' ? s : e) === null;
+        [q(k + 'h'), q(k + 'm')].forEach(el => { el.classList.toggle('border-rose-400', bad); el.classList.toggle('bg-rose-50', bad); el.setCustomValidity(bad ? '시각을 확인하세요 (시 0~23, 분 0~59)' : ''); });
+        q(k + 'm').classList.toggle('opacity-40', !q(k + 'h').value.trim()); // 시가 (없음)이면 분은 안 씀
+      });
+      form.elements.namedItem('time').value = all ? '종일' : (s === null || e === null) ? '' : !s ? `~${e}` : !e ? s : `${s} - ${e}`;
       if (touched) box.dataset.touched = '1';
     }
     function schTimeAuto(form) {
       const box = document.getElementById('sch-time');
       if (!form || !box || box.dataset.touched) return;
       const v = schDefaultTime(form.elements.namedItem('date').value, form.elements.namedItem('endDate').value);
-      const q = k => box.querySelector(`[data-t="${k}"]`);
-      q('all').checked = v === '종일';
-      if (v !== '종일') { q('s').value = '09:00'; q('e').value = '18:00'; }
+      schTimeQ('all').checked = v === '종일';
+      if (v !== '종일') { schTimePut('s', '09:00'); schTimePut('e', '18:00'); }
       schTimeSet(form, false);
     }
     function schCategoryChanged(sel) {
