@@ -2721,7 +2721,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-142656';
+    const APP_VERSION = '20261208-143046';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3746,8 +3746,8 @@
       const awayStrip = `
             <div class="mt-3 px-3 py-2.5 rounded-xl ${offCount ? 'bg-purple-50/60 border border-purple-100' : 'bg-slate-50 border border-slate-100'} text-sm space-y-2">
               <div class="flex items-center gap-2">
-                <i data-lucide="users" class="w-4 h-4 ${offCount ? 'text-purple-600' : 'text-slate-400'}"></i>
-                <span class="font-bold ${offCount ? 'text-purple-800' : 'text-slate-500'}">자리 비움 ${offCount ? offCount + '명' : '없음'}</span>
+                <i data-lucide="users" class="w-3.5 h-3.5 ${offCount ? 'text-purple-600' : 'text-slate-400'}"></i>
+                <span class="text-xs font-bold ${offCount ? 'text-purple-800' : 'text-slate-500'}">자리 비움 ${offCount ? offCount + '명' : '없음'}</span>
                 <button type="button" onclick="setActiveTab('members')" class="ml-auto text-xs text-slate-400 hover:text-indigo-700">본사 ${hqCount}명 →</button>
               </div>
               ${offRows.map(r => `<div class="space-y-1"><span class="inline-block px-2 py-0.5 rounded-full ${STATUS_STYLE[r.st]} text-xs font-semibold whitespace-nowrap">${statusShort(r.st)} ${r.list.length}</span><div class="min-w-0 pl-1 space-y-0.5">${AWAY_STATUSES.includes(r.st) ? r.list.map(awayLine).join('') : r.list.map(m => `<span onclick="openMemberModal('${m.id}')" class="font-semibold text-slate-800 cursor-pointer hover:text-indigo-700">${escapeHtml(m.name)}</span>`).join(', ')}</div></div>`).join('')}
