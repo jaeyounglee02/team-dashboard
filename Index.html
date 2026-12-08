@@ -1072,7 +1072,7 @@
       }),
       schedules: s => ({
         id: s.id, title: str(s.title), date: dateOr(s.date), endDate: dateOr(s.endDate), time: str(s.time), category: normScheduleCategory(s),
-        auto: s.auto === 'absence' ? 'absence' : '', authorId: idOr(s.authorId),
+        auto: '', authorId: idOr(s.authorId), // 예전 '팀원 상태 자동 일정'도 보통 일정으로
         attendeeIds: idList(s.attendeeIds), description: str(s.description),
         repeat: REPEAT_KEYS.includes(str(s.repeat)) && s.auto !== 'absence' ? str(s.repeat) : '',
         repeatUntil: dateOr(s.repeatUntil),
@@ -1582,7 +1582,7 @@
           const changed = applyServerData(res.data, res.version);
           if (changed || firstLoad) renderAll();
           if (firstLoad) {
-            autoReturnFromTrips(); // 복귀일 지난 출장·외근 → 본사
+            migrateStatusToSchedules(); // 예전 팀원 상태 → 일정 관리 (한 번)
             setTimeout(maybeAutoRemind, 1200); // 들어오자마자 나에게 온 일 알려 주기
           }
           if (sync.pending.length) {
@@ -1970,7 +1970,7 @@
             <p class="flex items-center gap-1.5 text-sm font-semibold text-slate-900">${escapeHtml(auth.user.name)}${me && me.role ? ' ' + escapeHtml(me.role) : ''}${auth.user.isAdmin ? '<span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">관리자</span>' : ''}</p>
             <p class="text-[11px] text-slate-400 truncate">${escapeHtml(auth.user.email)}</p>
           </div>
-          ${me ? `<button type="button" onclick="openMyStatusModal()" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100"><i data-lucide="user-round-pen" class="w-4 h-4 text-indigo-600"></i>내 상태 바꾸기 <span class="ml-auto">${renderMemberStatusBadge(me.status)}</span></button>` : `<p class="px-3 py-2 text-[11px] text-amber-700">인원 관리에서 내 팀원 정보에 이 계정을 등록하면 보고서를 쓸 수 있습니다.</p>`}
+          ${me ? `<button type="button" onclick="openMyStatusModal()" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100"><i data-lucide="user-round-pen" class="w-4 h-4 text-indigo-600"></i>내 상태 · 담당 업무 <span class="ml-auto">${renderMemberStatusBadge(statusToday(me))}</span></button>` : `<p class="px-3 py-2 text-[11px] text-amber-700">인원 관리에서 내 팀원 정보에 이 계정을 등록하면 보고서를 쓸 수 있습니다.</p>`}
           ${appBadgeNeedsPermission() ? `<button type="button" onclick="enableAppBadge()" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100"><i data-lucide="bell-dot" class="w-4 h-4 text-rose-500"></i>앱 아이콘에 숫자 표시 켜기</button>` : ''}
           <a href="manual.html" target="_blank" rel="noopener" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100"><i data-lucide="book-marked" class="w-4 h-4 text-slate-400"></i>사용 매뉴얼</a>
           <button type="button" onclick="logout()" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100"><i data-lucide="log-out" class="w-4 h-4 text-slate-400"></i>로그아웃</button>
@@ -1994,11 +1994,11 @@
       if (!me) return;
       const menu = document.getElementById('user-menu');
       if (menu) menu.classList.add('hidden');
-      openModal('내 상태 바꾸기', `
+      openModal('내 상태 · 담당 업무', `
         <form onsubmit="saveMyStatus(event)" class="space-y-4">
           <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
             <span class="w-9 h-9 rounded-xl ${me.color} text-white text-xs font-bold flex items-center justify-center">${escapeHtml(me.initials)}</span>
-            <div><p class="text-sm font-bold text-slate-900">${escapeHtml(me.name)} ${escapeHtml(me.role)}</p><p class="text-[11px] text-slate-400">상태·출장·외근 정보와 담당 업무(추가)를 바꿀 수 있습니다</p></div>
+            <div><p class="text-sm font-bold text-slate-900">${escapeHtml(me.name)} ${escapeHtml(me.role)}</p><p class="text-[11px] text-slate-400">상태는 일정 관리의 출장·외근·휴가 일정으로 자동으로 바뀝니다. 담당 업무는 여기서 추가합니다</p></div>
           </div>
           ${renderStatusFields(me)}
           ${renderDutyField(me, false)}
@@ -2075,14 +2075,8 @@
         </div>`;
     }
 
-    function readStatusFields(fd, target) {
-      target.status = fd.get('status');
-      const absent = ABSENCE_STATUSES.includes(target.status);
-      target.tripPlace = absent ? (fd.get('tripPlace') || '').trim() : '';
-      target.tripStart = absent ? (DATE_RE.test(fd.get('tripStart') || '') ? fd.get('tripStart') : TODAY) : '';
-      target.tripReturn = absent && DATE_RE.test(fd.get('tripReturn') || '') ? fd.get('tripReturn') : '';
-      target.tripReturnTime = absent && target.status !== '휴가' && TIME_RE.test(fd.get('tripReturnTime') || '') ? fd.get('tripReturnTime') : ''; // 휴가는 복귀 시간 없음
-      if (target.tripReturn && target.tripReturn < target.tripStart) target.tripReturn = target.tripStart;
+    function readStatusFields(fd, target) { // 상태는 일정 관리에서만: 저장된 상태 칸은 비움
+      Object.assign(target, { status: '본사', tripPlace: '', tripStart: '', tripReturn: '', tripReturnTime: '', awayScheduleId: '' });
       return target;
     }
 
@@ -2115,7 +2109,7 @@
             title: `${next.name} ${statusShort(next.status)}${place ? ' · ' + place : ''}`,
             date: next.tripStart || TODAY,
             endDate: next.tripReturn && next.tripReturn > (next.tripStart || TODAY) ? next.tripReturn : '',
-            time: '종일',
+            time: next.tripReturn && next.tripReturn > (next.tripStart || TODAY) ? '종일' : SCH_DAY_TIME,
             category: STATUS_SCH_CATEGORY[next.status] || TRIP_CATEGORY,
             attendeeIds: [next.id],
             description: `팀원 상태에서 자동 등록${next.tripReturnTime ? ` · 복귀 ${next.tripReturnTime}` : ''}`,
@@ -2131,7 +2125,7 @@
 
     // 팀원 저장 + 부재 일정 자동 반영을 한 번에 서버로 보냄
     function saveMemberWithSchedule(prev, data, message) {
-      const scheduleOps = absenceScheduleOps(prev, data);
+      const scheduleOps = []; // 상태는 일정 관리에서만 (팀원 저장이 일정을 건드리지 않음)
       if (!commit([{ op: 'upsert', collection: 'members', item: data, position: 'end' }, ...scheduleOps])) return false;
       closeModal();
       renderAll();
@@ -2147,7 +2141,7 @@
       const fd = new FormData(e.target);
       const data = readStatusFields(fd, clone(me));
       data.duties = cleanDutyList([...(me.duties || []), ...parseDuties(fd.get('duties'))]); // 본인은 추가만
-      if (saveMemberWithSchedule(me, data, '내 상태가 저장되었습니다.')) renderUserChip();
+      if (saveMemberWithSchedule(me, data, '저장했습니다.')) renderUserChip();
     }
 
     // 휴가 기간 글씨: 하루면 그날만, 이미 시작했으면 '~까지', 아니면 '시작 ~ 끝' (복귀 표시 없음)
@@ -2161,46 +2155,43 @@
     function statusFieldsChanged(sel) {
       const box = document.getElementById('trip-fields');
       if (!box) return;
-      const vac = sel.value === '휴가';
-      box.classList.toggle('hidden', !ABSENCE_STATUSES.includes(sel.value));
+      const v = sel.value, vac = v === '휴가', out = v === '외근';
+      box.classList.toggle('hidden', !ABSENCE_STATUSES.includes(v));
       document.getElementById('trip-return-time').classList.toggle('hidden', vac);
-      document.getElementById('trip-date-grid').classList.toggle('sm:grid-cols-3', !vac); // 폰에서는 한 줄에 하나씩
+      document.getElementById('trip-return-wrap').classList.toggle('hidden', out); // 외근은 그날 복귀·퇴근
+      document.getElementById('trip-date-grid').classList.toggle('sm:grid-cols-3', !vac && !out); // 폰에서는 한 줄에 하나씩
       document.getElementById('trip-return-label').textContent = vac ? '종료일 (마지막 휴가일)' : '복귀 예정일';
+      document.getElementById('trip-start-label').textContent = out ? '날짜' : '시작일';
+      document.getElementById('trip-place-label').textContent = out ? '외근지 · 용무' : '행선지 · 용무';
+      document.getElementById('trip-return-time-label').textContent = out ? '본사 복귀 시간 (선택)' : '복귀 시간 (선택)';
       const place = sel.form && sel.form.elements.namedItem('tripPlace');
-      if (place) { place.required = AWAY_STATUSES.includes(sel.value); if (place.required && !place.value) place.focus(); }
+      if (place) { place.required = AWAY_STATUSES.includes(v); if (place.required && !place.value) place.focus(); }
     }
-    // 상태 + 출장·외근 입력칸 (관리자 팀원 수정 창과 내 상태 창이 같이 씀)
+    // 팀원 정보·내 상태 창: 오늘 상태를 일정 기준으로 보여 줌 (상태는 일정 관리에서만 바꿈)
     function renderStatusFields(item) {
-      const vac = !!item && item.status === '휴가';
+      if (!item || !item.id || item.executive) return '';
+      const a = scheduleAbsence(item);
+      const lbl = 'block text-xs font-semibold text-slate-600 mb-1';
+      const ro = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white text-slate-800 min-h-[38px]';
+      const out = !!a && a.status === '외근', vac = !!a && a.status === '휴가';
       return `
         <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">현재 상태</label>
-          <select name="status" onchange="statusFieldsChanged(this)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
-            ${MEMBER_STATUSES.map(s => `<option value="${s}" ${item && item.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-          </select>
+          <label class="${lbl}">오늘 상태 <span class="font-normal text-slate-400">(일정 관리의 출장·외근·휴가 일정으로 자동)</span></label>
+          <div class="${ro} bg-slate-50 flex items-center gap-2">${renderMemberStatusBadge(a ? a.status : '본사')}${a ? '' : '<span class="text-xs text-slate-400">오늘 출장·외근·휴가 일정 없음</span>'}</div>
         </div>
-        <div id="trip-fields" class="${item && ABSENCE_STATUSES.includes(item.status) ? '' : 'hidden'} p-3 rounded-xl bg-purple-50/60 border border-purple-100 space-y-3">
-          <p class="text-xs font-bold text-purple-800 flex items-center gap-1.5"><i data-lucide="plane" class="w-3.5 h-3.5"></i>출장·외근·휴가 정보 <span class="font-medium text-purple-600/70">(팀 현황과 일정에 자동 표시)</span></p>
+        ${a ? `<div class="p-3 rounded-xl bg-purple-50/60 border border-purple-100 space-y-3">
+          <p class="text-xs font-bold text-purple-800 flex items-center gap-1.5"><i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>출장·외근·휴가 정보 <span class="font-medium text-purple-600/70">(일정에서 고칩니다)</span></p>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">행선지 · 용무 <span class="text-rose-500">*</span> <span class="font-normal text-slate-400">(휴가는 비워도 됨)</span></label>
-            <input name="tripPlace" ${item && AWAY_STATUSES.includes(item.status) ? 'required' : ''} value="${item ? escapeHtml(item.tripPlace || '') : ''}" placeholder="예: 오하이오 고객사 현장 셋업" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white" />
+            <label class="${lbl}">${out ? '외근지 · 용무' : '행선지 · 용무'}</label>
+            <div class="${ro} ${a.place || vac ? '' : 'text-rose-600'}">${escapeHtml(a.place || (vac ? '-' : '행선지 없음 — 일정에서 적어 주세요'))}</div>
           </div>
-          <div id="trip-date-grid" class="grid grid-cols-1 sm:grid-cols-2 ${vac ? '' : 'sm:grid-cols-3'} gap-3">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">시작일</label>
-              <input type="date" name="tripStart" value="${item && item.tripStart ? escapeHtml(item.tripStart) : TODAY}" class="w-full border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white" />
-            </div>
-            <div>
-              <label id="trip-return-label" class="block text-xs font-semibold text-slate-600 mb-1">${vac ? '종료일 (마지막 휴가일)' : '복귀 예정일'}</label>
-              <input type="date" name="tripReturn" value="${item ? escapeHtml(item.tripReturn || '') : ''}" class="w-full border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white" />
-            </div>
-            <div id="trip-return-time" class="${vac ? 'hidden' : ''}">
-              <label class="block text-xs font-semibold text-slate-600 mb-1">복귀 시간 (선택)</label>
-              <input type="time" name="tripReturnTime" value="${item ? escapeHtml(item.tripReturnTime || '') : ''}" class="w-full border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white" />
-            </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="${lbl}">${out ? '날짜' : '시작일'}</label><div class="${ro}">${shortDateWithDay(a.start)}</div></div>
+            ${out ? '' : `<div><label class="${lbl}">${vac ? '종료일 (마지막 휴가일)' : '복귀 예정일'}</label><div class="${ro}">${shortDateWithDay(a.end)}</div></div>`}
           </div>
-        </div>
-        ${item && item.id && !item.executive ? renderUpcomingAway(item) : ''}`;
+          <button type="button" onclick="openScheduleModal('${a.schId}')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">일정 열기</button>
+        </div>` : ''}
+        ${renderUpcomingAway(item)}`;
     }
 
     // 일정 관리에 이 팀원으로 넣은 앞으로의 출장·외근·휴가 (오늘 포함)
@@ -2717,7 +2708,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-085056';
+    const APP_VERSION = '20261208-091108';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2793,11 +2784,12 @@
     function normPlace(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
     function memberZone(m) {
       const home = { tz: HOME_TZ, where: '한국', abroad: false };
-      if (!m || m.status !== '해외 출장 중' || !stateReady()) return home;
+      if (!m || !stateReady()) return home;
       const seoul = homeToday();
-      if ((m.tripStart && m.tripStart > seoul) || (m.tripReturn && m.tripReturn < seoul)) return home;
+      const away = scheduleAbsence(m, seoul); // 일정 관리의 해외출장 일정 (한국 날짜 기준)
+      if (!away || away.status !== '해외 출장 중') return home;
       const sites = (state.tripSites || []).filter(s => s.timeZone);
-      const place = normPlace(m.tripPlace);
+      const place = normPlace(away.place);
       let site = place ? sites.find(s => {
         const full = normPlace(s.name), short = normPlace(String(s.name).split('(')[0]);
         return place === full || full.indexOf(place) === 0 || (short && place.includes(short));
@@ -3260,11 +3252,10 @@
     }
     // 오늘 기준 상태: 출장·외근·휴가가 아직 시작 전(시작일이 내일 이후)이거나 복귀일이 지났으면 오늘은 본사로 봄
     //  + 본인 상태가 오늘 해당 없으면, 일정 탭에 그 팀원으로 넣은 출장·외근·휴가 일정을 봄
+    // 팀원 상태는 일정 관리의 출장·외근·휴가 일정으로만 정함 (그날 일정이 없으면 본사)
     function statusToday(m) {
-      const own = ownStatusToday(m);
-      if (own !== '본사') return own;
       const a = scheduleAbsence(m);
-      return a ? a.status : own;
+      return a ? a.status : '본사';
     }
     // 일정 탭의 출장·휴가 일정 중 이 팀원을 고른 것이 오늘(day)에 걸리면 { status, place, start, end }
     function scheduleAbsence(m, day = TODAY) {
@@ -3276,20 +3267,20 @@
       const place = schPlaceFromTitle(s.title, [m.name, ...(s.attendeeIds || []).map(id => getMember(id).name)]);
       return { status: tripKindOf(s), place, start: s.date, end: scheduleEnd(s), schId: s.id };
     }
-    // 화면 표시용 팀원: 본인 상태가 오늘 해당 없고 일정에 출장·휴가가 있으면 그 내용으로 보여 줌 (저장된 상태는 안 바꿈)
+    // 화면 표시용 팀원: 오늘 일정의 출장·외근·휴가 (없으면 본사)
     function memberView(m) {
-      if (ownStatusToday(m) !== '본사') return m;
       const a = scheduleAbsence(m);
-      if (!a) return m;
+      if (!a) return { ...m, status: '본사', tripPlace: '', tripStart: '', tripReturn: '', tripReturnTime: '' };
       return { ...m, status: a.status, tripPlace: a.place, tripStart: a.start, tripReturn: a.end, tripReturnTime: '', fromScheduleId: a.schId };
     }
     function ownStatusToday(m) {
+      return '본사'; // 저장된 팀원 상태는 이제 쓰지 않음 (일정 관리에서만)
       if (!ABSENCE_STATUSES.includes(m.status)) return m.status;
       if (m.tripStart && m.tripStart > TODAY) return '본사';
       if (m.tripReturn && m.tripReturn < TODAY) return '본사';
       return m.status;
     }
-    function tripOverdue(m) { return ABSENCE_STATUSES.includes(m.status) && !!m.tripReturn && m.tripReturn < TODAY; }
+    function tripOverdue(m) { return false; } // 저장된 상태를 쓰지 않으므로 되돌릴 것 없음
 
     // 복귀일이 지난 출장·외근·휴가는 저장된 상태도 본사로 되돌림 (사이트를 연 사람 누구든 한 번 처리)
     //  - 부재 일정은 그대로 남음 (이미 복귀일에 끝났으므로 absenceScheduleOps 가 건드리지 않음)
@@ -3307,6 +3298,34 @@
       if (!commit(ops)) return;
       renderAll();
       showToast(`복귀일이 지난 ${due.map(m => m.name).join(', ')}님을 본사로 바꿨습니다.`, 'info');
+    }
+    function migrateStatusToSchedules() {
+      if (!canEdit() || !sync.ready) return;
+      const todo = state.members.filter(m => (isAdmin() || m.id === myMemberId())
+        && (ABSENCE_STATUSES.includes(m.status) || m.awayScheduleId || m.tripPlace || m.tripStart || m.tripReturn));
+      if (!todo.length) return;
+      const ops = [], moved = [];
+      todo.forEach(prev => {
+        ops.push({ op: 'upsert', collection: 'members', position: 'end', item: { ...clone(prev), status: '본사', tripPlace: '', tripStart: '', tripReturn: '', tripReturnTime: '', awayScheduleId: '' } });
+        const cat = STATUS_SCH_CATEGORY[prev.status];
+        if (!cat) return;
+        const start = DATE_RE.test(prev.tripStart || '') ? prev.tripStart : TODAY;
+        let end = DATE_RE.test(prev.tripReturn || '') && prev.tripReturn >= start ? prev.tripReturn : (start > TODAY ? start : TODAY); // 복귀일 미정이면 오늘까지
+        if (cat === '외근') end = start;
+        if (end < TODAY) return; // 이미 끝난 것은 옮기지 않음
+        const old = prev.awayScheduleId ? state.schedules.find(x => x.id === prev.awayScheduleId) : null;
+        const place = (prev.tripPlace || '').trim();
+        ops.push({ op: 'upsert', collection: 'schedules', position: 'end', item: {
+          ...(old ? clone(old) : { id: uid('s'), repeat: '', repeatUntil: '', repeatDays: [], holidayShift: true, weekendShift: false, attendeeIds: [prev.id], description: '' }),
+          title: cat === LEAVE_CATEGORY ? `${prev.name} 휴가${place ? ' · ' + place : ''}` : schAutoTitle([prev.name], cat, place),
+          date: start, endDate: end > start ? end : '', time: end > start ? '종일' : SCH_DAY_TIME, category: cat, auto: '',
+          description: [old ? old.description : '', prev.tripReturnTime ? `복귀 ${prev.tripReturnTime}` : ''].filter(Boolean).join(' · ').replace('팀원 상태에서 자동 등록', '팀원 상태에서 옮김')
+        } });
+        moved.push(prev.name);
+      });
+      if (!commit(ops)) return;
+      renderAll();
+      if (moved.length) showToast(`팀원 상태로 넣었던 출장·외근·휴가(${moved.join(', ')})를 일정 관리로 옮겼습니다. 이제 상태는 일정에서만 바꿉니다.`, 'info');
     }
     function isAway(m) { return AWAY_STATUSES.includes(statusToday(m)); }
 
@@ -3690,9 +3709,11 @@
       const okChips = `<span class="ml-auto flex flex-wrap gap-1.5">${[!ov.dueSoon.length && '마감 임박 없음', !ov.blockers.length && '블로커 없음'].filter(Boolean).map(t => `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold whitespace-nowrap">✓ ${t}</span>`).join('')}${ov.dailyPastDeadline && ov.dailyMissing.length ? `<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[11px] font-semibold whitespace-nowrap">일간보고 미제출 ${ov.dailyMissing.length}명 · 보고 현황</span>` : ''}</span>`;
 
       // 오늘 팀원 상태: 상태마다 한 줄. 출장·외근은 한 사람씩 "이름 (행선지, 복귀일 복귀)"
-      const awayLine = m => {
-        const ret = m.tripReturn ? `${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''} 복귀` : '복귀일 미정';
-        return `<div onclick="openMemberModal('${m.id}')" class="truncate cursor-pointer hover:text-indigo-700"><span class="font-semibold text-slate-800">${escapeHtml(m.name)}</span> <span class="text-slate-500">(${escapeHtml(m.tripPlace || '행선지 미입력')}, ${escapeHtml(ret)})</span></div>`;
+      const awayLine = m0 => {
+        const m = memberView(m0); // 일정 관리로 출장·외근이면 일정의 행선지·종료일
+        const ret = m.status === '외근' ? (m.tripReturnTime ? `${m.tripReturnTime} 본사 복귀` : '')
+          : m.tripReturn ? `${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''} 복귀` : '복귀일 미정';
+        return `<div onclick="openMemberModal('${m.id}')" class="truncate cursor-pointer hover:text-indigo-700"><span class="font-semibold text-slate-800">${escapeHtml(m.name)}</span> <span class="text-slate-500">(${escapeHtml(m.tripPlace || '행선지 미입력')}${ret ? ', ' + escapeHtml(ret) : ''})</span></div>`;
       };
       const statusRows = ['외근', '국내 출장 중', '해외 출장 중', '휴가', '본사'].map(st => ({ st, list: workMembers().filter(m => statusToday(m) === st) })).filter(r => r.list.length);
       const statusHtml = statusRows.map(r => `
@@ -4666,7 +4687,8 @@
       const parts = [];
       if (m.tripStart && m.tripStart > TODAY) parts.push(`${shortDateWithDay(m.tripStart)}부터`);
       parts.push(escapeHtml(m.tripPlace || '행선지 미입력'));
-      if (m.tripReturn) parts.push(`<span class="${m.tripReturn < TODAY ? 'text-rose-600 font-semibold' : ''}">${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''} 복귀</span>`);
+      if (m.status === '외근') { if (m.tripReturnTime) parts.push(`${m.tripReturnTime} 본사 복귀`); }
+      else if (m.tripReturn) parts.push(`<span class="${m.tripReturn < TODAY ? 'text-rose-600 font-semibold' : ''}">${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''} 복귀</span>`);
       return parts.join(' · ');
     }
     function memberLeaveDays(m) {
@@ -7132,7 +7154,6 @@
       // 출장·외근·휴가일 때만 기간·행선지 저장 (다른 상태로 바꾸면 비움)
       readStatusFields(fd, data);
       const prevMember = id ? state.members.find(m => m.id === id) : null;
-      if (prevMember) data.awayScheduleId = prevMember.awayScheduleId || '';
       return saveMemberWithSchedule(prevMember, data, id ? '팀원 정보가 수정되었습니다.' : '새 팀원이 추가되었습니다.');
     }
 
@@ -7375,7 +7396,7 @@
       const me = getMember(item ? item.authorId : myMemberId());
       const st = me ? statusToday(me) : '';
       if (st === '해외 출장 중' || st === '국내 출장 중') {
-        const place = String(me.tripPlace || '').replace(/\s+/g, '').toLowerCase();
+        const place = String(memberView(me).tripPlace || '').replace(/\s+/g, '').toLowerCase();
         const site = place && tripSitesSorted().find(x => { const n = x.name.replace(/\s+/g, '').toLowerCase(); const short = n.split('(')[0]; return n === place || n.startsWith(place) || (short && place.includes(short)); });
         if (site) return { workplace: '현장', siteId: site.id };
         return { workplace: st === '국내 출장 중' ? '이동 중' : '현장', siteId: '' };
@@ -7568,6 +7589,48 @@
       if (!form || row.dataset.touched || !DATE_RE.test(form.elements.date.value || '')) return schRepeatSummary();
       schPaintDays([parseYmd(form.elements.date.value).getDay()]);
     }
+    // --- 일정 시간 고르기: 하루짜리는 09:00 - 18:00, 여러 날이면 종일 (직접 고치면 그대로 둠)
+    const SCH_DAY_TIME = '09:00 - 18:00';
+    function schDefaultTime(date, endDate) { return !endDate || endDate === date ? SCH_DAY_TIME : '종일'; }
+    const schTimeSteps = (() => { const a = []; for (let h = 6; h <= 23; h++) a.push(pad2(h) + ':00', pad2(h) + ':30'); return a; })();
+    function schAddHour(t) { const [h, m] = t.split(':').map(Number); return pad2(Math.min(23, h + 1)) + ':' + pad2(h + 1 > 23 ? 30 : m); }
+    function renderSchTimePicker(v, touched) {
+      v = String(v || '').trim();
+      const allDay = !v || v === '종일';
+      const m = v.match(/^(\d{1,2}):(\d{2})(?:\s*[-~]\s*(\d{1,2}):(\d{2}))?$/);
+      const st = m ? pad2(+m[1]) + ':' + m[2] : '09:00';
+      const en = m && m[3] ? pad2(+m[3]) + ':' + m[4] : m ? schAddHour(st) : '18:00';
+      const opts = cur => [...new Set([...schTimeSteps, cur])].sort().map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>${t}</option>`).join('');
+      const sel = 'border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white tabular-nums';
+      return `
+        <input type="hidden" name="time" value="${escapeHtml(v || '종일')}" />
+        <div id="sch-time" class="flex items-center gap-1.5" ${touched ? 'data-touched="1"' : ''}>
+          <select data-t="s" onchange="schTimeSet(this.form, true)" class="${sel} ${allDay ? 'hidden' : ''}">${opts(st)}</select>
+          <span data-t="dash" class="text-slate-400 ${allDay ? 'hidden' : ''}">~</span>
+          <select data-t="e" onchange="schTimeSet(this.form, true)" class="${sel} ${allDay ? 'hidden' : ''}">${opts(en)}</select>
+          <label class="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap ${allDay ? 'py-2' : ''}"><input type="checkbox" data-t="all" ${allDay ? 'checked' : ''} onchange="schTimeSet(this.form, true)" class="rounded text-indigo-600" />종일</label>
+        </div>
+        ${!allDay && !m ? `<p class="mt-1 text-[11px] text-slate-400">지금 값: ${escapeHtml(v)} (고르면 바뀜)</p>` : ''}`;
+    }
+    function schTimeSet(form, touched) {
+      const box = document.getElementById('sch-time');
+      if (!form || !box) return;
+      const q = k => box.querySelector(`[data-t="${k}"]`);
+      const all = q('all').checked;
+      ['s', 'dash', 'e'].forEach(k => q(k).classList.toggle('hidden', all));
+      if (!all && q('e').value <= q('s').value) q('e').value = schAddHour(q('s').value);
+      form.elements.namedItem('time').value = all ? '종일' : `${q('s').value} - ${q('e').value}`;
+      if (touched) box.dataset.touched = '1';
+    }
+    function schTimeAuto(form) {
+      const box = document.getElementById('sch-time');
+      if (!form || !box || box.dataset.touched) return;
+      const v = schDefaultTime(form.elements.namedItem('date').value, form.elements.namedItem('endDate').value);
+      const q = k => box.querySelector(`[data-t="${k}"]`);
+      q('all').checked = v === '종일';
+      if (v !== '종일') { q('s').value = '09:00'; q('e').value = '18:00'; }
+      schTimeSet(form, false);
+    }
     function schCategoryChanged(sel) {
       const holiday = sel.value === HOLIDAY_CATEGORY;
       const note = document.getElementById('sch-holiday-note');
@@ -7577,9 +7640,7 @@
       const mem = document.getElementById('sch-members-wrap');
       if (mem) mem.classList.toggle('hidden', holiday);
       // (출장 구분 칸 없음: 분류에서 국내출장·해외출장·외근을 바로 고름)
-      // 출장·휴가는 보통 하루 종일: 시간이 기본값이면 '종일'로
       const time = sel.form && sel.form.time;
-      if (time && AWAY_SCH_CATEGORIES.includes(sel.value) && time.value === '14:00 - 15:00') time.value = '종일';
     }
 
     // preset: 새 일정의 기본값 { category, memberId } (상태 창의 '출장·휴가 일정 추가'에서 씀)
@@ -7613,17 +7674,17 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">날짜 (시작)</label>
-              <input type="date" required name="date" value="${startDate}" onchange="schDateChanged()" ${isAuto ? 'readonly title="팀원 상태에서 바꾸세요"' : ''} class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm ${isAuto ? 'bg-slate-100 text-slate-500' : ''}" />
+              <input type="date" required name="date" value="${startDate}" onchange="schDateChanged(); schTimeAuto(this.form)" ${isAuto ? 'readonly title="팀원 상태에서 바꾸세요"' : ''} class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm ${isAuto ? 'bg-slate-100 text-slate-500' : ''}" />
             </div>
-            <div>
+            <div id="sch-end-wrap" class="${category0 === '외근' ? 'hidden' : ''}">
               <label class="block text-xs font-semibold text-slate-600 mb-1">종료일 (여러 날일 때)</label>
-              <input type="date" name="endDate" value="${item ? escapeHtml(item.endDate || '') : ''}" ${isAuto ? 'readonly title="팀원 상태에서 바꾸세요"' : ''} class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm ${isAuto ? 'bg-slate-100 text-slate-500' : ''}" />
+              <input type="date" name="endDate" onchange="schTimeAuto(this.form)" value="${item ? escapeHtml(item.endDate || '') : ''}" ${isAuto ? 'readonly title="팀원 상태에서 바꾸세요"' : ''} class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm ${isAuto ? 'bg-slate-100 text-slate-500' : ''}" />
             </div>
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">시간</label>
-              <input name="time" value="${item ? escapeHtml(item.time) : preset ? '종일' : '14:00 - 15:00'}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              ${renderSchTimePicker(item ? item.time : schDefaultTime(startDate, ''), !!item)}
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">분류</label>
@@ -7702,6 +7763,11 @@
       const wrap = document.getElementById('sch-place-wrap');
       if (!form || !wrap) return;
       const el = form.elements, on = PLACE_SCH_CATEGORIES.includes(el.namedItem('category').value);
+      const endWrap = document.getElementById('sch-end-wrap'), out = el.namedItem('category').value === '외근';
+      if (endWrap) {
+        endWrap.classList.toggle('hidden', out); // 외근은 그날만
+        if (out && el.namedItem('endDate').value) { el.namedItem('endDate').value = ''; schTimeAuto(form); }
+      }
       wrap.classList.toggle('hidden', !on);
       document.getElementById('sch-title-wrap').classList.toggle('hidden', on);
       el.namedItem('title').required = !on;
@@ -8557,7 +8623,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const at = h.at ? `${h.at.slice(5, 10).replace('-', '/')} ${h.at.slice(11, 16)}` : '';
       const who = h.by ? getMember(h.by).name : '';
       const d = s => (s ? s.slice(5).replace('-', '/') : '-');
-      return `${at} ${who} · ${h.f === 'start' ? '출발' : '복귀'} ${d(h.from)} → ${d(h.to)} (${h.src === 'member' ? '인원 관리' : '출장 계획'})`.trim();
+      return `${at} ${who} · ${h.f === 'start' ? '출발' : '복귀'} ${d(h.from)} → ${d(h.to)} (${h.src === 'schedule' ? '일정 관리' : h.src === 'member' ? '인원 관리' : '출장 계획'})`.trim();
     }
 
     function saveTrip(e, id) {
