@@ -407,6 +407,74 @@
       { tz: 'Europe/Warsaw', label: '폴란드' },
       { tz: 'Europe/Berlin', label: '독일' }
     ];
+    // 비자: 국가 목록 (팀원 비자 · 출장 사이트 국가)
+    const VISA_COUNTRIES = ['미국', '중국', '베트남', '인도', '인도네시아', '멕시코', '캐나다', '헝가리', '폴란드', '독일', '기타'];
+    const VISA_WARN_DAYS = 183;  // 팀원 표에 D-day (6개월)
+    const VISA_ALERT_DAYS = 92;  // 오늘 확인 필요 (3개월, 관리자)
+    function tzCountry(tz) {
+      if (!tz) return '';
+      if (tz === 'Asia/Seoul') return '국내';
+      if (tz === 'America/Toronto') return '캐나다';
+      if (tz === 'America/Mexico_City') return '멕시코';
+      if (tz.startsWith('America/')) return '미국';
+      return { 'Asia/Shanghai': '중국', 'Asia/Ho_Chi_Minh': '베트남', 'Asia/Jakarta': '인도네시아', 'Asia/Kolkata': '인도', 'Europe/Budapest': '헝가리', 'Europe/Warsaw': '폴란드', 'Europe/Berlin': '독일' }[tz] || '';
+    }
+    function siteCountry(site) { return (site && (site.country || tzCountry(site.timeZone))) || ''; }
+    function memberVisas(m) { return (m && Array.isArray(m.visas)) ? m.visas : []; }
+    function visaMd(d) { return d.slice(5).split('-').map(Number).join('/'); }
+    // 가장 급한 비자 (만료일이 있는 것 중 제일 빠른 것)
+    function memberVisaUrgent(m) {
+      const vs = memberVisas(m).filter(v => v.until).sort((a, b) => a.until.localeCompare(b.until));
+      return vs.length ? { v: vs[0], d: daysUntil(vs[0].until) } : null;
+    }
+    // 팀원 표 상태 아래: 6개월 이내 D-day(주황) · 만료(빨강) · 비자 없음(회색)
+    function memberVisaBadge(m) {
+      if (!m || m.executive) return '';
+      const vs = memberVisas(m);
+      if (!vs.length) return m.tripExempt ? '' : '<p class="mt-1 text-[11px] text-slate-400">비자 없음</p>';
+      const u = memberVisaUrgent(m);
+      if (!u || u.d > VISA_WARN_DAYS) return '';
+      const name = `${u.v.country === '기타' ? '' : u.v.country + ' '}비자`;
+      return `<p class="mt-1"><span title="${escapeHtml(`${u.v.country} ${u.v.type} · 만료일 ${u.v.until}`)}" class="px-1.5 py-0.5 rounded text-[11px] font-semibold ${u.d < 0 ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}">${escapeHtml(name)} ${u.d < 0 ? '만료' : 'D-' + u.d}</span></p>`;
+    }
+    // 출장 계획과 비자 비교: 해외 사이트인데 그 나라 비자가 없거나, 출장 끝나는 날보다 먼저 만료
+    function tripVisaProblem(p, m) {
+      if (!p || !m || p.end < TODAY) return null;
+      const c = siteCountry(tripSite(p.siteId));
+      if (!c || c === '국내' || c === '기타') return null;
+      const vs = memberVisas(m).filter(v => v.country === c);
+      if (!vs.length) return { level: 'none', country: c, text: `${c} 비자 없음` };
+      if (vs.some(v => !v.until || v.until >= p.end)) return null;
+      const last = vs.map(v => v.until).sort().pop();
+      return { level: last < TODAY ? 'expired' : 'mid', country: c, until: last, text: last < TODAY ? `${c} 비자 만료` : `만료일 ${visaMd(last)}` };
+    }
+    // 오늘 확인 필요 (관리자): 3개월 이내 만료·이미 만료 + 비자가 안 맞는 앞으로의 해외 출장
+    function visaAlerts() {
+      const people = state.members.filter(m => !m.executive);
+      const expiring = people.map(m => ({ m, u: memberVisaUrgent(m) })).filter(x => x.u && x.u.d <= VISA_ALERT_DAYS).sort((a, b) => a.u.d - b.u.d);
+      const trips = [];
+      (state.tripPlans || []).forEach(p => {
+        const m = p.memberId && people.find(x => x.id === p.memberId);
+        const prob = m && tripVisaProblem(p, m);
+        if (prob) trips.push({ m, p, prob });
+      });
+      trips.sort((a, b) => a.p.start.localeCompare(b.p.start));
+      return { expiring, trips, count: expiring.length + trips.length };
+    }
+    function normVisaList(m) {
+      if (Array.isArray(m.visas)) {
+        return m.visas.filter(v => v && typeof v === 'object').slice(0, 8).map(v => ({
+          country: VISA_COUNTRIES.includes(str(v.country)) ? str(v.country) : '기타',
+          type: str(v.type).trim().slice(0, 20), until: dateOr(v.until)
+        })).filter(v => v.type || v.until || v.country !== '기타');
+      }
+      // 예전 '보유 비자' 글자 → 첫 줄 (미국 비자 종류면 미국)
+      const old = str(m.visa).trim().slice(0, 20);
+      return old && !/^[-–·\s]*$|^없음$/.test(old) ? [{ country: /^(B-?1|B-?2|B1\/B2|ESTA|E-?[12]|L-?1|H-?1)/i.test(old) ? '미국' : '기타', type: old, until: '' }] : [];
+    }
+    function visaSummary(m) {
+      return memberVisas(m).map(v => `${v.country === '기타' ? '' : v.country + ' '}${v.type}`.trim()).filter(Boolean).join(', ');
+    }
     // 표 아래 월별 인력 현황 (엑셀과 같은 4줄, 숫자는 관리자가 직접 입력)
     const TRIP_STAFF_ROWS = [
       { key: 'own', label: '자사 셋업 인력' },
@@ -1048,7 +1116,7 @@
         tripPlace: str(m.tripPlace), tripStart: dateOr(m.tripStart), tripReturn: dateOr(m.tripReturn),
         awayScheduleId: idOr(m.awayScheduleId), tripReturnTime: TIME_RE.test(str(m.tripReturnTime)) ? str(m.tripReturnTime) : '',
         reportExempt: m.reportExempt === true || m.executive === true, tripExempt: m.tripExempt === true || m.executive === true,
-        executive: m.executive === true, visa: str(m.visa).trim().slice(0, 20),
+        executive: m.executive === true, visa: str(m.visa).trim().slice(0, 20), visas: normVisaList(m),
         duties: cleanDutyList(m.duties) // 담당 업무 (라이선스 키 관리, Parts 관리 …)
       }),
       projects: p => ({
@@ -1188,7 +1256,8 @@
       tripSites: t => ({
         id: t.id, name: str(t.name).trim().slice(0, 40) || '이름 없음',
         color: Object.prototype.hasOwnProperty.call(TRIP_COLORS, str(t.color)) ? str(t.color) : 'gray', order: clampNum(t.order, 0, 9999, 0),
-        timeZone: TIME_ZONES.some(z => z.tz && z.tz === str(t.timeZone)) ? str(t.timeZone) : ''
+        timeZone: TIME_ZONES.some(z => z.tz && z.tz === str(t.timeZone)) ? str(t.timeZone) : '',
+        country: str(t.country) === '국내' || VISA_COUNTRIES.includes(str(t.country)) ? str(t.country) : '' // 비워 두면 시간대로 자동
       }),
       tripPlans: t => {
         const start = dateOr(t.start), end = dateOr(t.end, start);
@@ -2715,7 +2784,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-153852';
+    const APP_VERSION = '20261208-160536';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3717,7 +3786,8 @@
         + (ov.abroadDaily.length ? `<div class="space-y-1.5 pt-1"><p class="text-[11px] font-semibold text-slate-500 flex items-center gap-1"><i data-lucide="plane" class="w-3 h-3"></i>해외 출장 중 (현지 날짜로 확인)</p>${ov.abroadDaily.map(abroadRow).join('')}</div>` : '');
 
       const onLeave = reporters.filter(m => statusToday(m) === '휴가').length;
-      const checkTotal = ov.checkCount;
+      const va = isAdmin() ? visaAlerts() : { expiring: [], trips: [], count: 0 }; // 비자 (관리자만)
+      const checkTotal = ov.checkCount + va.count;
       // 비어 있는 칸은 칸을 차지하지 않고 머리줄에 ✓로만 (생기면 칸이 다시 나타남, 블로커는 맨 오른쪽 3열). 일간보고는 아래 보고 현황 카드로
       const checkCols = { 1: '', 2: 'md:grid-cols-2', 3: 'md:grid-cols-3' }[1 + (ov.dueSoon.length ? 1 : 0) + (ov.blockers.length ? 1 : 0)];
       const okChips = `<span class="ml-auto flex flex-wrap gap-1.5">${[!ov.dueSoon.length && '마감 임박 없음', !ov.blockers.length && '블로커 없음'].filter(Boolean).map(t => `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold whitespace-nowrap">✓ ${t}</span>`).join('')}${ov.dailyPastDeadline && ov.dailyMissing.length ? `<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[11px] font-semibold whitespace-nowrap">일간보고 미제출 ${ov.dailyMissing.length}명 · 보고 현황</span>` : ''}</span>`;
@@ -3790,6 +3860,13 @@
             <p class="text-xs font-bold text-violet-700 flex items-center gap-1.5 shrink-0"><i data-lucide="package" class="w-3.5 h-3.5"></i>대여품 반납</p>
             ${ov.rentDue.map(p => `<button type="button" onclick="openPartModal('${p.id}')" title="${escapeHtml(p.name)}" class="inline-flex items-center gap-1.5 max-w-full min-w-0 px-2 py-1 rounded-lg border border-slate-200 hover:border-violet-300 text-xs"><span class="font-semibold text-slate-800 truncate min-w-0">${escapeHtml(p.name)}</span><span class="text-slate-400 truncate min-w-0 max-w-[8rem]">${escapeHtml(p.vendor || '')}</span><span class="shrink-0 px-1.5 py-0.5 rounded-md font-bold ${partDueClass(p)}">${partDueLabel(p)}</span></button>`).join('')}
             <button type="button" onclick="state.partFilter = { quick: 'due' }; setActiveTab('parts')" class="ml-auto text-[11px] font-medium text-indigo-600 hover:text-indigo-800">Parts 관리 →</button>
+          </div>` : ''}
+          ${va.count ? `
+          <div class="px-4 py-3 border-t border-slate-100 space-y-1.5">
+            ${va.expiring.length ? `<div class="flex flex-wrap items-center gap-2"><p class="text-xs font-bold text-amber-700 flex items-center gap-1.5 shrink-0"><i data-lucide="stamp" class="w-3.5 h-3.5"></i>비자 만료 임박 ${va.expiring.length}명 <span class="text-slate-400 font-medium">3개월 이내</span></p>
+              ${va.expiring.map(x => `<button type="button" onclick="openMemberModal('${x.m.id}')" title="${escapeHtml(`${x.u.v.country} ${x.u.v.type} · 만료일 ${x.u.v.until}`)}" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-200 hover:border-amber-300 text-xs"><span class="font-semibold text-slate-800">${escapeHtml(x.m.name)}</span><span class="text-slate-400">${escapeHtml(x.u.v.country)}</span><span class="px-1.5 py-0.5 rounded-md font-bold ${x.u.d < 0 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}">${x.u.d < 0 ? '만료' : 'D-' + x.u.d}</span></button>`).join('')}</div>` : ''}
+            ${va.trips.length ? `<div class="flex flex-wrap items-center gap-2"><p class="text-xs font-bold text-rose-700 flex items-center gap-1.5 shrink-0"><i data-lucide="plane" class="w-3.5 h-3.5"></i>비자 안 맞는 해외 출장 ${va.trips.length}건</p>
+              ${va.trips.map(x => `<button type="button" onclick="openTripModal('${x.p.id}')" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-slate-200 hover:border-rose-300 text-xs"><span class="font-semibold text-slate-800">${escapeHtml(x.m.name)}</span><span class="text-slate-400">${escapeHtml(tripSite(x.p.siteId).name)} ${visaMd(x.p.start)}~${visaMd(x.p.end)}</span><span class="font-bold ${x.prob.level === 'mid' ? 'text-amber-600' : 'text-rose-600'}">⚠ ${escapeHtml(x.prob.text)}</span></button>`).join('')}</div>` : ''}
           </div>` : ''}
         </section>
 
@@ -4783,7 +4860,7 @@
               ${rows.map(r => `
                 <tr onclick="openMemberModal('${r.m.id}')" class="cursor-pointer hover:bg-slate-50 ${r.mine ? 'bg-indigo-50/40' : ''}">
                   <td class="pl-4 pr-5 py-3"><div class="flex items-center gap-2.5 min-w-0">${avatar(r.m, 'w-8 h-8 text-[11px] rounded-lg')}<div class="min-w-0"><p class="font-bold text-slate-900 leading-snug whitespace-nowrap">${escapeHtml(r.m.name)} <span class="text-xs font-medium text-slate-400">${escapeHtml(r.m.role)}</span>${r.badges}</p>${r.m.part && r.m.part.trim() !== '-' ? `<p class="text-[11px] text-slate-400 truncate">${escapeHtml(r.m.part)}</p>` : ''}</div></div></td>
-                  <td class="pl-2 pr-5 py-3 whitespace-nowrap"><div class="flex items-center gap-1.5">${r.status}${r.away ? `<span class="text-xs text-slate-500">${r.away}</span>` : ''}</div>${r.nextAway ? `<p class="mt-1 text-[11px] text-slate-400">${r.nextAway}</p>` : ''}</td>
+                  <td class="pl-2 pr-5 py-3 whitespace-nowrap"><div class="flex items-center gap-1.5">${r.status}${r.away ? `<span class="text-xs text-slate-500">${r.away}</span>` : ''}</div>${r.nextAway ? `<p class="mt-1 text-[11px] text-slate-400">${r.nextAway}</p>` : ''}${memberVisaBadge(r.m)}</td>
                   <td class="px-2 py-3">${r.dutyHtml}</td>
                   <td class="px-2 py-2.5 text-center" title="${escapeHtml(r.projects.map(p => p.title).join('\n'))}">${r.projects.length || '<span class="text-slate-300">-</span>'}</td>
                   <td class="px-2 py-3 text-center">${r.issueHtml}</td>
@@ -4803,7 +4880,7 @@
                 <p class="text-sm font-bold text-slate-900 truncate">${escapeHtml(r.m.name)} <span class="text-xs font-medium text-slate-400">${escapeHtml(r.m.role)}</span>${r.badges}</p>
                 <p class="text-[11px] text-slate-500 truncate">${r.away ? r.away + ' · ' : ''}프로젝트 ${r.projects.length}${r.openIss.length ? ' · 이슈 ' + r.openIss.length : ''} · 연차 ${memberLeaveDays(r.m)}일${r.wk ? ` · 부하 ${wlPct(r.wk)}${r.wk.trip.size ? ' ' + wlTripMarks(r.wk) : ''}` : ''}</p>
               </div>
-              <div class="shrink-0 flex flex-col items-end gap-1">${r.status}${r.monthBtn}</div>
+              <div class="shrink-0 flex flex-col items-end gap-1">${r.status}${(() => { const u = memberVisaUrgent(r.m); return !r.m.executive && u && u.d <= VISA_WARN_DAYS ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${u.d < 0 ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}">비자 ${u.d < 0 ? '만료' : 'D-' + u.d}</span>` : ''; })()}${r.monthBtn}</div>
             </div>`).join('')}
         </div>` : '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">조건에 맞는 팀원이 없습니다.</div>'}
       `;
@@ -7171,20 +7248,23 @@ ${view === 'month' ? `
             </div>
           </div>
           <p class="-mt-2 text-[11px] text-slate-400">회사 이메일과 같은 주소의 Google 계정으로 로그인하면 바로 인식됩니다. 다른 계정(Gmail 등)은 가입 요청을 승인하면 'Google 로그인 계정'에 자동으로 들어갑니다.</p>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">연락처/핸들</label>
-              <input name="contact" value="${item ? escapeHtml(item.contact) : ''}" placeholder="@handle" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">보유 비자</label>
-              <input name="visa" maxlength="20" value="${item ? escapeHtml(item.visa || '') : ''}" placeholder="예: B1 (출장 계획 표에 표시)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
-            </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">연락처/핸들</label>
+            <input name="contact" value="${item ? escapeHtml(item.contact) : ''}" placeholder="@handle" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
           </div>
           ${renderDutyField(item, true)}
           </div>
           <div class="space-y-3 min-w-0">
           ${renderStatusFields(item)}
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-semibold text-slate-600">보유 비자</label>
+              <button type="button" onclick="addVisaRow()" class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800">+ 비자 추가</button>
+            </div>
+            <div class="grid grid-cols-[6.5rem_4.5rem_1fr_1.5rem] gap-1.5 px-0.5 text-[10px] font-semibold text-slate-400"><span>국가</span><span>종류</span><span>만료일</span><span></span></div>
+            <div id="visa-rows" class="space-y-1.5">${memberVisas(item).map(visaRowHtml).join('') || (item && item.executive ? '' : visaRowHtml())}</div>
+            <p class="mt-1 text-[10px] text-slate-400">만료일 6개월 전부터 팀원 표에 D-day, 출장 계획과 안 맞으면 ⚠</p>
+          </div>
           <div class="space-y-1.5">
           <label class="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
             <input type="checkbox" name="executive" ${item && item.executive ? 'checked' : ''} class="rounded text-indigo-600 mt-0.5" onchange="if (this.checked) { this.form.reportExempt.checked = true; this.form.tripExempt.checked = true; }" />
@@ -7225,9 +7305,29 @@ ${view === 'month' ? `
       renderDutyChips();
     }
 
+    // 팀원 수정 창의 비자 한 줄: 국가 · 종류 · 만료일
+    function visaRowHtml(v) {
+      v = v || { country: '미국', type: '', until: '' };
+      const d = v.until ? daysUntil(v.until) : null;
+      const warn = d === null ? '' : d < 0 ? 'border-rose-300 bg-rose-50' : d <= VISA_WARN_DAYS ? 'border-amber-300 bg-amber-50' : '';
+      return `<div class="grid grid-cols-[6.5rem_4.5rem_1fr_1.5rem] gap-1.5 items-center">
+        <select name="visaCountry" class="border border-slate-200 rounded-lg px-1.5 py-1.5 text-sm">${VISA_COUNTRIES.map(c => `<option ${c === v.country ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        <input name="visaType" maxlength="20" value="${escapeHtml(v.type)}" placeholder="B1" class="min-w-0 border border-slate-200 rounded-lg px-2 py-1.5 text-sm" />
+        <input type="date" name="visaUntil" value="${escapeHtml(v.until)}" title="만료일${d === null ? '' : d < 0 ? ' (만료됨)' : ` (${d}일 남음)`}" class="min-w-0 border ${warn || 'border-slate-200'} rounded-lg px-2 py-1.5 text-sm" />
+        <button type="button" onclick="this.parentElement.remove()" title="이 비자 지우기" class="text-slate-400 hover:text-rose-600 text-sm">✕</button>
+      </div>`;
+    }
+    function addVisaRow() {
+      const box = document.getElementById('visa-rows');
+      if (box && box.children.length < 8) box.insertAdjacentHTML('beforeend', visaRowHtml());
+    }
+
     function saveMember(e, id) {
       e.preventDefault();
       const fd = new FormData(e.target);
+      const vt = fd.getAll('visaType'), vu = fd.getAll('visaUntil');
+      const visas = fd.getAll('visaCountry').map((c, i) => ({ country: VISA_COUNTRIES.includes(c) ? c : '기타', type: String(vt[i] || '').trim().slice(0, 20), until: DATE_RE.test(vu[i] || '') ? vu[i] : '' }))
+        .filter(v => v.type || v.until).slice(0, 8);
       const name = fd.get('name').trim();
       const data = {
         id: id || uid('m'),
@@ -7244,7 +7344,7 @@ ${view === 'month' ? `
         executive: fd.get('executive') === 'on',
         reportExempt: fd.get('reportExempt') === 'on' || fd.get('executive') === 'on',
         tripExempt: fd.get('tripExempt') === 'on' || fd.get('executive') === 'on',
-        visa: (fd.get('visa') || '').trim().slice(0, 20),
+        visas, visa: visas.map(v => v.type).filter(Boolean).join(', ').slice(0, 20), // visa: 예전 화면용 요약
         duties: parseDuties(fd.get('duties')),
         joinedAt: id ? ((state.members.find(m => m.id === id) || {}).joinedAt || '') : TODAY // 합류일: 제출률은 이날부터 셈
       };
@@ -8549,9 +8649,18 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const editable = canEditTrips();
 
       // 줄: 팀원 전체(순서대로) + 팀원이 아닌 사람(기타)
-      const rows = state.members.filter(m => !m.tripExempt || plans.some(p => p.memberId === m.id)).map(m => ({ key: 'm:' + m.id, memberId: m.id, name: m.name, visa: m.visa || '', role: m.role }));
+      const rows = state.members.filter(m => !m.tripExempt || plans.some(p => p.memberId === m.id)).map(m => ({ key: 'm:' + m.id, memberId: m.id, m, name: m.name, visa: memberVisas(m).map(v => v.type).filter(Boolean).join(', '), role: m.role }));
       [...new Set(plans.filter(p => !p.memberId && p.person).map(p => p.person))].sort()
         .forEach(name => rows.push({ key: 'p:' + name, memberId: '', name, visa: '', role: '기타' }));
+      // 비자 칸: 종류 + (앞으로의 해외 출장과 안 맞으면) ⚠ 한 줄
+      const visaCell = (r, mine) => {
+        const tip = r.m ? memberVisas(r.m).map(v => `${v.country} ${v.type}${v.until ? ' · 만료일 ' + v.until : ''}`).join('\n') : '';
+        const probs = r.m ? mine.map(p => ({ p, x: tripVisaProblem(p, r.m) })).filter(o => o.x) : [];
+        const w = probs[0];
+        const warn = w ? `<div class="text-[10px] font-bold ${w.x.level === 'mid' ? 'text-amber-600' : 'text-rose-600'}" title="${escapeHtml(probs.map(o => `${tripSite(o.p.siteId).name} ${o.p.start} ~ ${o.p.end}: ${o.x.text}${o.x.level === 'mid' ? ' (출장 중 만료)' : ''}`).join('\n'))}">⚠ ${escapeHtml(w.x.text)}</div>` : '';
+        return `<span title="${escapeHtml(tip)}">${escapeHtml(r.visa || '-')}</span>${warn}`;
+      };
+      const visaW = rows.some(r => r.m && plans.some(p => tripPersonKey(p) === r.key && tripVisaProblem(p, r.m))) ? 100 : 52; // ⚠가 있으면 비자 칸을 넓게
 
       const monthOn = (p, mo) => p.start <= `${year}-${pad2(mo)}-31` && p.end >= `${year}-${pad2(mo)}-01`;
       const todayPos = parseYmd(TODAY).getFullYear() === year ? tripPos(TODAY, year, false) + 0.5 / 30 : -1;
@@ -8591,7 +8700,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         return `
           <tr class="border-t border-slate-100 group ${rowStripe(ri + 1)} hover:bg-indigo-50/60">
             <td class="sticky left-0 z-10 ${rowStripe(ri + 1)} group-hover:bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-slate-800 whitespace-nowrap border-r border-slate-100">${escapeHtml(r.name)}</td>
-            <td class="px-2 py-1.5 text-xs text-center text-slate-600 whitespace-nowrap border-r border-slate-100">${escapeHtml(r.visa || '-')}</td>
+            <td class="px-2 py-1.5 text-xs text-center text-slate-600 whitespace-nowrap border-r border-slate-100">${visaCell(r, mine)}</td>
             <td class="px-2 py-1.5 text-xs text-center text-slate-500 whitespace-nowrap border-r border-slate-100">${escapeHtml(r.role)}</td>
             <td colspan="12" class="p-0 align-top">
               <div class="relative ${editable ? 'cursor-copy' : ''}" style="height:${h}px" ${editable ? `onclick="tripTimelineClick(event, '${escapeHtml(r.memberId)}', '${escapeHtml(r.memberId ? '' : r.name)}')" title="빈 곳을 누르면 이 날짜로 출장 추가"` : ''}>
@@ -8658,7 +8767,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
 
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
             <table class="w-full min-w-[940px] border-collapse table-fixed">
-              <colgroup><col class="w-[88px]"><col class="w-[52px]"><col class="w-[52px]">${MONTHS.map(() => '<col>').join('')}<col class="w-[52px]"><col class="w-[60px]"></colgroup>
+              <colgroup><col class="w-[88px]"><col style="width:${visaW}px"><col class="w-[52px]">${MONTHS.map(() => '<col>').join('')}<col class="w-[52px]"><col class="w-[60px]"></colgroup>
               <thead>
                 <tr class="bg-slate-50 text-[11px] font-bold text-slate-600">
                   <th class="sticky left-0 z-10 bg-slate-50 px-3 py-2 text-left border-r border-slate-200">이름</th>
@@ -8830,7 +8939,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
 
         // 팀원 줄 (화면과 같은 사람·순서)
         const rows = state.members.filter(m => !m.tripExempt || plans.some(p => p.memberId === m.id))
-          .map(m => ({ key: 'm:' + m.id, name: m.name, visa: m.visa || '', role: m.role }));
+          .map(m => ({ key: 'm:' + m.id, name: m.name, visa: memberVisas(m).map(v => `${v.type}${v.until ? ' (~' + v.until + ')' : ''}`).filter(x => x.trim()).join(', '), role: m.role }));
         [...new Set(plans.filter(p => !p.memberId && p.person).map(p => p.person))].sort()
           .forEach(name => rows.push({ key: 'p:' + name, name, visa: '', role: '기타' }));
         let r = 4;
@@ -8926,7 +9035,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         <div class="space-y-3">
           <div id="trip-site-list" class="space-y-2">${renderTripSiteRows()}</div>
           <button type="button" onclick="addTripSiteRow()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-dashed border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-600"><i data-lucide="plus" class="w-3.5 h-3.5"></i>사이트 추가</button>
-          <p class="text-[11px] text-slate-400">시간대는 해외 출장 중인 팀원에게 일간보고 알림 메일을 현지 17:30에 보낼 때 씁니다. 위에서부터 범례·선택 목록 순서입니다. 출장이 잡혀 있는 사이트를 지우면 그 막대는 회색 '사이트 없음'으로 보입니다.</p>
+          <p class="text-[11px] text-slate-400">국가는 비자 확인에 씁니다 (자동 = 시간대로 판단, 국내는 확인 안 함). 시간대는 해외 출장 중인 팀원에게 일간보고 알림 메일을 현지 17:30에 보낼 때 씁니다. 위에서부터 범례·선택 목록 순서입니다. 출장이 잡혀 있는 사이트를 지우면 그 막대는 회색 '사이트 없음'으로 보입니다.</p>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
             <button type="button" onclick="saveTripSites()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">저장</button>
@@ -8946,7 +9055,11 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         <div class="flex items-center gap-2">
           <button type="button" onclick="tripSitePalette = ${open ? -1 : i}; refreshTripSiteRows()" title="색 바꾸기 (${c.label})" class="w-8 h-8 rounded-md shrink-0 border-2 ${open ? 'border-indigo-500 ring-2 ring-indigo-200' : 'border-black/10 hover:border-slate-400'} flex items-center justify-center" style="background:${c.bg}"><i data-lucide="chevron-down" class="w-3.5 h-3.5" style="color:${c.fg}"></i></button>
           <input value="${escapeHtml(s.name)}" maxlength="40" oninput="tripSiteDraft[${i}].name = this.value" placeholder="예: 고객사A(오하이오)" class="flex-1 min-w-0 border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-          <select onchange="tripSiteDraft[${i}].timeZone = this.value" title="현지 시간대 (알림 메일 시각)" class="w-28 sm:w-40 border border-slate-200 rounded-lg px-2 py-1.5 text-xs">
+          <select onchange="tripSiteDraft[${i}].country = this.value" title="국가 (비자 확인용) · 자동 = 시간대로 판단" class="w-24 sm:w-28 border border-slate-200 rounded-lg px-1.5 py-1.5 text-xs">
+            <option value="" ${s.country ? '' : 'selected'}>자동${tzCountry(s.timeZone) ? ' · ' + tzCountry(s.timeZone) : ''}</option>
+            ${['국내', ...VISA_COUNTRIES.filter(c => c !== '기타')].map(c => `<option ${s.country === c ? 'selected' : ''}>${c}</option>`).join('')}
+          </select>
+          <select onchange="tripSiteDraft[${i}].timeZone = this.value; refreshTripSiteRows()" title="현지 시간대 (알림 메일 시각)" class="w-28 sm:w-40 border border-slate-200 rounded-lg px-2 py-1.5 text-xs">
             ${TIME_ZONES.map(z => `<option value="${z.tz}" ${(s.timeZone || '') === z.tz ? 'selected' : ''}>${z.tz ? '🕒 ' : ''}${escapeHtml(z.label)}</option>`).join('')}
           </select>
           <button type="button" onclick="moveTripSiteRow(${i}, -1)" class="p-1 rounded text-slate-400 hover:bg-slate-100 ${i ? '' : 'invisible'}" title="위로"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
@@ -8962,7 +9075,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
     function addTripSiteRow() {
       const usedColors = tripSiteDraft.map(s => s.color);
-      tripSiteDraft.push({ id: uid('ts'), name: '', color: TRIP_COLOR_KEYS.find(k => !usedColors.includes(k)) || 'gray', order: 0, timeZone: '' });
+      tripSiteDraft.push({ id: uid('ts'), name: '', color: TRIP_COLOR_KEYS.find(k => !usedColors.includes(k)) || 'gray', order: 0, timeZone: '', country: '' });
       refreshTripSiteRows();
       const inputs = document.querySelectorAll('#trip-site-list input');
       inputs[inputs.length - 1].focus();
@@ -8982,7 +9095,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const ops = state.tripSites.filter(s => !keep.has(s.id)).map(s => ({ op: 'delete', collection: 'tripSites', id: s.id }));
       list.forEach(s => {
         const prev = state.tripSites.find(x => x.id === s.id);
-        if (!prev || prev.name !== s.name || prev.color !== s.color || prev.order !== s.order || (prev.timeZone || '') !== (s.timeZone || '')) ops.push({ op: 'upsert', collection: 'tripSites', item: s, position: 'end' });
+        if (!prev || prev.name !== s.name || prev.color !== s.color || prev.order !== s.order || (prev.timeZone || '') !== (s.timeZone || '') || (prev.country || '') !== (s.country || '')) ops.push({ op: 'upsert', collection: 'tripSites', item: s, position: 'end' });
       });
       if (ops.length && !commit(ops)) return;
       closeModal();
