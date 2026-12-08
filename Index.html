@@ -268,7 +268,7 @@
     const RETRO_NOTE_MAX = 200;
     const COLLECTIONS = ['members', 'projects', 'weeklyReports', 'dailyReports', 'schedules', 'knowledgePool', 'notices', 'tripPlans', 'tripSites', 'tripStaffing', 'issues', 'parts', 'meetings', 'swAssets', 'polls', 'contacts', 'retros'];
     const DATA_KEYS = ['teamName', ...COLLECTIONS];
-    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory', 'poolViewV', 'contactSort', 'navOpen', 'navClosed', 'upcomingRange', 'scheduleView'];
+    const UI_PERSIST_KEYS = ['issueView', 'weeklyView', 'activeTab', 'projectViewMode', 'projectSchedMode', 'projectSchedZoom', 'projectSchedZoomV', 'projectFilterStatus', 'projectFilterPriority', 'projectFilterCategory', 'projectFilterSource', 'projectSort', 'projectSortV', 'weeklyFilterMember', 'dailyFilterMember', 'memberFilterStatus', 'poolFilterCategory', 'poolViewV', 'contactSort', 'navOpen', 'navClosed', 'upcomingRange', 'scheduleView'];
     const MEMBER_STATUSES = ['본사', '국내 출장 중', '해외 출장 중', '외근', '휴가'];
     const AWAY_STATUSES = ['국내 출장 중', '해외 출장 중', '외근'];
     // SW 개발 관리 (팀원이 만든 라이브러리·SW + 재사용 기록)
@@ -686,6 +686,7 @@
       projectFilterStatus: '전체',
       projectFilterPriority: '전체',
       projectFilterCategory: '전체',
+      projectFilterSource: '전체', // 수행: 전체 | 자체 | 외주
       projectSort: 'priority',     // 프로젝트 정렬 (기본 우선순위순, 같으면 등록순)
       projectSortV: '2',           // 기본 정렬을 우선순위순으로 바꾼 표시 (예전 저장값을 한 번만 바꿈)
       weeklyFilterMember: '전체',
@@ -1124,6 +1125,7 @@
         id: p.id, title: str(p.title), category: str(p.category), status: str(p.status), priority: str(p.priority), authorId: idOr(p.authorId),
         progress: clampNum(p.progress, 0, 100, 0), assigneeIds: idList(p.assigneeIds), dueDate: dateOr(p.dueDate),
         subIds: idList(p.subIds).filter(x => !idList(p.assigneeIds).includes(x)), // 보조업무 (assigneeIds = 주업무)
+        outsource: p.outsource === true, vendorId: idOr(p.vendorId), vendorName: str(p.vendorName).trim().slice(0, 60), // 외주: 업체(명함첩 회사)에 맡기고 우리는 관리
         phases: (Array.isArray(p.phases) ? p.phases : []).filter(x => x && typeof x === 'object' && ID_RE.test(str(x.id)) && DATE_RE.test(str(x.start))).slice(0, 40)
           .map(x => {
             const start = str(x.start), end = dateOr(x.end, start);
@@ -2785,7 +2787,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-174231';
+    const APP_VERSION = '20261208-180206';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4342,6 +4344,7 @@
       const ticks = schedTicks(w, z);
       const grid = schedGrid(w, z, ticks);
       const list = [...projects]; // 정렬은 위쪽 '정렬' 선택을 따름
+      const div = outsourceDivider(list);
       // 넓은 화면: 프로젝트·주업무·보조업무·인원과 오른쪽 칸은 고정, 날짜만 움직임 (좁은 화면은 프로젝트 이름만 고정)
       const rows = list.map((p, ri) => {
         const ph = [...(p.phases || [])].filter(x => x.end >= w.start && x.start < w.endEx).sort((a, b) => a.start.localeCompare(b.start)).map(x => ({ ...x }));
@@ -4391,12 +4394,14 @@
           ${next ? `<div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1 flex-wrap"><span>다음</span>${phaseTag(next)}<span>${mdLabel(next.start)}</span><b class="${dd <= 14 ? 'text-rose-600' : 'text-slate-700'}">D-${dd}</b></div>` : ''}
           ${!now.length && !next ? '<span class="text-[11px] text-slate-300">-</span>' : ''}`;
         const subs = projectSubIds(p);
-        const cellBg = `${rowStripe(ri + 1)} group-hover:bg-indigo-50`;
-        return `
-          <tr class="border-t border-slate-100 align-top group ${rowStripe(ri + 1)}">
+        const cellBg = `${projectRowBg(p, ri)} group-hover:bg-indigo-50`;
+        const divRow = div && div.id === p.id ? `
+          <tr class="border-t border-teal-200"><td colspan="18" class="p-0 bg-teal-100"><div class="sticky left-0 inline-block px-3 py-1.5 text-xs font-bold text-teal-800 whitespace-nowrap"><i data-lucide="handshake" class="w-3.5 h-3.5 inline -mt-0.5 mr-1"></i>외주 프로젝트 ${div.n}건 <span class="font-normal text-teal-700/80">· 업체가 하고 우리는 관리</span></div></td></tr>` : '';
+        return `${divRow}
+          <tr class="border-t border-slate-100 align-top group ${projectRowBg(p, ri)}">
             <td class="sticky left-0 z-10 ${cellBg} px-3 py-2 border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]">
               <button type="button" onclick="openProjectDetail('${p.id}')" class="text-left text-[13px] font-bold text-slate-900 leading-tight hover:text-indigo-600 line-clamp-2">${escapeHtml(p.title)}</button>
-              <div class="flex items-center gap-1 mt-1">${renderStatusBadge(p.status)}<span class="text-[10px] text-slate-400 truncate">${escapeHtml(p.category)}</span></div>
+              <div class="flex items-center gap-1 mt-1 min-w-0">${renderStatusBadge(p.status)}${outsourceBadge(p, true)}<span class="text-[10px] text-slate-400 truncate">${escapeHtml(p.category)}</span></div>
             </td>
             <td class="md:sticky md:left-[280px] z-10 ${cellBg} px-1 py-2 text-center border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]">${p.priority ? renderPriorityBadge(p.priority) : '<span class="text-[11px] text-slate-300">-</span>'}</td>
             <td class="md:sticky md:left-[336px] z-10 ${cellBg} px-2 py-2 border-r border-slate-200 shadow-[inset_-1px_0_0_#cbd5e1]"><div class="flex flex-col gap-1 items-start">${(p.assigneeIds || []).map(id => memberChip(id)).join('') || '<span class="text-[11px] text-slate-300">-</span>'}</div></td>
@@ -4559,6 +4564,7 @@
       if (type === 'status') state.projectFilterStatus = val;
       if (type === 'priority') state.projectFilterPriority = val;
       if (type === 'category') state.projectFilterCategory = val;
+      if (type === 'source') state.projectFilterSource = ['자체', '외주'].includes(val) ? val : '전체';
       if (type === 'sort') state.projectSort = PROJECT_SORTS.some(s => s.key === val) ? val : 'priority';
       saveUi();
       renderAll();
@@ -4581,10 +4587,27 @@
       { key: 'progress', label: '진행률순' }
     ];
     // 완료된 프로젝트는 정렬과 상관없이 맨 아래, 그 안에서는 등록순(오래된 것 먼저)
+    //  진행 중인 것은 자체 → 외주 순 (외주는 아래 묶음)
     function sortProjects(list) {
       const done = list.filter(p => p.status === '완료');
       const open = list.filter(p => p.status !== '완료');
-      return [...sortOpenProjects(open), ...done];
+      return [...sortOpenProjects(open.filter(p => !p.outsource)), ...sortOpenProjects(open.filter(p => p.outsource)), ...done];
+    }
+    // --- 외주 프로젝트: 업체 이름 · 배지 · 줄 색 ---
+    function projectVendorName(p) {
+      const c = p && p.vendorId ? (state.contacts || []).find(x => x.id === p.vendorId) : null;
+      return c ? c.name : (p && p.vendorName) || '';
+    }
+    function outsourceBadge(p, small) {
+      if (!p || !p.outsource) return '';
+      const v = projectVendorName(p);
+      return `<span title="외주 프로젝트${v ? ' · ' + escapeHtml(v) : ''} (우리는 관리)" class="inline-block px-1.5 py-0.5 rounded-md bg-teal-100 text-teal-800 ${small ? 'text-[10px]' : 'text-[11px]'} font-semibold whitespace-nowrap max-w-[12rem] truncate align-middle">외주${v ? ' · ' + escapeHtml(v) : ''}</span>`;
+    }
+    function projectRowBg(p, ri) { return p.outsource ? 'bg-teal-50' : rowStripe(ri + 1); }
+    // 표·스케줄: 진행 중인 외주 묶음이 시작되는 줄 (그 앞에 구분 줄을 넣음)
+    function outsourceDivider(list) {
+      const open = list.filter(p => p.outsource && p.status !== '완료');
+      return open.length ? { id: open[0].id, n: open.length } : null;
     }
     function sortOpenProjects(list) {
       const key = state.projectSort || 'priority';
@@ -4606,7 +4629,9 @@
         const matchStatus = state.projectFilterStatus === '전체' || p.status === state.projectFilterStatus;
         const matchPriority = state.projectFilterPriority === '전체' || p.priority === state.projectFilterPriority;
         const matchCategory = !state.projectFilterCategory || state.projectFilterCategory === '전체' || p.category === state.projectFilterCategory;
-        return matchStatus && matchPriority && matchCategory;
+        const src = state.projectFilterSource || '전체';
+        const matchSource = src === '전체' || (src === '외주' ? p.outsource : !p.outsource);
+        return matchStatus && matchPriority && matchCategory && matchSource;
       }));
     }
     // 마감: M/D, 7일 안이면 D-n(주황), 지나면 D+n(빨강), 완료는 회색
@@ -4640,6 +4665,9 @@
             <select onchange="setProjectFilter('category', this.value)" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
               <option value="전체" ${(state.projectFilterCategory || '전체') === '전체' ? 'selected' : ''}>분류: 전체</option>
               ${projectCategoryOptions().map(c => `<option value="${escapeHtml(c)}" ${state.projectFilterCategory === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+            </select>
+            <select onchange="setProjectFilter('source', this.value)" title="자체 = 우리가 개발 · 외주 = 업체가 하고 우리는 관리" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
+              ${['전체', '자체', '외주'].map(v => `<option value="${v}" ${(state.projectFilterSource || '전체') === v ? 'selected' : ''}>수행: ${v}</option>`).join('')}
             </select>
             <select onchange="setProjectFilter('sort', this.value)" title="칸반·테이블·스케줄 모두 이 순서로 보입니다" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
               ${PROJECT_SORTS.map(s => `<option value="${s.key}" ${(state.projectSort || 'priority') === s.key ? 'selected' : ''}>정렬: ${s.label}</option>`).join('')}
@@ -4681,9 +4709,9 @@
                 </div>
                 <div class="space-y-3 flex-1">
                   ${shown.length ? shown.map(p => `
-                    <div onclick="openProjectDetail('${p.id}')" class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm hover:border-indigo-300 hover:shadow transition cursor-pointer space-y-2.5">
+                    <div onclick="openProjectDetail('${p.id}')" class="${p.outsource ? 'bg-teal-50 border-teal-200' : 'bg-white border-slate-200'} rounded-xl p-3.5 border shadow-sm hover:border-indigo-300 hover:shadow transition cursor-pointer space-y-2.5">
                       <div class="flex items-center justify-between gap-2">
-                        <span class="text-[11px] font-medium text-slate-400">${escapeHtml(p.category)}</span>
+                        <span class="flex items-center gap-1.5 min-w-0">${outsourceBadge(p, true)}<span class="text-[11px] font-medium text-slate-400 truncate">${escapeHtml(p.category)}</span></span>
                         ${renderPriorityBadge(p.priority)}
                       </div>
                       <h4 class="text-sm font-bold text-slate-900 leading-snug">${escapeHtml(p.title)}</h4>
@@ -4717,6 +4745,7 @@
     }
 
     function renderProjectTable(projects) {
+      const div = outsourceDivider(projects);
       return `
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
           <table class="w-full text-left border-collapse min-w-[680px]">
@@ -4732,9 +4761,10 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-sm">
-              ${projects.length ? projects.map((p, ri) => `
-                <tr onclick="openProjectDetail('${p.id}')" class="${rowStripe(ri + 1)} hover:bg-indigo-50 cursor-pointer transition">
-                  <td class="py-3 px-4 font-semibold text-slate-900">${escapeHtml(p.title)} <span class="ml-1 inline-flex gap-1 align-middle text-[11px] font-normal">${projectBadges(p)}</span></td>
+              ${projects.length ? projects.map((p, ri) => `${div && div.id === p.id ? `
+                <tr class="bg-teal-100/70"><td colspan="7" class="py-1.5 px-4 text-xs font-bold text-teal-800"><i data-lucide="handshake" class="w-3.5 h-3.5 inline -mt-0.5 mr-1"></i>외주 프로젝트 ${div.n}건 <span class="font-normal text-teal-700/80">· 업체가 하고 우리는 관리</span></td></tr>` : ''}
+                <tr onclick="openProjectDetail('${p.id}')" class="${projectRowBg(p, ri)} hover:bg-indigo-50 cursor-pointer transition">
+                  <td class="py-3 px-4 font-semibold text-slate-900">${escapeHtml(p.title)} <span class="ml-1 inline-flex gap-1 align-middle text-[11px] font-normal">${outsourceBadge(p)}${projectBadges(p)}</span></td>
                   <td class="py-3 px-4 text-xs text-slate-500">${escapeHtml(p.category)}</td>
                   <td class="py-3 px-4">${renderStatusBadge(p.status)}</td>
                   <td class="py-3 px-4">${renderPriorityBadge(p.priority)}</td>
@@ -6537,6 +6567,19 @@ ${view === 'month' ? `
               <input type="date" name="dueDate" value="${item ? item.dueDate : addDays(TODAY, 14)}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-indigo-400" />
             </div>
           </div>
+          <div class="grid grid-cols-2 gap-3 items-end">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">수행 방식</label>
+              <div class="inline-flex w-full rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+                ${[['', '자체 (우리가 개발)'], ['1', '외주 (우리는 관리)']].map(([v, l]) => `<label class="flex-1 text-center cursor-pointer"><input type="radio" name="outsource" value="${v}" ${(item && item.outsource ? '1' : '') === v ? 'checked' : ''} onchange="document.getElementById('proj-vendor').classList.toggle('invisible', !this.value)" class="sr-only peer" /><span class="block px-2 py-1.5 rounded-md text-xs font-semibold text-slate-500 peer-checked:bg-white peer-checked:shadow-sm ${v ? 'peer-checked:text-teal-700' : 'peer-checked:text-slate-900'}">${l}</span></label>`).join('')}
+              </div>
+            </div>
+            <div id="proj-vendor" class="${item && item.outsource ? '' : 'invisible'}">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">외주 업체 <span class="font-normal text-slate-400">(명함첩 회사에서 고르거나 직접 입력)</span></label>
+              <input name="vendorName" list="proj-vendor-list" maxlength="60" value="${item ? escapeHtml(projectVendorName(item)) : ''}" placeholder="업체 이름" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-teal-400" />
+              <datalist id="proj-vendor-list">${[...(state.contacts || [])].sort((a, b) => a.name.localeCompare(b.name, 'ko')).map(c => `<option value="${escapeHtml(c.name)}"></option>`).join('')}</datalist>
+            </div>
+          </div>
           <div class="grid grid-cols-3 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">상태</label>
@@ -6585,6 +6628,12 @@ ${view === 'month' ? `
         description: fd.get('description').trim(),
         logs: id ? clone((getProject(id) || {}).logs || []) : []
       };
+      // 외주: 업체 이름이 명함첩 회사와 같으면 그 회사로 연결 (아니면 이름만)
+      data.outsource = fd.get('outsource') === '1';
+      const vName = data.outsource ? String(fd.get('vendorName') || '').trim().slice(0, 60) : '';
+      const vc = vName ? (state.contacts || []).find(c => c.name.trim().toLowerCase() === vName.toLowerCase()) : null;
+      data.vendorId = vc ? vc.id : '';
+      data.vendorName = vc ? '' : vName;
       const prev = id ? getProject(id) : null;
       if (canPlanProject(prev)) {
         data.assigneeIds = fd.getAll('assigneeIds').filter(x => ID_RE.test(x));
@@ -6721,12 +6770,12 @@ ${view === 'month' ? `
       openModal('프로젝트', `
         <div class="space-y-5">
           <div class="space-y-2">
-            <div class="flex flex-wrap items-center gap-1.5">${renderStatusBadge(p.status)}${renderPriorityBadge(p.priority)}<span class="text-xs text-slate-500">${escapeHtml(p.category)}</span></div>
+            <div class="flex flex-wrap items-center gap-1.5">${renderStatusBadge(p.status)}${renderPriorityBadge(p.priority)}${outsourceBadge(p)}<span class="text-xs text-slate-500">${escapeHtml(p.category)}</span></div>
             <h3 class="text-lg font-bold text-slate-900 leading-snug">${escapeHtml(p.title)}</h3>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-50 text-sm">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl ${p.outsource ? 'bg-teal-50' : 'bg-slate-50'} text-sm">
               <div><p class="text-[11px] font-semibold text-slate-400">진행률</p><p class="font-bold text-slate-800">${p.progress}%</p></div>
               <div><p class="text-[11px] font-semibold text-slate-400">마감일</p><p class="text-slate-800">${p.dueDate || '-'}</p></div>
-              <div class="col-span-2"><p class="text-[11px] font-semibold text-slate-400">주업무 · 보조업무</p><p class="text-slate-800">${escapeHtml((p.assigneeIds || []).map(x => getMember(x).name).join(', ') || '-')}${projectSubIds(p).length ? `<span class="text-slate-400"> · 보조 ${escapeHtml(projectSubIds(p).map(x => getMember(x).name).join(', '))}</span>` : ''}</p></div>
+              <div class="col-span-2"><p class="text-[11px] font-semibold text-slate-400">${p.outsource ? '관리 담당 · 보조' : '주업무 · 보조업무'}</p><p class="text-slate-800">${escapeHtml((p.assigneeIds || []).map(x => getMember(x).name).join(', ') || '-')}${projectSubIds(p).length ? `<span class="text-slate-400"> · 보조 ${escapeHtml(projectSubIds(p).map(x => getMember(x).name).join(', '))}</span>` : ''}</p></div>
             </div>
             ${(p.phases || []).length ? projectPhaseChart(p) : canPlanProject(p) ? `<button type="button" onclick="openProjectModal('${p.id}')" class="w-full p-3 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500 hover:border-indigo-300 hover:text-indigo-600">+ 단계 일정 넣기 (설계 · SW 개발 · Turn-on · Setup …)</button>` : ''}
             ${p.description ? `<p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(p.description)}</p>` : ''}
@@ -12542,7 +12591,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         if (!main && !sub) return;
         const ph = (p.phases || []).filter(x => x.start <= sun && x.end >= mon);
         const active = (p.phases || []).length ? ph.length > 0 : (!p.dueDate || p.dueDate >= mon);
-        if (active) projs.push({ p, main, w: main ? 1 : 0.5, phase: ph.map(x => x.name || (PROJECT_PHASES.find(k => k.key === x.kind) || {}).name || '').filter(Boolean).join(', ') });
+        // 자체: 주업무 1 · 보조 0.5 / 외주(관리만): 주 0.3 · 보조 0.15
+        if (active) projs.push({ p, main, w: p.outsource ? (main ? 0.3 : 0.15) : (main ? 1 : 0.5), phase: ph.map(x => x.name || (PROJECT_PHASES.find(k => k.key === x.kind) || {}).name || '').filter(Boolean).join(', ') });
       });
       const issues = state.issues.filter(i => (i.assigneeIds || []).includes(m.id)).filter(i => {
         const op = issueOpenedDate(i);
@@ -12579,7 +12629,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (c.off) return c.offKind === '출장' ? 'bg-purple-50 text-purple-500' : 'bg-slate-100 text-slate-400';
       return c.pct >= 120 ? 'bg-rose-500 text-white' : c.pct >= 100 ? 'bg-orange-300 text-orange-950' : c.pct >= 80 ? 'bg-amber-200 text-amber-900' : c.pct >= 50 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-50 text-slate-400';
     }
-    const wlNum = n => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+    const wlNum = n => String(Math.round(n * 100) / 100); // 0.15(외주 보조)까지 보이게
     const wlWeekNo = mon => getWeekInfo(mon).code.split('-W')[1] + 'W'; // 그 달의 몇째 주 (주간보고 주차와 같음)
     const wlPct = c => (c.off ? c.offKind : c.pct + '%');
     function openWorkloadModal(offset) {
@@ -12634,7 +12684,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       el.innerHTML = `
         <p class="font-bold text-slate-900">${escapeHtml(m.name)} · ${+mon.slice(5, 7)}/${+mon.slice(8)} 주 <span class="font-semibold text-slate-400">(${+mon.slice(5, 7)}월 ${wlWeekNo(mon)})</span> <span class="ml-1 px-1.5 py-0.5 rounded ${workloadColor(c)}">${wlPct(c)}</span>${c.off ? '' : ` <span class="text-slate-500 font-normal">· 할 일 ${wlNum(c.points)} ÷ 기준 ${wlNum(c.base)}</span>`}${c.leave ? ` <span class="text-slate-500 font-normal">· 휴가 ${wlNum(c.leave)}일</span>` : ''}</p>
         <div class="grid grid-cols-1 sm:grid-cols-[3fr_2fr] gap-x-4 gap-y-1.5">
-        <div class="min-w-0"><p class="font-semibold text-slate-500">📁 프로젝트 ${c.projs.length}건 <span class="font-normal">(+${wlNum(c.projs.reduce((a, x) => a + x.w, 0))})</span></p>${c.projs.length ? `<ul class="pl-3 list-disc">${c.projs.map(x => li(`${escapeHtml(x.p.title)} <span class="text-slate-400">· ${x.main ? '주업무' : '보조'}${x.phase ? ' · ' + escapeHtml(x.phase) : ''}</span>`)).join('')}</ul>` : ''}</div>
+        <div class="min-w-0"><p class="font-semibold text-slate-500">📁 프로젝트 ${c.projs.length}건 <span class="font-normal">(+${wlNum(c.projs.reduce((a, x) => a + x.w, 0))})</span></p>${c.projs.length ? `<ul class="pl-3 list-disc">${c.projs.map(x => li(`${escapeHtml(x.p.title)} <span class="text-slate-400">· ${x.p.outsource ? '<span class="text-teal-700">외주 관리</span> ' : ''}${x.main ? '주업무' : '보조'} +${wlNum(x.w)}${x.phase ? ' · ' + escapeHtml(x.phase) : ''}</span>`)).join('')}</ul>` : ''}</div>
         <div class="min-w-0 space-y-1.5"><div><p class="font-semibold text-slate-500">🐞 그 주에 손댄 이슈 ${c.issues.length}건 <span class="font-normal">(+${wlNum(c.issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 0.3), 0))})</span></p>${c.issues.length ? `<ul class="pl-3 list-disc">${c.issues.map(i => li(`[${escapeHtml(i.severity)}] ${escapeHtml(i.title)} <span class="text-slate-400">· ${escapeHtml(i.status)}</span>`)).join('')}</ul>` : ''}</div>
         <div><p class="font-semibold text-slate-500">${wlTripMarks(c) || '✈'} 출장·외근 ${days.length}일 <span class="font-normal">(부하율에는 안 넣음)</span></p>${days.length ? `<p class="pl-3 text-slate-600">${days.map(([d]) => `${c.air.has(d) ? '✈' : '🚗'}${+d.slice(5, 7)}/${+d.slice(8)}`).join(' ')} <span class="text-slate-400">· ${[...new Set(days.map(([, k]) => k))].map(escapeHtml).join(', ')}</span></p>` : ''}</div></div>
         </div>`;
