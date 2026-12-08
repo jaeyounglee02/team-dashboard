@@ -2720,7 +2720,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-100045';
+    const APP_VERSION = '20261208-100350';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -7621,7 +7621,7 @@
       const fld = (k, part, cur) => {
         const base = part === 'h' ? SCH_HOURS : SCH_MINS, val = part === 'm' ? (cur || '00') : cur;
         const opts = (part === 'h' ? `<option value="" ${val === '' ? 'selected' : ''}>(없음)</option>` : '') + [...new Set([...base, val].filter(Boolean))].sort().map(x => `<option value="${x}" ${x === val ? 'selected' : ''}>${x}</option>`).join('');
-        return `<select data-t="${k}${part}" onchange="schTimeSet(this.form, true, '${k}')" class="${cls} px-1.5">${opts}</select>`;
+        return `<select data-t="${k}${part}" onchange="schTimeSet(this.form, true, '${k}')" class="${cls} w-[4.5rem] px-1.5">${opts}</select>`;
       };
       const lists = '';
       const one = (k, h, mi, tip) => `<span data-t="${k}" title="${tip}" class="inline-flex items-center gap-0.5 ${allDay ? 'hidden' : ''}">${fld(k, 'h', h)}<span class="text-slate-400 font-bold">:</span>${fld(k, 'm', mi).replace('class="', 'class="' + (h ? '' : 'opacity-40 '))}</span>`;
