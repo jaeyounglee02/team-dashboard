@@ -2721,7 +2721,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-111303';
+    const APP_VERSION = '20261208-115257';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -9562,7 +9562,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             </div>
           </div>
           ${view === 'sites' ? '' : `
-          <div class="relative bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm space-y-2.5">
+          <div class="relative bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
             <div class="flex flex-wrap items-center gap-2">
               <div class="relative">
                 <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
@@ -9579,12 +9579,10 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                   <label class="block text-[11px] text-slate-500">담당자${sel('member', workMembers().map(m => ({ v: m.id, l: m.name })), '전체').replace('<select ', '<select style="width:100%" ')}</label>
                 </div>` : ''}
               </div>`; })()}
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5">
               ${chip('mine', '내 이슈', state.issues.filter(i => issueOpen(i) && (i.assigneeIds.includes(myMemberId()) || i.authorId === myMemberId())).length, 'bg-indigo-600 text-white')}
               ${chip('urgent', '긴급', open.filter(i => i.severity === '긴급').length, 'bg-rose-600 text-white')}
               ${chip('overdue', '기한 지남', state.issues.filter(issueOverdue).length, 'bg-amber-500 text-white')}
-              <span class="text-xs text-slate-400 ml-1">열린 이슈 ${open.length}건 · 표시 ${list.length}건</span>
+              <span class="text-xs text-slate-400 ml-auto">열린 ${open.length} · 표시 ${list.length}</span>
             </div>
           </div>`}
           ${body}
@@ -9618,9 +9616,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         </div>`;
       return cards + `
         <div class="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
-          <table class="w-full min-w-[860px] text-sm border-collapse">
+          <table class="w-full min-w-[720px] text-sm border-collapse">
             <thead><tr class="bg-slate-50 text-[11px] font-bold text-slate-500 text-left">
-              <th class="px-3 py-2 w-16 whitespace-nowrap">심각도</th><th class="px-3 py-2">제목</th><th class="px-3 py-2 whitespace-nowrap">사이트</th><th class="px-3 py-2 whitespace-nowrap">분류</th>
+              <th class="px-3 py-2 w-16 whitespace-nowrap">심각도</th><th class="px-3 py-2">제목</th><th class="px-3 py-2 whitespace-nowrap">사이트</th>
               <th class="px-3 py-2 whitespace-nowrap">상태</th><th class="px-3 py-2">담당</th><th class="px-3 py-2 whitespace-nowrap">목표일</th>
             </tr></thead>
             <tbody>${list.map(i => `
@@ -9631,7 +9629,6 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                   <p class="text-[11px] text-slate-500 truncate max-w-[420px]">${i.equipment ? escapeHtml(i.equipment) + ' · ' : ''}${DATE_RE.test(i.openedAt || '') ? i.openedAt.slice(5).replace('-', '/') : i.openedAt} 발생${i.logs.length ? ` · 💬${i.logs.length}` : ''}${i.attachments.length ? ` · 📎${i.attachments.length}` : ''}</p>
                 </td>
                 <td class="px-3 py-2.5">${issueSiteChip(i.siteId)}</td>
-                <td class="px-3 py-2.5 text-xs text-slate-600 whitespace-nowrap">${escapeHtml(i.category)}</td>
                 <td class="px-3 py-2.5">${issueBadge(ISSUE_STATUS_STYLE, i.status)}</td>
                 <td class="px-3 py-2.5 text-xs text-slate-700 min-w-[72px]">${i.assigneeIds.length ? i.assigneeIds.map(id => `<span class="whitespace-nowrap">${escapeHtml(getMember(id).name)}</span>`).join(', ') : '<span class="text-slate-400">미지정</span>'}</td>
                 <td class="px-3 py-2.5 text-xs whitespace-nowrap ${issueOverdue(i) ? 'text-rose-600 font-bold' : 'text-slate-500'}">${i.dueDate ? i.dueDate.slice(5).replace('-', '/') + (issueOverdue(i) ? ' 지남' : '') : '-'}</td>
@@ -9643,19 +9640,24 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
 
     function renderIssueKanban(list) {
       return `
-        <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-3">
+        <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,.65fr)_minmax(0,.65fr)] gap-3">
           ${ISSUE_STATUSES.map(st => {
-            const col = list.filter(i => i.status === st);
+            const all = list.filter(i => i.status === st), done = ISSUE_CLOSED.includes(st);
+            const col = done ? all.slice(0, 8) : all; // 해결·종료는 최근 8건만
+            const card = i => done
+              ? `<div draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${i.id}')" onclick="openIssueModal('${i.id}')" class="bg-white/80 rounded-lg border border-slate-200 px-2.5 py-1.5 hover:border-indigo-300 cursor-pointer"><p class="text-xs font-medium text-slate-600 truncate" title="${escapeHtml(i.title)}">${escapeHtml(i.title)}</p></div>`
+              : null;
             return `
             <div class="bg-slate-100/70 rounded-2xl p-2.5 min-h-[200px]" ondragover="event.preventDefault(); this.classList.add('ring-2','ring-indigo-300')" ondragleave="this.classList.remove('ring-2','ring-indigo-300')" ondrop="this.classList.remove('ring-2','ring-indigo-300'); dropIssue(event, '${st}')">
-              <div class="flex items-center justify-between px-1.5 pb-2">${issueBadge(ISSUE_STATUS_STYLE, st)}<span class="text-xs text-slate-500 font-semibold">${col.length}</span></div>
+              <div class="flex items-center justify-between px-1.5 pb-2">${issueBadge(ISSUE_STATUS_STYLE, st)}<span class="text-xs text-slate-500 font-semibold">${all.length}</span></div>
               <div class="space-y-2">
-                ${col.map(i => `
+                ${col.map(i => card(i) || `
                   <div draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${i.id}')" onclick="openIssueModal('${i.id}')" class="bg-white rounded-xl border ${issueOverdue(i) ? 'border-rose-200' : 'border-slate-200'} p-3 shadow-sm hover:border-indigo-300 cursor-pointer space-y-1.5">
                     <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueSiteChip(i.siteId)}${issueTimeBadge(i)}</div>
                     <p class="text-sm font-semibold text-slate-900 leading-snug">${escapeHtml(i.title)}</p>
                     <p class="text-[11px] text-slate-500">${escapeHtml(issueAssignees(i))}${i.dueDate ? ` · <span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : ''}">~${i.dueDate.slice(5).replace('-', '/')}</span>` : ''}${i.logs.length ? ` · 💬${i.logs.length}` : ''}</p>
                   </div>`).join('') || '<p class="text-[11px] text-slate-400 text-center py-4">없음</p>'}
+                ${all.length > col.length ? `<p class="text-[11px] text-slate-400 text-center">외 ${all.length - col.length}건</p>` : ''}
               </div>
             </div>`;
           }).join('')}
@@ -9707,7 +9709,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const author = getMember(i.authorId);
       const canDelete = isAdmin() || (!!myMemberId() && i.authorId === myMemberId());
       const proj = getProject(i.projectId);
-      const field = (label, value) => `<div><p class="text-[11px] font-semibold text-slate-400">${label}</p><p class="text-sm text-slate-800 mt-0.5">${value}</p></div>`;
+      const field = (label, value) => value ? `<div><p class="text-[11px] font-semibold text-slate-400">${label}</p><p class="text-sm text-slate-800 mt-0.5">${value}</p></div>` : '';
+      const sd = d => poolDateText(d) || escapeHtml(d || '');
+      const sims = similarIssues(i, i.id);
       const poolDoc = issuePoolDoc(i.id);
       openModal('이슈', `
         <div class="space-y-4">
@@ -9716,12 +9720,12 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <h3 class="text-lg font-bold text-slate-900 leading-snug">${escapeHtml(i.title)}</h3>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50">
-            ${field('장비 / 호기', escapeHtml(i.equipment || '-'))}
+            ${field('장비 / 호기', escapeHtml(i.equipment || ''))}
             ${field('담당', escapeHtml(issueAssignees(i)))}
-            ${field('등록', `${escapeHtml(author.name)} · ${i.openedAt} 발생`)}
-            ${field('목표일', i.dueDate ? `<span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : ''}">${i.dueDate}${issueOverdue(i) ? ' (지남)' : ''}</span>` : '-')}
-            ${field('관련 프로젝트', proj ? escapeHtml(proj.title) : '-')}
-            ${field('해결일', i.closedAt || '-')}
+            ${field('등록', `${escapeHtml(author.name)} · ${sd(i.openedAt)} 발생`)}
+            ${field('목표일', i.dueDate ? `<span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : ''}">${sd(i.dueDate)}${issueOverdue(i) ? ' 지남' : ''}</span>` : '')}
+            ${field('관련 프로젝트', proj ? escapeHtml(proj.title) : '')}
+            ${field('해결일', i.closedAt ? sd(i.closedAt) : '')}
           </div>
           ${i.content ? `<div><p class="text-xs font-bold text-slate-600 mb-1">내용</p><p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(i.content)}</p></div>` : ''}
           ${i.cause || i.action ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -9737,7 +9741,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           ${poolDoc ? `<button type="button" onclick="openPoolDetailModal('${poolDoc.id}')" class="w-full flex items-center gap-2 p-2.5 rounded-xl bg-violet-50 border border-violet-100 hover:border-violet-300 text-left text-xs">
             <i data-lucide="book-open-check" class="w-4 h-4 text-violet-600 shrink-0"></i><span class="shrink-0 whitespace-nowrap text-violet-900">노하우로 남김:</span><b class="truncate text-violet-900">${escapeHtml(poolDoc.title)}</b><span class="ml-auto shrink-0 font-semibold text-violet-700">보기 →</span>
           </button>` : ''}
-          ${renderSimilarIssues(similarIssues(i, i.id), '비슷한 이슈', true)}
+          ${sims.length ? `<details class="group"><summary class="list-none cursor-pointer inline-flex items-center gap-1 text-xs font-semibold text-sky-800 hover:text-sky-900"><i data-lucide="search-check" class="w-3.5 h-3.5"></i>비슷한 이슈 ${sims.length}건<i data-lucide="chevron-down" class="w-3.5 h-3.5 transition group-open:rotate-180"></i></summary><div class="mt-1.5">${renderSimilarIssues(sims, '비슷한 이슈', true)}</div></details>` : ''}
           <div>
             <p class="text-xs font-bold text-slate-600 mb-2 flex items-center gap-1.5"><i data-lucide="history" class="w-3.5 h-3.5"></i>처리 기록 ${i.logs.length}건</p>
             <div class="space-y-2 max-h-72 overflow-y-auto pr-1">
@@ -9815,7 +9819,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       poolDraft = clone(v.attachments || []);
       const opt = (list, cur) => list.map(x => `<option value="${escapeHtml(x)}" ${cur === x ? 'selected' : ''}>${escapeHtml(x)}</option>`).join('');
       openModal(i ? '이슈 수정' : '이슈 등록', `
-        <form onsubmit="saveIssue(event, '${id}')" class="space-y-4">
+        <form onsubmit="saveIssue(event, '${id}')" class="space-y-3">
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">제목 *</label>
             <input required name="title" maxlength="150" value="${escapeHtml(v.title)}" placeholder="예: 3호기 포일 검사 과검출" oninput="issueSimilarHint(this.form, '${id}')" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
@@ -9843,7 +9847,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">상태</label>
-              <select name="status" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${opt(ISSUE_STATUSES, v.status)}</select>
+              <select name="status" onchange="issueCauseToggle(this.form)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${opt(ISSUE_STATUSES, v.status)}</select>
             </div>
             <div class="col-span-1">
               <label class="block text-xs font-semibold text-slate-600 mb-1">발생일</label>
@@ -9865,16 +9869,16 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <label class="block text-xs font-semibold text-slate-600 mb-1.5">담당자</label>
             <div class="flex flex-wrap gap-1.5">
               ${workMembers(v.assigneeIds).map(m => `
-                <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-xs cursor-pointer hover:bg-slate-50">
-                  <input type="checkbox" name="assigneeIds" value="${m.id}" ${v.assigneeIds.includes(m.id) ? 'checked' : ''} class="rounded text-indigo-600" /><span>${escapeHtml(m.name)}</span>
+                <label class="inline-flex items-center px-2.5 py-1 rounded-full border border-slate-200 text-xs cursor-pointer hover:bg-slate-50 has-[:checked]:bg-indigo-50 has-[:checked]:border-indigo-300 has-[:checked]:text-indigo-700 has-[:checked]:font-semibold">
+                  <input type="checkbox" name="assigneeIds" value="${m.id}" ${v.assigneeIds.includes(m.id) ? 'checked' : ''} class="sr-only" /><span>${escapeHtml(m.name)}</span>
                 </label>`).join('')}
             </div>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">내용</label>
-            <textarea name="content" rows="4" placeholder="현상, 발생 조건, 고객 요청 사항 등" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.content)}</textarea>
+            <textarea name="content" rows="3" placeholder="현상, 발생 조건, 고객 요청 사항 등" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.content)}</textarea>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div id="issue-cause-wrap" class="grid grid-cols-1 sm:grid-cols-2 gap-3 ${ISSUE_CLOSED.includes(v.status) || v.cause || v.action ? '' : 'hidden'}">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">원인 <span class="font-normal text-slate-400">(해결할 때)</span></label>
               <textarea name="cause" rows="2" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.cause)}</textarea>
@@ -9893,6 +9897,11 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-3xl');
     }
 
+    // 상태를 해결·종료로 바꾸면 원인·조치 칸이 나옴 (이미 쓴 내용이 있으면 늘 보임)
+    function issueCauseToggle(form) {
+      const box = document.getElementById('issue-cause-wrap');
+      if (box) box.classList.toggle('hidden', !ISSUE_CLOSED.includes(form.status.value) && !form.cause.value.trim() && !form.action.value.trim());
+    }
     function saveIssue(e, id) {
       e.preventDefault();
       if (poolDraft.some(a => a.uploading)) return showToast('파일을 올리는 중입니다. 끝난 뒤에 저장해 주세요.', 'error');
