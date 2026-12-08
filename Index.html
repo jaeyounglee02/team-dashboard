@@ -2720,7 +2720,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-093447';
+    const APP_VERSION = '20261208-094738';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -7615,7 +7615,7 @@
       const st = dl ? '' : m ? pad2(+m[1]) + ':' + m[2] : '09:00';
       const en = dl ? pad2(+dl[1]) + ':' + dl[2] : m && m[3] ? pad2(+m[3]) + ':' + m[4] : m ? '' : '18:00';
       const opts = (cur, none) => (none ? `<option value="" ${cur === '' ? 'selected' : ''}>(없음)</option>` : '') + [...new Set([...schTimeSteps, cur].filter(Boolean))].sort().map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>${t}</option>`).join('');
-      const sel = 'border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white tabular-nums';
+      const sel = 'h-10 border border-slate-200 rounded-lg px-2 text-sm bg-white tabular-nums';
       return `
         <input type="hidden" name="time" value="${escapeHtml(v || '종일')}" />
         <div id="sch-time" class="flex items-center gap-1.5" ${touched ? 'data-touched="1"' : ''}>
@@ -7677,96 +7677,98 @@
       const place0 = item && placeMode0 ? schPlaceFromTitle(item.title, attendees.map(a => getMember(a).name)) : '';
       openModal(item ? '일정 수정' : '새 일정 등록', `
         <form onsubmit="saveSchedule(event, '${id}')" oninput="schTitlePreview(this)" onchange="schTitlePreview(this)" class="space-y-3">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-3 items-start">
-          <div class="space-y-3">
-          <div id="sch-title-wrap" class="${placeMode0 ? 'hidden' : ''}">
-            <label class="block text-xs font-semibold text-slate-600 mb-1">일정 제목 *</label>
-            <input ${placeMode0 ? '' : 'required'} name="title" value="${item ? escapeHtml(item.title) : ''}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
-          </div>
-          ${isAuto ? '' : `<div id="sch-place-wrap" class="${placeMode0 ? '' : 'hidden'}">
-            <label class="block text-xs font-semibold text-slate-600 mb-1">출장지·외근지 *</label>
-            <input ${placeMode0 ? 'required' : ''} name="place" value="${escapeHtml(place0)}" placeholder="예: 오창 고객사, UC1" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
-            <p class="mt-1 text-[11px] text-slate-500">제목은 자동으로: <b id="sch-title-preview" class="text-indigo-700"></b></p>
-          </div>`}
           ${isAuto ? `<div class="text-[11px] text-purple-700 bg-purple-50 border border-purple-100 rounded-lg px-3 py-2 flex items-center gap-2">
             <span class="flex-1">팀원 상태에서 자동으로 만든 일정입니다. <b>분류·날짜</b>는 팀원 상태를 따라가므로 팀원 상태에서 바꾸세요(제목·분류·날짜가 같이 바뀜). 제목·시간·메모는 여기서 고칠 수 있습니다.</span>
             ${autoOwner && (autoOwner === myMemberId() || canManageMembers()) ? `<button type="button" onclick="${autoOwner === myMemberId() ? 'openMyStatusModal()' : `openMemberModal('${autoOwner}')`}" class="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-purple-200 hover:bg-purple-100 font-semibold">팀원 상태 바꾸기</button>` : ''}
           </div>` : ''}
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">날짜 (시작)</label>
-              <input type="date" required name="date" value="${startDate}" onchange="schDateChanged(); schTimeAuto(this.form)" ${isAuto ? 'readonly title="팀원 상태에서 바꾸세요"' : ''} class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm ${isAuto ? 'bg-slate-100 text-slate-500' : ''}" />
-            </div>
-            <div id="sch-end-wrap" class="${category0 === '외근' ? 'hidden' : ''}">
-              <label class="block text-xs font-semibold text-slate-600 mb-1">종료일 (여러 날일 때)</label>
-              <input type="date" name="endDate" onchange="schTimeAuto(this.form)" value="${item ? escapeHtml(item.endDate || '') : ''}" ${isAuto ? 'readonly title="팀원 상태에서 바꾸세요"' : ''} class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm ${isAuto ? 'bg-slate-100 text-slate-500' : ''}" />
-            </div>
-          </div>
-          <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">시간</label>
-              ${renderSchTimePicker(item ? item.time : schDefaultTime(startDate, ''), !!item)}
-            </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 items-start">
+          <div class="space-y-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">분류</label>
-              <select name="category" onchange="schCategoryChanged(this)" ${isAuto ? 'disabled title="팀원 상태를 따라갑니다"' : ''} class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm ${isAuto ? 'bg-slate-100 text-slate-500' : ''}">
+              <select name="category" onchange="schCategoryChanged(this)" ${isAuto ? 'disabled title="팀원 상태를 따라갑니다"' : ''} class="w-full h-10 border border-slate-200 rounded-lg px-3 text-sm bg-white ${isAuto ? 'bg-slate-100 text-slate-500' : ''}">
                 ${SCHEDULE_CATEGORIES.filter(c => c !== HOLIDAY_CATEGORY || isAdmin() || isHoliday).map(c => `<option value="${c}" ${category0 === c ? 'selected' : ''}>${c === HOLIDAY_CATEGORY ? '휴일 (관리자)' : c}</option>`).join('')}
                 ${item && item.category && !SCHEDULE_CATEGORIES.includes(item.category) ? `<option value="${escapeHtml(item.category)}" selected>${escapeHtml(item.category)} (예전 분류)</option>` : ''}
               </select>
             </div>
+            <div>
+              <div id="sch-title-wrap" class="${placeMode0 ? 'hidden' : ''}">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">일정 제목 *</label>
+                <input ${placeMode0 ? '' : 'required'} name="title" value="${item ? escapeHtml(item.title) : ''}" class="w-full h-10 border border-slate-200 rounded-lg px-3 text-sm" />
+              </div>
+              ${isAuto ? '' : `<div id="sch-place-wrap" class="${placeMode0 ? '' : 'hidden'}">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">출장지·외근지 *</label>
+                <input ${placeMode0 ? 'required' : ''} name="place" value="${escapeHtml(place0)}" placeholder="예: 오창 고객사, UC1" class="w-full h-10 border border-slate-200 rounded-lg px-3 text-sm" />
+                <p class="mt-1 text-[11px] text-slate-500">제목은 자동으로: <b id="sch-title-preview" class="text-indigo-700"></b></p>
+              </div>`}
+            </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">날짜 (시작)</label>
+              <input type="date" required name="date" value="${startDate}" onchange="schDateChanged(); schTimeAuto(this.form)" ${isAuto ? 'readonly title="팀원 상태에서 바꾸세요"' : ''} class="w-full h-10 border border-slate-200 rounded-lg px-3 text-sm ${isAuto ? 'bg-slate-100 text-slate-500' : ''}" />
+            </div>
+            <div id="sch-end-wrap" class="${category0 === '외근' ? 'hidden' : ''}">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">종료일 (여러 날일 때)</label>
+              <input type="date" name="endDate" onchange="schTimeAuto(this.form)" value="${item ? escapeHtml(item.endDate || '') : ''}" ${isAuto ? 'readonly title="팀원 상태에서 바꾸세요"' : ''} class="w-full h-10 border border-slate-200 rounded-lg px-3 text-sm ${isAuto ? 'bg-slate-100 text-slate-500' : ''}" />
+            </div>
           </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">시간</label>
+              ${renderSchTimePicker(item ? item.time : schDefaultTime(startDate, ''), !!item)}
+            </div>
+          </div>
+          <div class="space-y-3">
           ${isAuto ? '' : `
           <div id="sch-members-wrap" class="${isHoliday ? 'hidden' : ''}">
             <label class="block text-xs font-semibold text-slate-600 mb-1.5">팀원 <span class="font-normal text-slate-400">(국내출장·해외출장·외근·휴가 일정은 그날 고른 팀원의 상태로 표시)</span></label>
             <div class="flex flex-wrap gap-1.5">
-              ${workMembers(attendees).map(mm => `<label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-xs cursor-pointer hover:bg-slate-50"><input type="checkbox" name="attendeeIds" value="${mm.id}" ${attendees.includes(mm.id) ? 'checked' : ''} class="rounded text-indigo-600" /><span>${escapeHtml(mm.name)}</span></label>`).join('')}
+              ${workMembers(attendees).map(mm => `<label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs cursor-pointer hover:bg-slate-50 has-[:checked]:bg-indigo-50 has-[:checked]:border-indigo-300 has-[:checked]:text-indigo-800"><input type="checkbox" name="attendeeIds" value="${mm.id}" ${attendees.includes(mm.id) ? 'checked' : ''} class="rounded text-indigo-600" /><span>${escapeHtml(mm.name)}</span></label>`).join('')}
             </div>
           </div>`}
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">설명 / 메모</label>
+            <textarea name="description" rows="4" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item ? escapeHtml(item.description) : ''}</textarea>
           </div>
-          <div class="space-y-3">
+          </div>
+          </div>
           <p id="sch-holiday-note" class="${isHoliday ? '' : 'hidden'} text-[11px] text-rose-700 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">휴일로 등록한 날(종료일까지)은 공휴일과 똑같이 달력에 빨간 날로 나오고, 일보 미작성·연차 계산에서 빠지며, 반복 일정은 그 앞 근무일로 당겨집니다. 제목이 휴일 이름으로 표시됩니다(예: 임시공휴일).</p>
           ${item && item.auto === 'absence' ? '' : `
-          <div id="sch-repeat-wrap" class="${isHoliday ? 'hidden' : ''} p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+          <div id="sch-repeat-wrap" class="${isHoliday ? 'hidden' : ''} px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-2.5">
             <label class="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer">
               <input type="checkbox" id="sch-repeat-on" ${item && item.repeat ? 'checked' : ''} onchange="document.getElementById('sch-repeat-box').classList.toggle('hidden', !this.checked)" class="rounded text-indigo-600" />
-              반복
+              반복 <span class="font-normal text-xs text-slate-400">(매주·격주·매월 …)</span>
             </label>
-            <div id="sch-repeat-box" class="${item && item.repeat ? '' : 'hidden'} grid grid-cols-2 gap-3">
+            <div id="sch-repeat-box" class="${item && item.repeat ? '' : 'hidden'} grid grid-cols-1 sm:grid-cols-[11rem_11rem_minmax(0,1fr)] gap-x-4 gap-y-2.5 items-start">
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">반복 주기</label>
-                <select name="repeat" onchange="schRepeatSummary()" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
+                <select name="repeat" onchange="schRepeatSummary()" class="w-full h-10 border border-slate-200 rounded-lg px-3 text-sm bg-white">
                   ${REPEAT_OPTIONS.filter(o => o.v).map(o => `<option value="${o.v}" ${(item && item.repeat ? item.repeat : 'weekly') === o.v ? 'selected' : ''}>${o.label}</option>`).join('')}
                 </select>
               </div>
               <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">반복 종료일 (비우면 계속)</label>
-                <input type="date" name="repeatUntil" value="${item ? escapeHtml(item.repeatUntil || '') : ''}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white" />
+                <input type="date" name="repeatUntil" value="${item ? escapeHtml(item.repeatUntil || '') : ''}" class="w-full h-10 border border-slate-200 rounded-lg px-3 text-sm bg-white" />
               </div>
-              <div id="sch-dow-box" class="col-span-2 ${!item || !item.repeat || item.repeat === 'weekly' || item.repeat === 'biweekly' ? '' : 'hidden'}">
+              <div id="sch-dow-box" class="${!item || !item.repeat || item.repeat === 'weekly' || item.repeat === 'biweekly' ? '' : 'hidden'}">
                 <label class="block text-xs font-semibold text-slate-600 mb-1">반복 요일 (여러 개 선택 가능)</label>
                 <div id="sch-dow-row" class="flex flex-wrap gap-1.5" ${item && item.repeatDays && item.repeatDays.length ? 'data-touched="1"' : ''}>
                   ${DOW_ORDER.map(n => `<button type="button" data-dow="${n}" aria-pressed="${pickedDays.includes(n)}" onclick="schToggleDow(${n})" class="w-9 h-9 rounded-lg text-sm">${'일월화수목금토'[n]}</button>`).join('')}
                 </div>
               </div>
-              <p id="sch-repeat-summary" class="col-span-2 text-xs font-semibold text-indigo-600"></p>
-              <label class="col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                <input type="checkbox" name="holidayShift" ${!item || item.holidayShift !== false ? 'checked' : ''} class="rounded text-indigo-600" />
-                공휴일·휴일에 걸리면 앞 근무일로 당기기
-              </label>
-              <label class="col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer -mt-1">
-                <input type="checkbox" name="weekendShift" ${item && item.weekendShift ? 'checked' : ''} class="rounded text-indigo-600" />
-                주말에 걸리면 앞 금요일로 당기기 <span class="font-normal text-slate-400">(마감일 등)</span>
-              </label>
-              <p class="col-span-2 text-[11px] text-slate-400">매주·격주는 고른 요일마다, 매월은 시작 날짜의 날짜(일)마다, 매월 마지막 날은 그 달의 말일(28~31일)마다 반복합니다. 반복 일정은 하루짜리로 저장되고, 종료일(여러 날) 칸은 쓰지 않습니다.</p>
+              <p id="sch-repeat-summary" class="sm:col-span-3 text-xs font-semibold text-indigo-600"></p>
+              <div class="sm:col-span-3 flex flex-wrap gap-x-6 gap-y-1">
+                <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" name="holidayShift" ${!item || item.holidayShift !== false ? 'checked' : ''} class="rounded text-indigo-600" />
+                  공휴일·휴일에 걸리면 앞 근무일로 당기기
+                </label>
+                <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" name="weekendShift" ${item && item.weekendShift ? 'checked' : ''} class="rounded text-indigo-600" />
+                  주말에 걸리면 앞 금요일로 당기기 <span class="font-normal text-slate-400">(마감일 등)</span>
+                </label>
+              </div>
+              <p class="sm:col-span-3 text-[11px] text-slate-400">매주·격주는 고른 요일마다, 매월은 시작 날짜의 날짜(일)마다, 매월 마지막 날은 그 달의 말일(28~31일)마다 반복합니다. 반복 일정은 하루짜리로 저장되고, 종료일(여러 날) 칸은 쓰지 않습니다.</p>
             </div>
           </div>`}
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">설명 / 메모</label>
-            <textarea name="description" rows="3" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item ? escapeHtml(item.description) : ''}</textarea>
-          </div>
-          </div>
-          </div>
-          <div class="flex items-center justify-between pt-2">
+          <div class="flex items-center justify-between pt-3 border-t border-slate-100">
             ${item && canDeleteShared('schedules', item) ? `<button type="button" onclick="deleteItem('schedules', '${item.id}', true)" class="px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">삭제</button>` : '<div></div>'}
             <div class="flex gap-2">
               <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
