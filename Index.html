@@ -2721,7 +2721,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261208-101839';
+    const APP_VERSION = '20261208-103000';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5260,19 +5260,33 @@ ${view === 'month' ? `
       return `<span class="inline-flex items-center gap-1 font-bold ${small ? 'text-xs' : 'text-sm'}"><span class="${col} font-semibold">${'일월화수목금토'[dow]}</span>${num}</span>${hol ? `<span class="block text-[10px] font-semibold text-rose-500 truncate">${escapeHtml(hol)}</span>` : ''}`;
     }
     function renderScheduleWeek(wk) {
-      return `<div class="grid grid-cols-7 gap-1 sm:gap-1.5 pt-1">
+      // 날짜가 세로(한 줄에 하루). 일정이 많은 날만 줄이 길어짐
+      return `<div class="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden">
         ${wk.map(d => {
           const dow = parseYmd(d).getDay(), red = dow === 0 || !!holidayName(d);
-          const bg = red ? 'bg-rose-50/50' : dow === 6 ? 'bg-blue-50/50' : 'bg-white';
+          const bg = d === state.selectedDate ? 'bg-indigo-50/60' : red ? 'bg-rose-50/40' : dow === 6 ? 'bg-blue-50/40' : 'bg-white';
           const evts = schDayEvents(d);
-          return `<div onclick="selectCalendarDate('${d}')" class="min-h-[24rem] rounded-xl border p-1.5 flex flex-col gap-1 cursor-pointer ${d === state.selectedDate ? 'border-indigo-500 ring-1 ring-indigo-500 bg-indigo-50/40' : 'border-slate-100 hover:border-slate-300 ' + bg}">
-            <div class="px-1 pb-1 border-b border-slate-100">${schDayHead(d)}</div>
-            ${evts.map(e => {
-              const tm = schShortTime(e), multi = !e.repeat && scheduleEnd(e) > e.date;
-              return `<div onclick="event.stopPropagation(); openScheduleModal('${e.id}')" title="${escapeHtml(e.title)}" class="text-[11px] leading-snug px-1.5 py-1 rounded-md hover:ring-1 hover:ring-indigo-300 ${e.repeat ? 'bg-slate-50 text-slate-500' : calEventKind(e).chip}">
-                ${tm ? `<span class="block font-bold tabular-nums opacity-70">${escapeHtml(tm)}</span>` : ''}<span class="line-clamp-2 font-medium">${e.repeat ? '🔁 ' : ''}${escapeHtml(e.title)}</span>${multi ? `<span class="block text-[10px] opacity-70">${mdLabel(e.date)} ~ ${mdLabel(scheduleEnd(e))}</span>` : ''}
-              </div>`;
-            }).join('') || '<p class="text-[10px] text-slate-300 text-center pt-2">없음</p>'}
+          return `<div onclick="selectCalendarDate('${d}')" class="grid grid-cols-[5.5rem_minmax(0,1fr)] cursor-pointer hover:bg-slate-50/80 ${bg}">
+            <div class="px-3 py-2.5 border-r border-slate-100 ${d === state.selectedDate ? 'border-l-4 border-l-indigo-500' : ''}">${schDayHead(d)}</div>
+            <div class="py-1.5 pr-1 min-h-[2.75rem] flex flex-col justify-center gap-1">
+              ${(() => {
+                const AWAY = ['국내출장', '해외출장', '외근', LEAVE_CATEGORY];
+                const kind = { '국내출장': '국내', '해외출장': '해외', '외근': '외근', [LEAVE_CATEGORY]: '휴가' };
+                const away = evts.filter(e => AWAY.includes(e.category)), rest = evts.filter(e => !AWAY.includes(e.category));
+                const who = e => (e.attendeeIds || []).map(id => getMember(id).name).filter(Boolean).join('·') || e.title;
+                const chips = away.length ? `<div class="flex flex-wrap gap-1 px-2">${away.map(e => `<span onclick="event.stopPropagation(); openScheduleModal('${e.id}')" title="${escapeHtml(e.title)}${scheduleEnd(e) > e.date ? ` (${mdLabel(e.date)} ~ ${mdLabel(scheduleEnd(e))})` : ''}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] cursor-pointer hover:ring-1 hover:ring-indigo-300 ${calEventKind(e).chip}"><b>${kind[e.category]}</b>${escapeHtml(who(e))}</span>`).join('')}</div>` : '';
+                const rows = rest.map(e => {
+                  const tm = schShortTime(e), multi = !e.repeat && scheduleEnd(e) > e.date;
+                  return `<div onclick="event.stopPropagation(); openScheduleModal('${e.id}')" title="${escapeHtml(e.title)}" class="grid grid-cols-[3.25rem_4.5rem_minmax(0,1fr)_auto] items-center gap-2 px-2 py-1 rounded-md cursor-pointer hover:bg-indigo-50/70 text-xs">
+                    <span class="tabular-nums font-bold text-slate-600">${escapeHtml(tm)}</span>
+                    <span class="inline-flex justify-center px-1.5 py-0.5 rounded text-[10px] font-semibold ${e.repeat ? 'bg-slate-100 text-slate-500' : calEventKind(e).chip}">${escapeHtml(e.category)}</span>
+                    <span class="truncate font-medium text-slate-800">${e.repeat ? '🔁 ' : ''}${escapeHtml(e.title)}</span>
+                    <span class="text-[10px] text-slate-400 whitespace-nowrap">${multi ? `${mdLabel(e.date)} ~ ${mdLabel(scheduleEnd(e))}` : ''}</span>
+                  </div>`;
+                }).join('');
+                return chips + rows || '<span class="px-2 text-xs text-slate-300">없음</span>';
+              })()}
+            </div>
           </div>`;
         }).join('')}
       </div>`;
