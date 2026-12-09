@@ -2795,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-151025';
+    const APP_VERSION = '20261209-182253';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4910,7 +4910,7 @@
     function memberLeaveDays(m) {
       const y = TODAY.slice(0, 4);
       const n = leaveDaysIn(m.id, `${y}-01-01`, `${y}-12-31`);
-      return n ? (Number.isInteger(n) ? n : n.toFixed(1)) : 0;
+      return n ? fmtLeaveNum(n) : 0;
     }
 
     function renderMembers() {
@@ -8074,6 +8074,7 @@ ${view === 'month' ? `
       });
       form.elements.namedItem('time').value = all ? '종일' : (s === null || e === null) ? '' : !s ? `~${e}` : !e ? s : `${s} - ${e}`;
       if (touched) box.dataset.touched = '1';
+      schLeavePaint(form);
     }
     function schTimeAuto(form) {
       const box = document.getElementById('sch-time');
@@ -8083,7 +8084,64 @@ ${view === 'month' ? `
       if (v !== '종일') { schTimePut('s', '09:00'); schTimePut('e', '18:00'); }
       schTimeSet(form, false);
     }
+    // --- 휴가 종류: 고르면 시간이 자동으로 (연차 계산은 leaveAmount에서 시간·제목·메모를 같이 봄)
+    const LEAVE_KINDS = [
+      { k: 'full', label: '종일', time: '09:00 - 18:00' },
+      { k: 'am', label: '오전 반차', time: '09:00 - 13:00' },
+      { k: 'pm', label: '오후 반차', time: '13:00 - 18:00' },
+      { k: 'amq', label: '오전 반반차', time: '09:00 - 11:00' },
+      { k: 'pmq', label: '오후 반반차', time: '16:00 - 18:00' }
+    ];
+    function leaveKindOfTime(t) {
+      const v = String(t || '').trim();
+      if (!v || v === '종일') return 'full';
+      const x = LEAVE_KINDS.find(o => o.time === v);
+      return x ? x.k : '';
+    }
+    function renderLeaveKinds(time, show) {
+      const cur = leaveKindOfTime(time);
+      return `<div id="sch-leave-kinds" class="${show ? '' : 'hidden'} mb-1.5 flex flex-wrap gap-1.5">${LEAVE_KINDS.map(o =>
+        `<button type="button" data-leave="${o.k}" onclick="schLeavePick(this.form, '${o.k}')" title="${o.time.replace(' - ', '~')}" class="px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${o.k === cur ? 'bg-pink-50 border-pink-300 text-pink-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">${o.label}</button>`).join('')}</div>`;
+    }
+    function schLeavePaint(form) {
+      const box = document.getElementById('sch-leave-kinds');
+      if (!box || !form) return;
+      const cur = leaveKindOfTime(form.elements.namedItem('time').value);
+      box.querySelectorAll('[data-leave]').forEach(b => {
+        const on = b.dataset.leave === cur;
+        b.className = `px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${on ? 'bg-pink-50 border-pink-300 text-pink-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`;
+      });
+    }
+    function schLeavePick(form, k) {
+      const o = LEAVE_KINDS.find(x => x.k === k);
+      if (!o || !form) return;
+      const [s, e] = o.time.split(' - ');
+      schTimeQ('all').checked = false;
+      schTimePut('s', s); schTimePut('e', e);
+      schTimeSet(form, true);
+      const t = form.elements.namedItem('title');
+      if (t && (!t.value.trim() || ['연차', '휴가', ...LEAVE_KINDS.map(x => x.label)].includes(t.value.trim()))) t.value = k === 'full' ? '연차' : o.label;
+      schLeavePaint(form);
+    }
+    // 휴가 하루치: 시간(쉬는 시간, 점심 12~13시 빼고)과 제목·메모의 '반차/반반차' 중 작은 쪽
+    function leaveAmount(s) {
+      const text = `${s.title || ''} ${s.description || ''}`;
+      const byText = /반반차/.test(text) ? 0.25 : /반차/.test(text) ? 0.5 : 1;
+      const m = String(s.time || '').match(/^(\d{1,2}):(\d{2})\s*[-~]\s*(\d{1,2}):(\d{2})$/);
+      let byTime = 1;
+      if (m) {
+        const a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4];
+        const lunch = Math.max(0, Math.min(b, 780) - Math.max(a, 720));
+        const h = (b - a - lunch) / 60;
+        byTime = h <= 0 ? 1 : h >= 6 ? 1 : h >= 3 ? 0.5 : 0.25;
+      }
+      return Math.min(byText, byTime);
+    }
+    const fmtLeaveNum = n => +Number(n || 0).toFixed(2); // 0.25, 1.75, 2 처럼
+
     function schCategoryChanged(sel) {
+      const lk = document.getElementById('sch-leave-kinds');
+      if (lk) lk.classList.toggle('hidden', sel.value !== LEAVE_CATEGORY);
       const holiday = sel.value === HOLIDAY_CATEGORY;
       const note = document.getElementById('sch-holiday-note');
       if (note) note.classList.toggle('hidden', !holiday);
@@ -8146,6 +8204,7 @@ ${view === 'month' ? `
           </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">시간</label>
+              ${renderLeaveKinds(item ? item.time : schDefaultTime(startDate, ''), category0 === LEAVE_CATEGORY)}
               ${renderSchTimePicker(item ? item.time : schDefaultTime(startDate, ''), !!item)}
             </div>
           </div>
@@ -9371,7 +9430,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
 
     // =========================================================================
-    // 6-1. 연차 사용 합계 (휴가/부재 일정에서 계산: 주말·공휴일 빼고, 제목에 '반차'면 0.5일)
+    // 6-1. 연차 사용 합계 (휴가/부재 일정에서 계산: 주말·공휴일 빼고, 시간·제목·메모로 반차 0.5일·반반차 0.25일)
     // =========================================================================
     function isWorkday(d) {
       const dow = parseYmd(d).getDay();
@@ -9382,7 +9441,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       state.schedules
         .filter(s => s.category === '휴가/부재' && (s.attendeeIds || []).includes(memberId) && s.date <= to && scheduleEnd(s) >= from)
         .forEach(s => {
-          const amount = /반차/.test(s.title) ? 0.5 : 1;
+          const amount = leaveAmount(s);
           const end = scheduleEnd(s) > to ? to : scheduleEnd(s);
           for (let d = s.date < from ? from : s.date; d <= end; d = addDays(d, 1)) {
             if (isWorkday(d) && scheduleOn(s, d)) days.set(d, Math.max(days.get(d) || 0, amount));
@@ -9394,7 +9453,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const [y, m] = ym.split('-').map(Number);
       return [`${ym}-01`, `${ym}-${pad2(new Date(y, m, 0).getDate())}`];
     }
-    const fmtDays = n => (n ? (Number.isInteger(n) ? n : n.toFixed(1)) + '일' : '-');
+    const fmtDays = n => (n ? fmtLeaveNum(n) + '일' : '-');
 
     function openLeaveModal(year) {
       year = Number(year) || parseYmd(TODAY).getFullYear();
@@ -9422,14 +9481,14 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <tbody>${rows.map(r => `
                 <tr class="border-t border-slate-100">
                   <td class="px-2 py-1.5 font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(r.m.name)} <span class="text-slate-400 font-normal">${escapeHtml(r.m.role)}</span></td>
-                  ${r.months.map(v => `<td class="px-1 py-1.5 text-center tabular-nums ${v ? 'text-slate-800' : 'text-slate-300'}">${v ? (Number.isInteger(v) ? v : v.toFixed(1)) : '·'}</td>`).join('')}
-                  <td class="px-2 py-1.5 text-center font-bold text-indigo-700 tabular-nums">${r.total ? (Number.isInteger(r.total) ? r.total : r.total.toFixed(1)) : '0'}</td>
+                  ${r.months.map(v => `<td class="px-1 py-1.5 text-center tabular-nums ${v ? 'text-slate-800' : 'text-slate-300'}">${v ? fmtLeaveNum(v) : '·'}</td>`).join('')}
+                  <td class="px-2 py-1.5 text-center font-bold text-indigo-700 tabular-nums">${r.total ? fmtLeaveNum(r.total) : '0'}</td>
                 </tr>`).join('')}
               </tbody>
             </table>
           </div>
           <ul class="text-[11px] text-slate-400 space-y-0.5 list-disc pl-4">
-            <li>팀원 상태의 '휴가'와 일정 관리의 '휴가/부재' 일정을 모아 셉니다. 주말·공휴일은 빼고, 제목에 '반차'가 있으면 0.5일로 셉니다.</li>
+            <li>팀원 상태의 '휴가'와 일정 관리의 '휴가/부재' 일정을 모아 셉니다. 주말·공휴일은 빼고, 반차는 0.5일, 반반차는 0.25일로 셉니다. 일정 시간(점심 12~13시 제외)으로 보고, 제목·메모에 '반차'·'반반차'가 있으면 그것도 봐서 더 작은 쪽으로 셉니다.</li>
             <li>휴가를 상태나 일정에 넣지 않으면 숫자에 들어가지 않습니다.</li>
           </ul>
         </div>`);
