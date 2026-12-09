@@ -492,19 +492,27 @@
     function ymd(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
     function parseYmd(s) { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); }
     function addDays(s, n) { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); }
+    // 주차: code는 시트에 저장하는 열쇠(그 주 월요일이 속한 달 기준, 예전 그대로 · Code.gs weekCode_와 같음).
+    // 화면에 보이는 주차·달(label · ym · n)은 목요일 기준(ISO): 그 주 목요일이 속한 달, 그 달 첫 목요일이 든 주가 1주차
     function getWeekInfo(dateStr) {
       const d = parseYmd(dateStr);
       const mon = new Date(d);
       mon.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      const thu = new Date(mon);
+      thu.setDate(mon.getDate() + 3);
       const fri = new Date(mon);
       fri.setDate(mon.getDate() + 4);
-      const n = Math.ceil(mon.getDate() / 7);
-      const y = mon.getFullYear();
-      const m = mon.getMonth() + 1;
+      const ty = thu.getFullYear(), tm = thu.getMonth() + 1, n = Math.ceil(thu.getDate() / 7);
       return {
-        code: `${y}-${pad2(m)}-W${n}`,
-        label: `${y}년 ${m}월 ${n}주차 (${m}/${mon.getDate()}~${fri.getMonth() + 1}/${fri.getDate()})`
+        code: `${mon.getFullYear()}-${pad2(mon.getMonth() + 1)}-W${Math.ceil(mon.getDate() / 7)}`,
+        ym: `${ty}-${pad2(tm)}`, n, dcode: `${ty}-${pad2(tm)}-W${n}`,
+        label: `${ty}년 ${tm}월 ${n}주차 (${mon.getMonth() + 1}/${mon.getDate()}~${fri.getMonth() + 1}/${fri.getDate()})`
       };
+    }
+    // 저장된 주차 열쇠 → 지금 기준 주차 이름 (예전에 저장된 weekLabel 대신)
+    function weekLabelOf(code, fallback) {
+      const mon = weekMondayFromCode(code);
+      return mon ? getWeekInfo(mon).label : (fallback || code || '');
     }
     function formatHeaderDate(s) {
       const d = parseYmd(s);
@@ -2787,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-085514';
+    const APP_VERSION = '20261209-095848';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3802,7 +3810,13 @@
           : m.tripReturn ? `${m.tripReturn === TODAY ? '오늘' : shortDateWithDay(m.tripReturn)}${m.tripReturnTime ? ' ' + m.tripReturnTime : ''} 복귀` : '복귀일 미정';
         return `<div onclick="openMemberModal('${m.id}')" style="word-break:keep-all" class="cursor-pointer hover:text-indigo-700"><span class="font-semibold text-slate-800 whitespace-nowrap">${escapeHtml(m.name)}</span> <span class="text-xs text-slate-500">(${escapeHtml(m.tripPlace || '행선지 미입력')}${ret ? ', ' + escapeHtml(ret) : ''})</span></div>`;
       };
-      const statusRows = ['외근', '국내 출장 중', '해외 출장 중', '휴가', '본사'].map(st => ({ st, list: workMembers().filter(m => statusToday(m) === st) })).filter(r => r.list.length);
+      // 출장·외근은 복귀가 빠른 사람부터 (일정 끝나는 날 기준, 같으면 직급순)
+      const returnKey = m0 => memberView(m0).tripReturn || '9999';
+      const statusRows = ['휴가', '외근', '국내 출장 중', '해외 출장 중', '본사'].map(st => {
+        const list = workMembers().filter(m => statusToday(m) === st);
+        if (AWAY_STATUSES.includes(st)) list.sort((a, b) => returnKey(a).localeCompare(returnKey(b)));
+        return { st, list };
+      }).filter(r => r.list.length);
       const statusHtml = statusRows.map(r => `
           <div class="flex items-start gap-2"><span class="px-2 py-0.5 rounded-full ${r.list.length ? STATUS_STYLE[r.st] : 'bg-slate-100 text-slate-400'} font-semibold w-24 text-center shrink-0 whitespace-nowrap">${statusShort(r.st)} ${r.list.length}</span><div style="word-break:keep-all" class="min-w-0 flex-1 pt-0.5 ${r.list.length ? 'text-slate-700' : 'text-slate-300'}">${!r.list.length ? '-' : AWAY_STATUSES.includes(r.st) ? `<div class="space-y-1">${r.list.map(awayLine).join('')}</div>` : r.list.map(m => `<span class="${r.st === '본사' ? 'text-slate-500' : 'font-semibold text-slate-800'}">${escapeHtml(m.name)}</span>`).join(', ')}</div></div>
         `).join('');
@@ -4997,7 +5011,7 @@
               <option value="전체" ${state.weeklyFilterWeek === '전체' ? 'selected' : ''}>전체 주차</option>
               ${weeks.map(wk => {
                 const found = state.weeklyReports.find(r => r.week === wk);
-                const label = found ? found.weekLabel : (wk === CURRENT_WEEK.code ? CURRENT_WEEK.label : wk);
+                const label = weekLabelOf(wk, found ? found.weekLabel : '');
                 return `<option value="${escapeHtml(wk)}" ${state.weeklyFilterWeek === wk ? 'selected' : ''}>${escapeHtml(label)}</option>`;
               }).join('')}
             </select>
@@ -5030,7 +5044,7 @@
                     <div>
                       <div class="flex items-center gap-2">
                         <span class="text-sm font-bold text-slate-900">${escapeHtml(author.name)}${authOn() && r.authorId === myMemberId() ? ' <span class="text-[10px] font-bold text-indigo-600">(나)</span>' : ''}</span>
-                        ${state.weeklyFilterWeek === '전체' ? `<span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold">${escapeHtml(r.weekLabel)}</span>` : ''}
+                        ${state.weeklyFilterWeek === '전체' ? `<span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold">${escapeHtml(weekLabelOf(r.week, r.weekLabel))}</span>` : ''}
                       </div>
                       ${proj ? `<p class="text-xs text-slate-500 mt-0.5">관련 프로젝트: ${escapeHtml(proj.title)}</p>` : ''}
                     </div>
@@ -6815,7 +6829,7 @@ ${view === 'month' ? `
           <div>
             ${sec('file-text', `주간보고 (이 프로젝트 선택) ${reports.length ? '최근 ' + reports.length + '건' : ''}`)}
             <div class="space-y-1.5">
-              ${reports.map(w => `<div class="text-xs p-2 rounded-lg border border-slate-100"><p class="text-[11px] text-slate-500"><b class="text-slate-700">${escapeHtml(getMember(w.authorId).name)}</b> · ${escapeHtml(w.weekLabel || w.week)}</p><div class="text-slate-700 whitespace-pre-wrap line-clamp-3 mt-0.5">${richTextPreview(w.completed || '-')}</div></div>`).join('') || '<p class="text-xs text-slate-400">이 프로젝트를 고른 주간보고가 없습니다.</p>'}
+              ${reports.map(w => `<div class="text-xs p-2 rounded-lg border border-slate-100"><p class="text-[11px] text-slate-500"><b class="text-slate-700">${escapeHtml(getMember(w.authorId).name)}</b> · ${escapeHtml(weekLabelOf(w.week, w.weekLabel))}</p><div class="text-slate-700 whitespace-pre-wrap line-clamp-3 mt-0.5">${richTextPreview(w.completed || '-')}</div></div>`).join('') || '<p class="text-xs text-slate-400">이 프로젝트를 고른 주간보고가 없습니다.</p>'}
             </div>
           </div>
 
@@ -7448,7 +7462,7 @@ ${view === 'month' ? `
               <input type="date" value="${item ? (weekMondayFromCode(item.week) || '') : TODAY}" onchange="fillWeekFields(this)" title="해당 주의 아무 날짜를 고르면 주차가 바뀝니다" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
               <input type="hidden" name="week" value="${item ? escapeHtml(item.week) : CURRENT_WEEK.code}" />
               <input type="hidden" name="weekLabel" value="${item ? escapeHtml(item.weekLabel) : CURRENT_WEEK.label}" />
-              <p data-week-label class="mt-1 text-[11px] font-semibold text-indigo-700">${escapeHtml(item ? item.weekLabel : CURRENT_WEEK.label)}</p>
+              <p data-week-label class="mt-1 text-[11px] font-semibold text-indigo-700">${escapeHtml(item ? weekLabelOf(item.week, item.weekLabel) : CURRENT_WEEK.label)}</p>
             </div>
           </div>
           <div>
@@ -9289,13 +9303,13 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       state.weeklyMonth = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
       renderAll();
     }
-    // 그 달 주차 (주간보고 주차 코드는 그 주 월요일이 속한 달 기준)
+    // 그 달 주차 (목요일이 그 달에 든 주 · ISO 기준)
     function weeksOfMonth(ym) {
       const [from, to] = monthRange(ym);
       const out = [];
       for (let d = addDays(from, -6); d <= to; d = addDays(d, 1)) {
         const info = getWeekInfo(d);
-        if (info.code.startsWith(ym + '-W') && !out.some(w => w.code === info.code)) out.push(info);
+        if (info.ym === ym && !out.some(w => w.code === info.code)) out.push(info);
       }
       return out;
     }
@@ -9309,7 +9323,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         ym, from, to, weeks,
         rows: people.map(m => {
           const mine = reports.filter(r => r.authorId === m.id).sort((a, b) => a.week.localeCompare(b.week));
-          const weekNo = code => code.split('-W')[1] + '주차';
+          const weekNo = code => (weekMondayFromCode(code) ? getWeekInfo(weekMondayFromCode(code)).n : code.split('-W')[1]) + '주차';
           const projects = [...new Set(mine.map(r => r.projectId).filter(Boolean))].map(getProject).filter(Boolean);
           const trips = state.tripPlans.filter(p => p.memberId === m.id && p.start <= to && p.end >= from)
             .sort((a, b) => a.start.localeCompare(b.start));
@@ -9361,7 +9375,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           </div>
           <div class="overflow-x-auto">
             <table class="text-xs border-collapse">
-              <thead><tr class="text-slate-500"><th class="pr-3 py-1 text-left font-semibold">주간보고 제출</th>${md.weeks.map(w => `<th class="px-2 py-1 font-semibold whitespace-nowrap" title="${escapeHtml(w.label)}">${w.code.split('-W')[1]}주차</th>`).join('')}<th class="px-2 py-1 font-semibold">출장</th><th class="px-2 py-1 font-semibold">연차</th><th class="px-2 py-1 font-semibold">해결 이슈</th></tr></thead>
+              <thead><tr class="text-slate-500"><th class="pr-3 py-1 text-left font-semibold">주간보고 제출</th>${md.weeks.map(w => `<th class="px-2 py-1 font-semibold whitespace-nowrap" title="${escapeHtml(w.label)}">${w.n}주차</th>`).join('')}<th class="px-2 py-1 font-semibold">출장</th><th class="px-2 py-1 font-semibold">연차</th><th class="px-2 py-1 font-semibold">해결 이슈</th></tr></thead>
               <tbody>${md.rows.map(r => `
                 <tr class="border-t border-slate-100">
                   <td class="pr-3 py-1 font-semibold text-slate-700 whitespace-nowrap">${escapeHtml(r.m.name)}</td>
@@ -9459,7 +9473,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           .sort((a, b) => a.week.localeCompare(b.week) || state.members.findIndex(m => m.id === a.authorId) - state.members.findIndex(m => m.id === b.authorId))
           .forEach(r => {
             const p = getProject(r.projectId);
-            const row = raw.addRow([r.weekLabel, getMember(r.authorId).name, p ? p.title : '', plainText(r.completed), plainText(r.nextPlan), plainText(r.blockers)]);
+            const row = raw.addRow([weekLabelOf(r.week, r.weekLabel), getMember(r.authorId).name, p ? p.title : '', plainText(r.completed), plainText(r.nextPlan), plainText(r.blockers)]);
             row.eachCell({ includeEmpty: true }, c => { c.border = border; c.alignment = wrap; });
           });
         [26, 10, 22, 60, 45, 40].forEach((w, i) => { raw.getColumn(i + 1).width = w; });
@@ -9589,7 +9603,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         const border = { top: thin, left: thin, bottom: thin, right: thin };
         const solid = hex => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: xlsArgb(hex) } });
         const head = c => { c.font = { bold: true }; c.fill = solid('#f1f5f9'); c.border = border; c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; };
-        const labelOf = wk => (state.weeklyReports.find(r => r.week === wk) || {}).weekLabel || (wk === CURRENT_WEEK.code ? CURRENT_WEEK.label : wk);
+        const labelOf = wk => weekLabelOf(wk, (state.weeklyReports.find(r => r.week === wk) || {}).weekLabel);
         const peopleFor = reports => state.members.filter(m => (!onlyMember || m.id === onlyMember) && (!m.reportExempt || reports.some(r => r.authorId === m.id)));
 
         // 여러 주를 내보낼 때: 맨 앞에 제출 현황표
@@ -11989,7 +12003,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         rows.forEach(r => r.misses.forEach(c => list.push({ c, m: r.m })));
         list.sort((a, b) => a.c.localeCompare(b.c) || a.m.name.localeCompare(b.m.name));
         list.forEach(x => {
-          const row = s3.addRow(daily ? [x.c, DOW[parseYmd(x.c).getDay()], x.m.name, x.m.role] : [getWeekInfo(x.c).code, `${x.c} ~ ${addDays(x.c, 4)}`, x.m.name, x.m.role]);
+          const row = s3.addRow(daily ? [x.c, DOW[parseYmd(x.c).getDay()], x.m.name, x.m.role] : [getWeekInfo(x.c).dcode, `${x.c} ~ ${addDays(x.c, 4)}`, x.m.name, x.m.role]);
           row.eachCell(c => { c.border = border; });
         });
         if (!list.length) s3.addRow(['미제출 없음']);
@@ -12014,7 +12028,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     function describeItem(collectionKey, item) {
       if (!item) return '';
       if (collectionKey === 'members') return item.name;
-      if (collectionKey === 'weeklyReports') return `${getMember(item.authorId).name} · ${item.weekLabel}`;
+      if (collectionKey === 'weeklyReports') return `${getMember(item.authorId).name} · ${weekLabelOf(item.week, item.weekLabel)}`;
       if (collectionKey === 'dailyReports') return `${getMember(item.authorId).name} · ${item.date}`;
       if (collectionKey === 'parts') return `${item.name}${item.serial ? ' · ' + item.serial : ''}`;
       if (collectionKey === 'swAssets') return item.name;
@@ -12057,7 +12071,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           const daily = collectionKey === 'dailyReports';
           askConfirm({
             title: `${daily ? '일간' : '주간'}보고 삭제 · 다시 확인`,
-            message: `${getMember(item.authorId).name} · ${daily ? item.date : (item.weekLabel || item.week || item.date || '')} ${daily ? '일간' : '주간'}보고를 정말 지울까요?\n\n지우면 되돌릴 수 없고, ${daily ? "그날은 '일보 미작성'" : "그 주는 '주간보고 미작성'"}으로 바뀝니다.`,
+            message: `${getMember(item.authorId).name} · ${daily ? item.date : (item.week ? weekLabelOf(item.week, item.weekLabel) : (item.weekLabel || item.date || ''))} ${daily ? '일간' : '주간'}보고를 정말 지울까요?\n\n지우면 되돌릴 수 없고, ${daily ? "그날은 '일보 미작성'" : "그 주는 '주간보고 미작성'"}으로 바뀝니다.`,
             confirmLabel: '네, 삭제합니다',
             cancelLabel: '지우지 않음',
             onConfirm: doDelete
@@ -12349,16 +12363,16 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       return out;
     }
     function dayGap(a, b) { return Math.round((parseYmd(b) - parseYmd(a)) / 86400000); } // 두 날짜 사이 일수 (daysBetween 은 양끝 포함이라 따로)
-    // 주간보고 제출률: 월요일이 그 기간에 든 주마다 (제출 / 제출+미제출). 마감(목 12:00) 전·휴가로 쉰 주·합류 전 주는 빼고, 첫 주간보고가 든 주부터
+    // 주간보고 제출률: 목요일이 그 기간에 든 주마다(ISO 주차 기준) (제출 / 제출+미제출). 마감(목 12:00) 전·휴가로 쉰 주·합류 전 주는 빼고, 첫 주간보고가 든 주부터
     function weeklyRateIn(from, to, members) {
       const first = state.weeklyReports.reduce((a, r) => (r.week && (!a || r.week < a) ? r.week : a), '');
       if (!first) return null;
       const firstMon = weekMondayFromCode(first);
       let mon = ymd(weekMonday(parseYmd(from)));
-      if (mon < from) mon = addDays(mon, 7);
+      if (addDays(mon, 3) < from) mon = addDays(mon, 7);
       if (firstMon && mon < firstMon) mon = firstMon;
       let got = 0, miss = 0;
-      for (; mon <= to; mon = addDays(mon, 7)) {
+      for (; addDays(mon, 3) <= to; mon = addDays(mon, 7)) {
         // 마감(목 12:00) 전인 주는 통째로 뺌 (먼저 낸 사람만 '제출'로 잡혀 1/1 = 100%처럼 보이지 않게)
         const due = addDays(mon, WEEKLY_DEADLINE_DOW);
         if (due > TODAY || (due === TODAY && nowHHMM() < WEEKLY_DEADLINE_TIME)) continue;
@@ -12558,7 +12572,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               ${x.r ? bar(x.r.rate, rateColor(x.r.rate)) : '<div class="flex-1"></div>'}
               <span class="w-20 shrink-0 text-right tabular-nums text-slate-700">${x.r ? `${x.r.rate}% <span class="text-slate-400">(${x.r.got}/${x.r.need})</span>` : '-'}</span>
             </div>`).join('')}
-            <details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">팀원별 보기 (월간 · 연간)</summary><div id="mm-weekly" class="mt-2">${metricsMemberHtml('weekly')}</div></details>`, '월요일 기준 주 · 목 12:00 마감 지난 주만 · 휴가로 쉰 주 제외 · 첫 주간보고부터')}
+            <details class="pt-1"><summary class="text-xs font-semibold text-indigo-700 cursor-pointer">팀원별 보기 (월간 · 연간)</summary><div id="mm-weekly" class="mt-2">${metricsMemberHtml('weekly')}</div></details>`, '목요일이 든 달로 주 구분 · 목 12:00 마감 지난 주만 · 휴가로 쉰 주 제외 · 첫 주간보고부터')}
           </div>
           <div class="flex justify-end pt-1"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">닫기</button></div>
         </div>`);
@@ -12633,7 +12647,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       return c.pct >= 120 ? 'bg-rose-500 text-white' : c.pct >= 100 ? 'bg-orange-300 text-orange-950' : c.pct >= 80 ? 'bg-amber-200 text-amber-900' : c.pct >= 50 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-50 text-slate-400';
     }
     const wlNum = n => String(Math.round(n * 100) / 100); // 0.15(외주 보조)까지 보이게
-    const wlWeekNo = mon => getWeekInfo(mon).code.split('-W')[1] + 'W'; // 그 달의 몇째 주 (주간보고 주차와 같음)
+    const wlWeekNo = mon => getWeekInfo(mon).n + 'W'; // 그 달의 몇째 주 (주간보고 주차와 같음 · 목요일 기준)
     const wlPct = c => (c.off ? c.offKind : c.pct + '%');
     function openWorkloadModal(offset) {
       if (!isAdmin()) return;
@@ -12685,7 +12699,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const li = t => `<li class="truncate">${t}</li>`;
       el.className = 'rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs text-slate-700 space-y-1.5';
       el.innerHTML = `
-        <p class="font-bold text-slate-900">${escapeHtml(m.name)} · ${+mon.slice(5, 7)}/${+mon.slice(8)} 주 <span class="font-semibold text-slate-400">(${+mon.slice(5, 7)}월 ${wlWeekNo(mon)})</span> <span class="ml-1 px-1.5 py-0.5 rounded ${workloadColor(c)}">${wlPct(c)}</span>${c.off ? '' : ` <span class="text-slate-500 font-normal">· 할 일 ${wlNum(c.points)} ÷ 기준 ${wlNum(c.base)}</span>`}${c.leave ? ` <span class="text-slate-500 font-normal">· 휴가 ${wlNum(c.leave)}일</span>` : ''}</p>
+        <p class="font-bold text-slate-900">${escapeHtml(m.name)} · ${+mon.slice(5, 7)}/${+mon.slice(8)} 주 <span class="font-semibold text-slate-400">(${+getWeekInfo(mon).ym.slice(5)}월 ${wlWeekNo(mon)})</span> <span class="ml-1 px-1.5 py-0.5 rounded ${workloadColor(c)}">${wlPct(c)}</span>${c.off ? '' : ` <span class="text-slate-500 font-normal">· 할 일 ${wlNum(c.points)} ÷ 기준 ${wlNum(c.base)}</span>`}${c.leave ? ` <span class="text-slate-500 font-normal">· 휴가 ${wlNum(c.leave)}일</span>` : ''}</p>
         <div class="grid grid-cols-1 sm:grid-cols-[3fr_2fr] gap-x-4 gap-y-1.5">
         <div class="min-w-0"><p class="font-semibold text-slate-500">📁 프로젝트 ${c.projs.length}건 <span class="font-normal">(+${wlNum(c.projs.reduce((a, x) => a + x.w, 0))})</span></p>${c.projs.length ? `<ul class="pl-3 list-disc">${c.projs.map(x => li(`${escapeHtml(x.p.title)} <span class="text-slate-400">· ${x.p.outsource ? '<span class="text-teal-700">외주 관리</span> ' : ''}${x.main ? '주업무' : '보조'} +${wlNum(x.w)}${x.phase ? ' · ' + escapeHtml(x.phase) : ''}</span>`)).join('')}</ul>` : ''}</div>
         <div class="min-w-0 space-y-1.5"><div><p class="font-semibold text-slate-500">🐞 그 주에 손댄 이슈 ${c.issues.length}건 <span class="font-normal">(+${wlNum(c.issues.reduce((a, i) => a + (WORKLOAD_ISSUE_W[i.severity] || 0.3), 0))})</span></p>${c.issues.length ? `<ul class="pl-3 list-disc">${c.issues.map(i => li(`[${escapeHtml(i.severity)}] ${escapeHtml(i.title)} <span class="text-slate-400">· ${escapeHtml(i.status)}</span>`)).join('')}</ul>` : ''}</div>
@@ -13211,7 +13225,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const reports = state.weeklyReports.filter(w => state.weeklyFilterWeek === '전체' || w.week === state.weeklyFilterWeek);
       const md = reports.map(r => {
         const author = getMember(r.authorId);
-        return `### [${r.weekLabel}] ${author.name}\n- 금주 완료/진행:\n${r.completed}\n- 차주 계획:\n${r.nextPlan}\n- 이슈/요청: ${r.blockers || '없음'}`;
+        return `### [${weekLabelOf(r.week, r.weekLabel)}] ${author.name}\n- 금주 완료/진행:\n${r.completed}\n- 차주 계획:\n${r.nextPlan}\n- 이슈/요청: ${r.blockers || '없음'}`;
       }).join('\n\n');
       copyTextToClipboard(plainText(md) || '등록된 주간보고가 없습니다.', '주간보고 요약이 클립보드에 복사되었습니다.');
     }
