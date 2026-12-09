@@ -2795,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-182253';
+    const APP_VERSION = '20261209-183609';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3479,7 +3479,7 @@
       const abroadDaily = [];
       const dailyDone = []; // 오늘(해외면 현지 날짜) 낸 사람
       const dailyMissing = reportMembers().filter(m => {
-        if (statusToday(m) === '휴가') return false;
+        if (fullLeaveOn(m)) return false; // 종일 휴가만 뺌 (반차·반반차는 일보 대상)
         const z = memberZone(m);
         if (!z.abroad) { const done = hasDaily(m.id, homeToday()); if (done) dailyDone.push(m); return isWorkday(homeToday()) && !done; } // 주말·공휴일은 미작성 아님
         const date = zoneDate(z.tz), time = zoneHHMM(z.tz), prev = addDays(date, -1);
@@ -3865,7 +3865,7 @@
         </div>`
         + prevDailyHtml(ov.dailyPrev);
 
-      const onLeave = reporters.filter(m => statusToday(m) === '휴가').length;
+      const onLeave = reporters.filter(m => fullLeaveOn(m)).length; // 종일 휴가만 (반차·반반차는 일보 대상)
       const dailyBase = reporters.length - onLeave - ov.dailyWaiting; // 오늘 일보 대상 (휴가·해외 현지 전날 제외)
       const va = isAdmin() ? visaAlerts() : { expiring: [], trips: [], count: 0 }; // 비자 (관리자만)
       const checkTotal = ov.checkCount + va.count;
@@ -3999,7 +3999,7 @@
               <div class="flex items-start gap-x-2 mb-1.5">
                 <p class="flex-1 min-w-0 text-xs font-bold text-slate-700" style="word-break:keep-all" title="오늘 일보 · 마감: 퇴근(${DAILY_DEADLINE}) 전"><i class="inline-block w-2 h-2 rounded-full bg-indigo-500 mr-1 align-middle -mt-0.5"></i>일간${(() => {
                   // 오늘 일보 대상에서 빠진 사람: 휴가 / 해외(현지가 아직 전날이라 어제 일보로 셈)
-                  const leaveNames = reporters.filter(m => statusToday(m) === '휴가').map(m => m.name);
+                  const leaveNames = reporters.filter(m => fullLeaveOn(m)).map(m => m.name);
                   const waitNames = ov.abroadDaily.filter(r => r.behind && !r.done).map(r => r.m.name);
                   const parts = [
                     onLeave && `<span title="휴가: ${escapeHtml(leaveNames.join(', '))}">휴가 ${onLeave}</span>`,
@@ -9436,6 +9436,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const dow = parseYmd(d).getDay();
       return dow !== 0 && dow !== 6 && !holidayName(d);
     }
+    // 그날 종일 휴가인가 (반차·반반차는 아님 → 일보 대상)
+    function fullLeaveOn(m, d = homeToday()) { return !!m && leaveDaysIn(m.id, d, d) >= 1; }
     function leaveDaysIn(memberId, from, to) {
       const days = new Map(); // 날짜별 한 번만 (일정이 겹쳐도 두 번 세지 않음)
       state.schedules
@@ -11952,7 +11954,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         const dayLabel = d => `${d} (${'일월화수목금토'[parseYmd(d).getDay()]})`;
         const peopleFor = reports => state.members.filter(m => (!onlyMember || m.id === onlyMember) && (!m.reportExempt || reports.some(r => r.authorId === m.id)));
         // 그날 휴가였는지 (휴가/부재 일정 기준)
-        const onLeave = (m, d) => leaveDaysIn(m.id, d, d) > 0;
+        const onLeave = (m, d) => leaveDaysIn(m.id, d, d) >= 1; // 종일 휴가만
 
         // 여러 날을 내보낼 때: 맨 앞에 제출 현황표
         if (dates.length > 1) {
@@ -12081,7 +12083,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           }));
           const reps = days.map(d => state.dailyReports.find(r => r.authorId === memberId && r.date === d));
           const parts = reps.map(r => r ? dailyMailParts(r) : { content: '', etc: '' });
-          const fillOf = (d, r) => d > TODAY ? null : r ? (d === TODAY ? '#fce4d6' : '#e2efda') : (!isWorkday(d) || leaveDaysIn(memberId, d, d) > 0) ? '#e7e6e6' : d === TODAY ? '#fce4d6' : null;
+          const fillOf = (d, r) => d > TODAY ? null : r ? (d === TODAY ? '#fce4d6' : '#e2efda') : (!isWorkday(d) || leaveDaysIn(memberId, d, d) >= 1) ? '#e7e6e6' : d === TODAY ? '#fce4d6' : null;
           [['내용', 'content', 150], ['기타', 'etc', 110]].forEach(([label, key, minH]) => {
             const row = ws.addRow([label, ...parts.map(p => p[key])]);
             const lines = Math.max(1, ...parts.map(p => p[key].split('\n').length));
@@ -12159,7 +12161,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (m.reportExempt) return 'exempt';
       if (d > cutoff) return 'wait';
       if (m.joinedAt && d < m.joinedAt) return 'wait'; // 합류하기 전
-      if (leaveDaysIn(m.id, d, d) > 0) return 'leave';
+      if (leaveDaysIn(m.id, d, d) >= 1) return 'leave'; // 종일 휴가만 (반차·반반차는 미제출로 셈)
       return 'miss';
     }
     function weeklyStatusOf(m, mon, done) {
@@ -12717,7 +12719,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         for (let d = start; d <= to; d = addDays(d, 1)) {
           if (!isWorkday(d)) continue;
           if (sent.has(m.id + '|' + d)) { got++; need++; continue; } // 쓴 날은 휴가여도 1/1
-          need += 1 - leaveDaysIn(m.id, d, d);                     // 안 쓴 날: 휴가 하루면 0, 반차면 0.5
+          if (leaveDaysIn(m.id, d, d) < 1) need++;                 // 안 쓴 날: 종일 휴가만 빼고 (반차·반반차는 써야 함)
         }
       });
       return need > 0 ? { need, got, rate: Math.min(100, Math.round(got / need * 100)) } : null;
