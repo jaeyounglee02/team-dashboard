@@ -2795,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-115125';
+    const APP_VERSION = '20261209-115608';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5099,16 +5099,16 @@
       renderAll();
     }
 
-    // 일간보고 등록 시각: 날짜 옆에 'HH:mm' (다른 날 등록했으면 '(M/D HH:mm 등록)', 늦게 냈으면 '늦게 냄' 배지)
+    // 일간보고 등록 시각: 날짜 옆에 'HH:mm' (다른 날 등록했으면 '(M/D HH:mm 등록)', 늦게 냈으면 '지연' 배지)
     function dailyRegTime(d) {
       const t = d.createdAt ? new Date(d.createdAt) : null;
       if (!t || isNaN(t)) return '';
       const sameDay = ymd(t) === d.date;
       const hm = `${pad2(t.getHours())}:${pad2(t.getMinutes())}`;
-      return ` <span class="text-slate-500" title="등록 시각 ${escapeHtml(fmtLogTime(d.createdAt))}">${sameDay ? hm : `(${t.getMonth() + 1}/${t.getDate()} ${hm} 등록)`}</span>${dailyIsLate(d) && (isAdmin() || isMyReport(d)) ? ' <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[10px] align-middle" title="그날이 지나 다음 날 06:00 이후에 등록">늦게 냄</span>' : ''}`;
+      return ` <span class="text-slate-500" title="등록 시각 ${escapeHtml(fmtLogTime(d.createdAt))}">${sameDay ? hm : `(${t.getMonth() + 1}/${t.getDate()} ${hm} 등록)`}</span>${dailyIsLate(d) && (isAdmin() || isMyReport(d)) ? ' <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[10px] align-middle" title="그날이 지나 다음 날 06:00 이후에 등록">지연</span>' : ''}`;
     }
     // 팀 현황 보고 현황: 지난 근무일
-    //  - 관리자: 한 줄 요약(미제출 · 늦게 냄 수), 누르면 이름·등록 시각이 펼쳐짐
+    //  - 관리자: 한 줄 요약(미제출 · 지연 수), 누르면 이름·등록 시각이 펼쳐짐
     //  - 팀원: 다른 사람은 안 보이고, 내가 그날 보고를 안 썼을 때만 '쓰기' 안내
     function prevDailyHtml(p) {
       if (!p || !p.total) return '';
@@ -5120,7 +5120,7 @@
       }
       if (!p.missing.length && !p.late.length) return `<p class="mt-2 text-[11px] font-semibold text-emerald-600">✓ ${when} 모두 제때 제출</p>`;
       const at = r => { const t = new Date(r.createdAt); return `${ymd(t) === TODAY ? '오늘' : `${t.getMonth() + 1}/${t.getDate()}`} ${pad2(t.getHours())}:${pad2(t.getMinutes())}`; };
-      const sum = [p.missing.length && `<span class="text-rose-600 font-semibold">미제출 ${p.missing.length}</span>`, p.late.length && `<span class="text-amber-700 font-semibold">늦게 냄 ${p.late.length}</span>`].filter(Boolean).join(' · ');
+      const sum = [p.missing.length && `<span class="text-rose-600 font-semibold">미제출 ${p.missing.length}</span>`, p.late.length && `<span class="text-amber-700 font-semibold">지연 ${p.late.length}</span>`].filter(Boolean).join(' · ');
       return `
         <details class="mt-2 text-xs group">
           <summary class="flex items-center gap-1.5 cursor-pointer list-none text-slate-500 hover:text-slate-800">
@@ -5129,7 +5129,7 @@
           </summary>
           <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
             ${p.missing.map(m => `<span class="px-1.5 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-semibold whitespace-nowrap">미제출 · ${escapeHtml(m.name)}</span>`).join('')}
-            ${p.late.map(x => `<span class="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-semibold whitespace-nowrap" title="${escapeHtml(fmtLogTime(x.r.createdAt))} 등록">늦게 냄 · ${escapeHtml(x.m.name)} <span class="font-normal text-amber-600">${at(x.r)}</span></span>`).join('')}
+            ${p.late.map(x => `<span class="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 font-semibold whitespace-nowrap" title="${escapeHtml(fmtLogTime(x.r.createdAt))} 등록">지연 · ${escapeHtml(x.m.name)} <span class="font-normal text-amber-600">${at(x.r)}</span></span>`).join('')}
             <button type="button" onclick="state.dailyFilterDate = '${p.date}'; setActiveTab('daily')" class="text-[11px] text-indigo-600 hover:underline whitespace-nowrap">그날 보고 →</button>
           </div>
         </details>`;
