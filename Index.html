@@ -2795,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-150032';
+    const APP_VERSION = '20261209-150541';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5064,7 +5064,7 @@
     });
 
     function renderWeeklyReports() {
-      if (state.weeklyView === 'month' && isAdmin()) return renderMonthlyReport(); // 월간 보기는 관리자만
+      if (state.weeklyView === 'month' && (isAdmin() || myMemberId())) return renderMonthlyReport(); // 월간 보기: 관리자는 전체, 팀원은 본인 것만
       const weeks = Array.from(new Set(state.weeklyReports.map(w => w.week))).sort().reverse();
       if (!weeks.includes(CURRENT_WEEK.code)) weeks.unshift(CURRENT_WEEK.code);
 
@@ -9456,7 +9456,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const weeks = weeksOfMonth(ym);
       const codes = weeks.map(w => w.code);
       const reports = state.weeklyReports.filter(r => codes.includes(r.week));
-      const people = state.members.filter(m => !m.reportExempt || reports.some(r => r.authorId === m.id));
+      const me = myMemberId();
+      const people = state.members.filter(m => (isAdmin() || m.id === me) && (!m.reportExempt || reports.some(r => r.authorId === m.id))); // 관리자가 아니면 나만
       return {
         ym, from, to, weeks,
         rows: people.map(m => {
@@ -9504,7 +9505,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <button type="button" onclick="shiftReportMonth(-1)" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
               <h3 class="text-lg font-bold text-slate-900 tabular-nums">${y}년 ${mo}월 월간 보고</h3>
               <button type="button" onclick="shiftReportMonth(1)" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
-              <span class="text-xs text-slate-500 ml-1">주간보고 낸 사람 <b class="text-slate-800">${submitted} / ${md.rows.length}명</b></span>
+              ${isAdmin() ? `<span class="text-xs text-slate-500 ml-1">주간보고 낸 사람 <b class="text-slate-800">${submitted} / ${md.rows.length}명</b></span>` : '<span class="text-xs text-slate-500 ml-1">내 것만 보입니다</span>'}
             </div>
             <div class="flex gap-2">
               <button type="button" onclick="copyMonthlyMarkdown()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold"><i data-lucide="copy" class="w-3.5 h-3.5"></i>요약 복사</button>
@@ -9551,7 +9552,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
 
     function renderWeeklyViewTabs() {
-      if (!isAdmin()) return ''; // 월간 보기(사람별 연차·출장 모음)는 관리자만
+      if (!isAdmin() && !myMemberId()) return ''; // 월간 보기: 관리자는 전체, 팀원은 본인 것만
       const v = state.weeklyView === 'month' ? 'month' : 'week';
       const btn = (id, label, icon) => `<button type="button" onclick="setWeeklyView('${id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${v === id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${label}</button>`;
       return `<div class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200">${btn('week', '주간 보기', 'list')}${btn('month', '월간 보기', 'calendar-range')}</div>`;
@@ -9607,7 +9608,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         raw.getRow(1).values = ['주차', '이름', '관련 프로젝트', '금주 완료 및 진행', '차주 계획', '이슈 및 지원 요청'];
         raw.getRow(1).eachCell(head);
         const codes = md.weeks.map(w => w.code);
-        state.weeklyReports.filter(r => codes.includes(r.week))
+        const who = new Set(md.rows.map(r => r.m.id)); // 관리자가 아니면 내 것만
+        state.weeklyReports.filter(r => codes.includes(r.week) && who.has(r.authorId))
           .sort((a, b) => a.week.localeCompare(b.week) || state.members.findIndex(m => m.id === a.authorId) - state.members.findIndex(m => m.id === b.authorId))
           .forEach(r => {
             const p = getProject(r.projectId);
@@ -9617,8 +9619,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         [26, 10, 22, 60, 45, 40].forEach((w, i) => { raw.getColumn(i + 1).width = w; });
 
         const buf = await wb.xlsx.writeBuffer();
-        downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `월간보고_${y}-${pad2(mo)}.xlsx`);
-        showToast(`월간보고_${y}-${pad2(mo)}.xlsx 파일을 내려받았습니다.`, 'success');
+        const fname = `월간보고_${y}-${pad2(mo)}${isAdmin() ? '' : '_' + (md.rows[0] ? md.rows[0].m.name : '')}.xlsx`;
+        downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fname);
+        showToast(`${fname} 파일을 내려받았습니다.`, 'success');
       } catch (err) {
         showToast('엑셀 파일을 만들지 못했습니다: ' + err.message, 'error');
       }
