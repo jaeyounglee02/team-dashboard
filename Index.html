@@ -2795,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-115608';
+    const APP_VERSION = '20261209-130500';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3785,21 +3785,16 @@
           </div>`;
       }).join('') : '<p class="text-xs text-slate-400 py-2">오늘 보고된 블로커 없음</p>';
 
-      // 이름만 쉼표로 (출장·외근 중이면 작은 표시). 해외 출장자(현지 시간대를 아는 경우)는 아래에 현지 날짜 기준으로 따로
-      const abroadIds = new Set(ov.abroadDaily.map(r => r.m.id));
-      const homeMissing = ov.dailyMissing.filter(m => !abroadIds.has(m.id));
-      const abroadRow = r => {
-        const md = d => d.slice(5).replace('-', '/');
-        const st = r.done ? `<span class="text-emerald-600 font-semibold">${md(r.date)} 제출 ✓</span>`
-          : r.weekend ? '<span class="text-slate-400">현지 주말</span>'
-          : r.beforeWork ? `<span class="text-slate-500">근무 전 · ${md(r.prev)} ${r.prevDone ? '<span class="text-emerald-600 font-semibold">제출 ✓</span>' : '<span class="text-rose-600 font-semibold">미작성</span>'}</span>`
-          : `<span class="${r.time >= DAILY_DEADLINE ? 'text-rose-600' : 'text-amber-600'} font-semibold">${md(r.date)} ${r.time >= DAILY_DEADLINE ? '미제출' : '작성 전'}</span>`;
-        return `<div class="text-xs min-w-0 flex items-center gap-2"><span class="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 font-semibold whitespace-nowrap shrink-0">${escapeHtml(r.m.name)}</span><span class="min-w-0 flex-1 truncate text-[10px] text-slate-400" title="${escapeHtml(r.where)} 현지 ${r.date} ${r.time}">${escapeHtml(r.where)} · 현지 ${md(r.date)} ${r.time}</span><span class="shrink-0 whitespace-nowrap">${st}</span></div>`;
-      };
-      const missingHtml = (homeMissing.length
-        ? `<p class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700 leading-relaxed">${homeMissing.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}${isAway(m) ? `<span class="ml-1 px-1 py-px rounded ${STATUS_STYLE[statusToday(m)]} text-[10px] font-bold align-middle">${statusShort(statusToday(m))}</span>` : ''}</span>`).join(', ')}</p>`
-        : ov.dailyMissing.length ? '' : '<p class="text-xs text-emerald-600 py-2 font-medium">모두 제출했습니다</p>')
-        + (ov.abroadDaily.length ? `<div class="space-y-1.5 pt-1"><p class="text-[11px] font-semibold text-slate-500 flex items-center gap-1"><i data-lucide="plane" class="w-3 h-3"></i>해외 출장 중 (현지 날짜로 확인)</p>${ov.abroadDaily.map(abroadRow).join('')}</div>` : '')
+      // 미작성자 이름만 쉼표로 (출장·외근 중이면 작은 표시). 해외 출장자는 현지 날짜·시각으로 판단해서
+      // 아직 안 낸 사람만 같은 목록에 (낸 사람·현지 주말·근무 전은 안 보임). 마우스를 올리면 출장지·현지 시각
+      const abroadOf = new Map(ov.abroadDaily.map(r => [r.m.id, r]));
+      const missingHtml = (ov.dailyMissing.length
+        ? `<p class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700 leading-relaxed">${ov.dailyMissing.map(m => {
+            const a = abroadOf.get(m.id);
+            const tip = a ? ` title="${escapeHtml(a.where)} · 현지 ${a.date.slice(5).replace('-', '/')} ${a.time}"` : '';
+            return `<span class="whitespace-nowrap"${tip}>${escapeHtml(m.name)}${isAway(m) ? `<span class="ml-1 px-1 py-px rounded ${STATUS_STYLE[statusToday(m)]} text-[10px] font-bold align-middle">${statusShort(statusToday(m))}</span>` : ''}</span>`;
+          }).join(', ')}</p>`
+        : '<p class="text-xs text-emerald-600 py-2 font-medium">모두 제출했습니다</p>')
         + prevDailyHtml(ov.dailyPrev);
 
       const onLeave = reporters.filter(m => statusToday(m) === '휴가').length;
