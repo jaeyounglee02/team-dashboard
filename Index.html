@@ -2795,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-150541';
+    const APP_VERSION = '20261209-151025';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3997,7 +3997,16 @@
             <div class="flex flex-wrap items-center gap-2"><i data-lucide="file-bar-chart-2" class="w-4 h-4 text-indigo-600"></i><h3 class="text-sm font-bold text-slate-900">보고 현황</h3></div>
             <div>
               <div class="flex items-start gap-x-2 mb-1.5">
-                <p class="flex-1 min-w-0 text-xs font-bold text-slate-700" style="word-break:keep-all" title="마감: 퇴근(${DAILY_DEADLINE}) 전"><i class="inline-block w-2 h-2 rounded-full bg-indigo-500 mr-1 align-middle -mt-0.5"></i>일간 <span class="font-medium text-slate-400">오늘 · ${ov.dailyPastDeadline ? '퇴근 후' : '퇴근 전'}${onLeave ? ` · 휴가 ${onLeave}명 제외` : ''}${ov.dailyWaiting ? ` · <span title="해외 출장자 중 현지가 아직 자정 전이라 어제 일보 차례인 사람 (아래 어제 줄에서 확인)">해외 ${ov.dailyWaiting}명 현지 전날</span>` : ''}</span></p>
+                <p class="flex-1 min-w-0 text-xs font-bold text-slate-700" style="word-break:keep-all" title="오늘 일보 · 마감: 퇴근(${DAILY_DEADLINE}) 전"><i class="inline-block w-2 h-2 rounded-full bg-indigo-500 mr-1 align-middle -mt-0.5"></i>일간${(() => {
+                  // 오늘 일보 대상에서 빠진 사람: 휴가 / 해외(현지가 아직 전날이라 어제 일보로 셈)
+                  const leaveNames = reporters.filter(m => statusToday(m) === '휴가').map(m => m.name);
+                  const waitNames = ov.abroadDaily.filter(r => r.behind && !r.done).map(r => r.m.name);
+                  const parts = [
+                    onLeave && `<span title="휴가: ${escapeHtml(leaveNames.join(', '))}">휴가 ${onLeave}</span>`,
+                    ov.dailyWaiting && `<span title="해외 출장 중, 현지가 아직 자정 전이라 어제 일보로 셈 (아래 어제 줄에서 확인): ${escapeHtml(waitNames.join(', '))}">해외 ${ov.dailyWaiting}</span>`
+                  ].filter(Boolean);
+                  return parts.length ? ` <span class="font-medium text-slate-400">· 제외 (${parts.join(', ')})</span>` : '';
+                })()}</p>
                 <span class="text-xs font-bold ${ov.dailyMissing.length && ov.dailyPastDeadline ? 'text-rose-600' : 'text-slate-700'} whitespace-nowrap">제출 ${ov.dailyDone.length} / ${dailyBase}명</span>
                 <button type="button" onclick="setActiveTab('daily')" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 whitespace-nowrap">일간보고 →</button>
               </div>
