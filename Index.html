@@ -2795,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-145553';
+    const APP_VERSION = '20261209-150032';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5093,8 +5093,8 @@
           </div>
           <div class="flex flex-wrap items-center gap-2">
             ${exportMenuHtml([
-              { icon: 'copy', label: '요약 복사', run: 'copyWeeklyMarkdown()', hint: '고른 주차를 텍스트로' },
-              { icon: 'file-spreadsheet', label: '엑셀로 내보내기', run: 'exportWeeklyExcel()', hint: '고른 주차(전체 주차면 주차마다 한 시트)를 사람별로' },
+              (myMemberId() || isAdmin()) && { icon: 'copy', label: '요약 복사', run: 'copyWeeklyMarkdown()', hint: isAdmin() ? '고른 주차를 텍스트로' : '고른 주차의 내 주간보고를 텍스트로' },
+              (myMemberId() || isAdmin()) && { icon: 'file-spreadsheet', label: isAdmin() ? '엑셀로 내보내기 (팀 전체)' : '엑셀로 내보내기 (내 것)', run: 'exportWeeklyExcel()', hint: isAdmin() ? '고른 주차(전체 주차면 주차마다 한 시트)를 사람별로' : '고른 주차의 내 주간보고 (전체 주차면 주차마다 한 시트)' },
               isAdmin() && { icon: 'table-2', label: '제출 현황 엑셀', run: "openReportStatusModal('weekly')", hint: '기간별 누가 냈는지·미제출 횟수' },
             ])}
             <button type="button" onclick="openWeeklyModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition whitespace-nowrap">
@@ -9729,10 +9729,13 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
 
     // --- 주간보고 엑셀 내보내기: 주차마다 한 시트, 사람별 한 줄 (미제출도 표시) ---
     async function exportWeeklyExcel() {
-      const allWeeks = Array.from(new Set(state.weeklyReports.map(w => w.week))).sort().reverse();
+      const me = myMemberId();
+      if (!isAdmin() && !me) return showToast('내 팀원 정보에 Google 계정이 연결되어 있어야 합니다.', 'error');
+      // 관리자가 아니면 내 주간보고만
+      const allWeeks = Array.from(new Set(state.weeklyReports.filter(w => isAdmin() || w.authorId === me).map(w => w.week))).sort().reverse();
       const weeks = state.weeklyFilterWeek === '전체' ? allWeeks : [state.weeklyFilterWeek];
       if (!weeks.length) return showToast('내보낼 주간보고가 없습니다.', 'info');
-      const onlyMember = state.weeklyFilterMember === '전체' ? '' : state.weeklyFilterMember;
+      const onlyMember = !isAdmin() ? me : state.weeklyFilterMember === '전체' ? '' : state.weeklyFilterMember;
       showToast('엑셀 파일을 만드는 중입니다...', 'info');
       try {
         await loadScriptOnce(EXCELJS_URL);
@@ -13465,7 +13468,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
 
     function copyWeeklyMarkdown() {
-      const reports = state.weeklyReports.filter(w => state.weeklyFilterWeek === '전체' || w.week === state.weeklyFilterWeek);
+      const me = myMemberId();
+      if (!isAdmin() && !me) return showToast('내 팀원 정보에 Google 계정이 연결되어 있어야 합니다.', 'error');
+      const reports = state.weeklyReports.filter(w => (state.weeklyFilterWeek === '전체' || w.week === state.weeklyFilterWeek) && (isAdmin() || w.authorId === me)); // 관리자가 아니면 내 주간보고만
       const md = reports.map(r => {
         const author = getMember(r.authorId);
         return `### [${weekLabelOf(r.week, r.weekLabel)}] ${author.name}\n- 금주 완료/진행:\n${r.completed}\n- 차주 계획:\n${r.nextPlan}\n- 이슈/요청: ${r.blockers || '없음'}`;
