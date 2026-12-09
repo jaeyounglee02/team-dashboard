@@ -2795,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-141832';
+    const APP_VERSION = '20261209-143104';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -2869,10 +2869,10 @@
     function homeToday() { return zoneDate(HOME_TZ); }
     function stateReady() { try { return !!state; } catch (e) { return false; } } // 처음 불러오기 전(state 선언 전)에도 안전하게
     function normPlace(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
-    function memberZone(m) {
+    function memberZone(m, day) { // day: 그날(한국 날짜) 어디 있었는지. 비우면 오늘
       const home = { tz: HOME_TZ, where: '한국', abroad: false };
       if (!m || !stateReady()) return home;
-      const seoul = homeToday();
+      const seoul = day || homeToday();
       const away = scheduleAbsence(m, seoul); // 일정 관리의 해외출장 일정 (한국 날짜 기준)
       if (!away || away.status !== '해외 출장 중') return home;
       const sites = (state.tripSites || []).filter(s => s.timeZone);
@@ -3485,12 +3485,16 @@
         const date = zoneDate(z.tz), time = zoneHHMM(z.tz), prev = addDays(date, -1);
         const dow = parseYmd(date).getDay();
         const row = { m, where: z.where, date, time, done: hasDaily(m.id, date), weekend: dow === 0 || dow === 6, beforeWork: time < '09:00', prev, prevDone: hasDaily(m.id, prev) };
-        row.missing = !row.done && !row.weekend && !row.beforeWork;
-        if (row.done) dailyDone.push(m);
+        // 해외 출장자: 현지가 아직 자정 전(현지 날짜 < 한국 오늘)이면 지금 쓰는 건 '어제' 일보 → 오늘 줄에서 빼고 아래 어제 줄에서 셈
+        // 현지 자정이 지나면(현지 날짜 = 한국 오늘) 오늘 보고가 없을 때 미제출 (현지 새벽·출근 전이어도)
+        row.behind = date < homeToday();
+        row.done = hasDaily(m.id, homeToday());
+        row.missing = !row.behind && isWorkday(homeToday()) && !row.done;
         if (row.done) dailyDone.push(m);
         abroadDaily.push(row);
         return row.missing;
       });
+      const dailyWaiting = abroadDaily.filter(r => r.behind && !r.done).length; // 해외: 현지가 아직 전날이라 오늘 차례가 아닌 사람
       // 지난 근무일 일간보고: 아직 안 낸 사람 + 다음 날 06:00 넘어 늦게 낸 사람 (그날 휴가·합류 전은 뺌)
       const prevDay = prevWorkday(homeToday());
       const prevRows = reportMembers().filter(m => !(m.joinedAt && m.joinedAt > prevDay) && leaveDaysIn(m.id, prevDay, prevDay) < 1)
@@ -3506,7 +3510,7 @@
       const rentDue = partsDueSoon();
       const rentUrgent = rentDue.filter(p => partDueDays(p) <= 3).length;
       const checkCount = dueSoon.length + blockers.length + hotIssues.length + rentUrgent + (dailyLate ? 1 : 0);
-      return { dueSoon, blockers, hotIssues, rentDue, dailyMissing, dailyDone, abroadDaily, dailyPrev, dailyPastDeadline, checkCount };
+      return { dueSoon, blockers, hotIssues, rentDue, dailyMissing, dailyDone, dailyWaiting, abroadDaily, dailyPrev, dailyPastDeadline, checkCount };
     }
 
     // =========================================================================
@@ -3862,6 +3866,7 @@
         + prevDailyHtml(ov.dailyPrev);
 
       const onLeave = reporters.filter(m => statusToday(m) === '휴가').length;
+      const dailyBase = reporters.length - onLeave - ov.dailyWaiting; // 오늘 일보 대상 (휴가·해외 현지 전날 제외)
       const va = isAdmin() ? visaAlerts() : { expiring: [], trips: [], count: 0 }; // 비자 (관리자만)
       const checkTotal = ov.checkCount + va.count;
       // 비어 있는 칸은 칸을 차지하지 않고 머리줄에 ✓로만 (생기면 칸이 다시 나타남, 블로커는 맨 오른쪽 3열). 일간보고는 아래 보고 현황 카드로
@@ -3992,11 +3997,11 @@
             <div class="flex flex-wrap items-center gap-2"><i data-lucide="file-bar-chart-2" class="w-4 h-4 text-indigo-600"></i><h3 class="text-sm font-bold text-slate-900">보고 현황</h3></div>
             <div>
               <div class="flex items-start gap-x-2 mb-1.5">
-                <p class="flex-1 min-w-0 text-xs font-bold text-slate-700" style="word-break:keep-all" title="마감: 퇴근(${DAILY_DEADLINE}) 전"><i class="inline-block w-2 h-2 rounded-full bg-indigo-500 mr-1 align-middle -mt-0.5"></i>일간 <span class="font-medium text-slate-400">오늘 · ${ov.dailyPastDeadline ? '퇴근 후' : '퇴근 전'}${onLeave ? ` · 휴가 ${onLeave}명 제외` : ''}</span></p>
-                <span class="text-xs font-bold ${ov.dailyMissing.length && ov.dailyPastDeadline ? 'text-rose-600' : 'text-slate-700'} whitespace-nowrap">제출 ${ov.dailyDone.length} / ${reporters.length - onLeave}명</span>
+                <p class="flex-1 min-w-0 text-xs font-bold text-slate-700" style="word-break:keep-all" title="마감: 퇴근(${DAILY_DEADLINE}) 전"><i class="inline-block w-2 h-2 rounded-full bg-indigo-500 mr-1 align-middle -mt-0.5"></i>일간 <span class="font-medium text-slate-400">오늘 · ${ov.dailyPastDeadline ? '퇴근 후' : '퇴근 전'}${onLeave ? ` · 휴가 ${onLeave}명 제외` : ''}${ov.dailyWaiting ? ` · <span title="해외 출장자 중 현지가 아직 자정 전이라 어제 일보 차례인 사람 (아래 어제 줄에서 확인)">해외 ${ov.dailyWaiting}명 현지 전날</span>` : ''}</span></p>
+                <span class="text-xs font-bold ${ov.dailyMissing.length && ov.dailyPastDeadline ? 'text-rose-600' : 'text-slate-700'} whitespace-nowrap">제출 ${ov.dailyDone.length} / ${dailyBase}명</span>
                 <button type="button" onclick="setActiveTab('daily')" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 whitespace-nowrap">일간보고 →</button>
               </div>
-              <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-2"><div class="h-full bg-indigo-600 rounded-full" style="width:${reporters.length - onLeave ? Math.min(100, Math.round(ov.dailyDone.length / (reporters.length - onLeave) * 100)) : 0}%"></div></div>
+              <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-2"><div class="h-full bg-indigo-600 rounded-full" style="width:${dailyBase ? Math.min(100, Math.round(ov.dailyDone.length / (dailyBase) * 100)) : 0}%"></div></div>
               ${missingHtml}
             </div>
             <div class="!mt-5 pt-4 border-t border-slate-200">
@@ -5204,9 +5209,10 @@
     function dailyIsLate(d) {
       const t = d && d.createdAt ? new Date(d.createdAt) : null;
       if (!t || isNaN(t) || !DATE_RE.test(d.date || '')) return false;
-      const cut = parseYmd(addDays(d.date, 1));
-      cut.setHours(LATE_NIGHT_UNTIL, 0, 0, 0);
-      return t >= cut;
+      // 쓴 사람이 있던 곳의 시각으로: 해외 출장 중이었으면 현지 다음 날 06:00부터 지연
+      const z = memberZone(getMember(d.authorId), d.date);
+      const ld = zoneDate(z.tz, t), next = addDays(d.date, 1);
+      return ld > next || (ld === next && zoneHHMM(z.tz, t) >= `${pad2(LATE_NIGHT_UNTIL)}:00`);
     }
     // 그 날 전의 마지막 근무일 (주말·공휴일 건너뜀)
     function prevWorkday(day) {
