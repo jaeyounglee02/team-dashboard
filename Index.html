@@ -2795,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-130500';
+    const APP_VERSION = '20261209-133033';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3190,6 +3190,26 @@
     }
 
     let keepInputNext = ''; // 다음 renderAll에서 그대로 둘 입력칸 (data-keep 값)
+    // 새 화면(newRoot)을 옛 화면(oldRoot)에 옮겨 넣되, oldKeep 칸과 그 위 상자들은 문서에 그대로 둠 (구조가 같을 때만 → true)
+    function keepInPlace(oldRoot, newRoot, oldKeep, newKeep) {
+      const pathOf = (root, el) => { const p = []; for (let n = el; n !== root; n = n.parentNode) { if (!n || !n.parentNode) return null; p.unshift([...n.parentNode.childNodes].indexOf(n)); } return p; };
+      const po = pathOf(oldRoot, oldKeep), pn = pathOf(newRoot, newKeep);
+      if (!po || !pn || po.join() !== pn.join()) return false;
+      let o = oldRoot, n = newRoot;
+      for (let d = 0; d < po.length; d++) { if (o.childNodes.length !== n.childNodes.length) return false; o = o.childNodes[po[d]]; n = n.childNodes[pn[d]]; if (o.nodeName !== n.nodeName) return false; }
+      o = oldRoot; n = newRoot;
+      for (let d = 0; d < po.length; d++) {
+        const idx = po[d], oKids = [...o.childNodes], nKids = [...n.childNodes];
+        oKids.forEach((c, i) => { if (i !== idx) o.replaceChild(nKids[i], c); });
+        o = oKids[idx]; n = nKids[idx];
+        if (d < po.length - 1) { // 위 상자의 class 등은 새 것으로
+          [...o.attributes].forEach(a => { if (!n.hasAttribute(a.name)) o.removeAttribute(a.name); });
+          [...n.attributes].forEach(a => { if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value); });
+        }
+      }
+      [...newKeep.attributes].forEach(a => { if (a.name !== 'value' && oldKeep.getAttribute(a.name) !== a.value) oldKeep.setAttribute(a.name, a.value); });
+      return true;
+    }
     function renderAll() {
       customHolidayCache = null;
       destroyCharts();
@@ -3207,56 +3227,65 @@
       const keepKey = keepInputNext || (document.activeElement && main.contains(document.activeElement) && document.activeElement.dataset.keep) || '';
       const keepEl = keepKey ? main.querySelector(`[data-keep="${keepKey}"]`) : null;
       keepInputNext = '';
+      const keepFocus = !!keepEl && document.activeElement === keepEl;
+      let html = '';
       switch (state.activeTab) {
         case 'overview':
-          main.innerHTML = renderOverview();
+          html = renderOverview();
           break;
         case 'projects':
-          main.innerHTML = renderProjects();
+          html = renderProjects();
           break;
         case 'members':
-          main.innerHTML = renderMembers();
+          html = renderMembers();
           break;
         case 'weekly':
-          main.innerHTML = renderWeeklyReports();
+          html = renderWeeklyReports();
           break;
         case 'daily':
-          main.innerHTML = renderDailyReports();
+          html = renderDailyReports();
           break;
         case 'schedule':
-          main.innerHTML = renderSchedule();
+          html = renderSchedule();
           break;
         case 'pool':
-          main.innerHTML = renderPool();
+          html = renderPool();
           break;
         case 'notices':
-          main.innerHTML = renderNotices();
+          html = renderNotices();
           break;
         case 'trips':
-          main.innerHTML = renderTrips();
+          html = renderTrips();
           break;
         case 'issues':
-          main.innerHTML = renderIssues();
+          html = renderIssues();
           break;
         case 'parts':
-          main.innerHTML = renderParts();
+          html = renderParts();
           break;
         case 'sw':
-          main.innerHTML = renderSw();
+          html = renderSw();
           break;
         case 'contacts':
-          main.innerHTML = renderContacts();
+          html = renderContacts();
           break;
         case 'meetings':
-          main.innerHTML = renderMeetings();
+          html = renderMeetings();
           break;
         default:
           state.activeTab = 'overview';
-          main.innerHTML = renderOverview();
+          html = renderOverview();
       }
-      if (keepEl) {
-        const fresh = main.querySelector(`[data-keep="${keepKey}"]`);
-        if (fresh && fresh !== keepEl) { if (keepEl.value !== fresh.value) keepEl.value = fresh.value; fresh.replaceWith(keepEl); }
+      // 칸을 문서에서 뺐다 넣으면 날짜 선택 창·포커스가 닫힘 → 새 화면을 옛 화면에 맞춰 넣고 그 칸만은 건드리지 않음
+      const tpl = keepEl ? document.createElement('div') : null;
+      if (tpl) tpl.innerHTML = html;
+      const fresh = tpl && tpl.querySelector(`[data-keep="${keepKey}"]`);
+      if (fresh && keepInPlace(main, tpl, keepEl, fresh)) {
+        if (keepEl.value !== fresh.value) keepEl.value = fresh.value;
+      } else {
+        main.innerHTML = html;
+        const f2 = keepEl && main.querySelector(`[data-keep="${keepKey}"]`);
+        if (f2) { if (keepEl.value !== f2.value) keepEl.value = f2.value; f2.replaceWith(keepEl); if (keepFocus) keepEl.focus({ preventScroll: true }); }
       }
       lucide.createIcons();
       refreshReportClamps();
