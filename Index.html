@@ -281,7 +281,7 @@
     const SW_REUSE_TYPES = ['프로젝트 적용', '다른 SW에 포함']; // 이 두 가지가 '재사용' 횟수
     // 일정에 자동으로 올라가는 부재 상태 (출장·외근 + 휴가)
     const ABSENCE_STATUSES = [...AWAY_STATUSES, '휴가'];
-    const NOTICE_CATEGORIES = ['공지', 'News', '행사·교육', '기타'];
+    const NOTICE_CATEGORIES = ['공지', 'News', '행사', '교육', '기타'];
     // 일간보고 근무지
     const WORKPLACES = ['사내', '현장', '이동 중'];
     const WORKPLACES_OLD = [...WORKPLACES, '재택']; // 예전 보고에 남은 재택도 그대로 보여 줌
@@ -306,7 +306,7 @@
     const MEETING_TYPES = ['주간 회의', '고객 회의', '내부 회의', '현장 회의', '기타'];
     const MEETING_TYPE_STYLE = { '주간 회의': 'bg-indigo-100 text-indigo-700', '고객 회의': 'bg-rose-100 text-rose-700', '내부 회의': 'bg-sky-100 text-sky-700', '현장 회의': 'bg-amber-100 text-amber-700', '기타': 'bg-slate-100 text-slate-600' };
     const ISSUE_STATUS_STYLE = { '접수': 'bg-slate-200 text-slate-700', '진행 중': 'bg-sky-100 text-sky-700', '고객 확인 대기': 'bg-violet-100 text-violet-700', '해결': 'bg-emerald-100 text-emerald-700', '종료': 'bg-slate-100 text-slate-400' };
-    const NOTICE_STYLE = { '공지': 'bg-indigo-100 text-indigo-700', 'News': 'bg-emerald-100 text-emerald-700', '행사·교육': 'bg-amber-100 text-amber-700', '기타': 'bg-slate-100 text-slate-600' };
+    const NOTICE_STYLE = { '공지': 'bg-indigo-100 text-indigo-700', 'News': 'bg-emerald-100 text-emerald-700', '행사': 'bg-amber-100 text-amber-700', '교육': 'bg-sky-100 text-sky-700', '기타': 'bg-slate-100 text-slate-600' };
     const NOTICE_NEW_DAYS = 3;      // 올린 지 3일 이내면 NEW
     // 일정 분류 (고정). 휴가/부재는 연차 계산·팀원 상태 자동 일정이 쓰므로 유지, 휴일은 관리자만
     const SCHEDULE_CATEGORIES = ['보고', '미팅', '회의', '국내출장', '해외출장', '외근', '교육', '기타', '휴가/부재', '휴일'];
@@ -1212,7 +1212,7 @@
           .filter(x => x.text)
       }),
       notices: n => ({
-        id: n.id, title: str(n.title), category: NOTICE_CATEGORIES.includes(str(n.category)) ? str(n.category) : '공지',
+        id: n.id, title: str(n.title), category: str(n.category) === '행사·교육' ? '행사' : NOTICE_CATEGORIES.includes(str(n.category)) ? str(n.category) : '공지', // 예전 '행사·교육' → '행사'
         authorId: idOr(n.authorId), date: dateOr(n.date), updatedAt: dateOr(n.updatedAt), important: n.important === true,
         endDate: dateOr(n.endDate), content: str(n.content)
       }),
@@ -2795,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-135817';
+    const APP_VERSION = '20261209-141526';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3008,7 +3008,7 @@
     // =========================================================================
     const NAV_ITEMS = [
       { id: 'overview', label: '팀 현황', icon: 'layout-dashboard' },
-      { id: 'notices', label: '공지·News', icon: 'megaphone' },
+      { id: 'notices', label: '공지·투표', icon: 'megaphone' },
       { id: 'schedule', label: '일정 관리', icon: 'calendar-days' },
       { id: 'issues', label: '이슈 트래킹', icon: 'bug' },
       { id: 'daily', label: '일간보고', icon: 'clipboard-check' },
@@ -3477,14 +3477,17 @@
       // 일간보고 미작성: 사람마다 그 사람이 있는 곳의 날짜로 확인 (해외 출장 중이면 현지 날짜·시각)
       const hasDaily = (id, date) => state.dailyReports.some(d => d.authorId === id && d.date === date);
       const abroadDaily = [];
+      const dailyDone = []; // 오늘(해외면 현지 날짜) 낸 사람
       const dailyMissing = reportMembers().filter(m => {
         if (statusToday(m) === '휴가') return false;
         const z = memberZone(m);
-        if (!z.abroad) return isWorkday(homeToday()) && !hasDaily(m.id, homeToday()); // 주말·공휴일은 미작성 아님
+        if (!z.abroad) { const done = hasDaily(m.id, homeToday()); if (done) dailyDone.push(m); return isWorkday(homeToday()) && !done; } // 주말·공휴일은 미작성 아님
         const date = zoneDate(z.tz), time = zoneHHMM(z.tz), prev = addDays(date, -1);
         const dow = parseYmd(date).getDay();
         const row = { m, where: z.where, date, time, done: hasDaily(m.id, date), weekend: dow === 0 || dow === 6, beforeWork: time < '09:00', prev, prevDone: hasDaily(m.id, prev) };
         row.missing = !row.done && !row.weekend && !row.beforeWork;
+        if (row.done) dailyDone.push(m);
+        if (row.done) dailyDone.push(m);
         abroadDaily.push(row);
         return row.missing;
       });
@@ -3503,7 +3506,7 @@
       const rentDue = partsDueSoon();
       const rentUrgent = rentDue.filter(p => partDueDays(p) <= 3).length;
       const checkCount = dueSoon.length + blockers.length + hotIssues.length + rentUrgent + (dailyLate ? 1 : 0);
-      return { dueSoon, blockers, hotIssues, rentDue, dailyMissing, abroadDaily, dailyPrev, dailyPastDeadline, checkCount };
+      return { dueSoon, blockers, hotIssues, rentDue, dailyMissing, dailyDone, abroadDaily, dailyPrev, dailyPastDeadline, checkCount };
     }
 
     // =========================================================================
@@ -3844,13 +3847,18 @@
       // 미작성자 이름만 쉼표로 (출장·외근 중이면 작은 표시). 해외 출장자는 현지 날짜·시각으로 판단해서
       // 아직 안 낸 사람만 같은 목록에 (낸 사람·현지 주말·근무 전은 안 보임). 마우스를 올리면 출장지·현지 시각
       const abroadOf = new Map(ov.abroadDaily.map(r => [r.m.id, r]));
-      const missingHtml = (ov.dailyMissing.length
-        ? `<p class="p-3 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700 leading-relaxed">${ov.dailyMissing.map(m => {
-            const a = abroadOf.get(m.id);
-            const tip = a ? ` title="${escapeHtml(a.where)} · 현지 ${a.date.slice(5).replace('-', '/')} ${a.time}"` : '';
-            return `<span class="whitespace-nowrap"${tip}>${escapeHtml(m.name)}${isAway(m) ? `<span class="ml-1 px-1 py-px rounded ${STATUS_STYLE[statusToday(m)]} text-[10px] font-bold align-middle">${statusShort(statusToday(m))}</span>` : ''}</span>`;
-          }).join(', ')}</p>`
-        : '<p class="text-xs text-emerald-600 py-2 font-medium">모두 제출했습니다</p>')
+      // 주간과 같은 모양: 제출 / 미제출 두 줄. 출장·외근 중이면 이름 옆 작은 표시는 그대로
+      const AWAY_2 = { '외근': '외근', '국내 출장 중': '국내', '해외 출장 중': '해외' }; // 보고 현황 이름 옆은 두 글자로
+      const awayName = (m, tip = '') => `<span class="whitespace-nowrap"${tip}>${escapeHtml(m.name)}${isAway(m) ? `<span class="ml-1 px-1 py-px rounded ${STATUS_STYLE[statusToday(m)]} text-[10px] font-bold align-middle">${AWAY_2[statusToday(m)] || statusShort(statusToday(m))}</span>` : ''}</span>`;
+      const dailyName = m => {
+        const a = abroadOf.get(m.id);
+        return awayName(m, a ? ` title="${escapeHtml(a.where)} · 현지 ${a.date.slice(5).replace('-', '/')} ${a.time}"` : '');
+      };
+      const missingHtml = `
+        <div class="grid grid-cols-1 gap-1.5 text-xs">
+          <div class="p-2 rounded-lg bg-emerald-50 text-emerald-800 leading-relaxed"><b>제출</b> · ${ov.dailyDone.length ? ov.dailyDone.map(dailyName).join(', ') : '-'}</div>
+          <div class="p-2 rounded-lg ${ov.dailyMissing.length && ov.dailyPastDeadline ? 'bg-rose-50 text-rose-800' : 'bg-slate-50 text-slate-600'} leading-relaxed"><b>미제출</b> · ${ov.dailyMissing.length ? ov.dailyMissing.map(dailyName).join(', ') : '-'}</div>
+        </div>`
         + prevDailyHtml(ov.dailyPrev);
 
       const onLeave = reporters.filter(m => statusToday(m) === '휴가').length;
@@ -3985,9 +3993,10 @@
             <div>
               <div class="flex items-start gap-x-2 mb-1.5">
                 <p class="flex-1 min-w-0 text-xs font-bold text-slate-700" style="word-break:keep-all" title="마감: 퇴근(${DAILY_DEADLINE}) 전"><i class="inline-block w-2 h-2 rounded-full bg-indigo-500 mr-1 align-middle -mt-0.5"></i>일간 <span class="font-medium text-slate-400">오늘 · ${ov.dailyPastDeadline ? '퇴근 후' : '퇴근 전'}${onLeave ? ` · 휴가 ${onLeave}명 제외` : ''}</span></p>
-                <span class="text-xs font-bold ${ov.dailyMissing.length && ov.dailyPastDeadline ? 'text-rose-600' : 'text-slate-700'} whitespace-nowrap">${ov.dailyMissing.length ? `${ov.dailyPastDeadline ? '미제출' : '미작성'} ${ov.dailyMissing.length} / ${reporters.length - onLeave}명` : ''}</span>
+                <span class="text-xs font-bold ${ov.dailyMissing.length && ov.dailyPastDeadline ? 'text-rose-600' : 'text-slate-700'} whitespace-nowrap">제출 ${ov.dailyDone.length} / ${reporters.length - onLeave}명</span>
                 <button type="button" onclick="setActiveTab('daily')" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 whitespace-nowrap">일간보고 →</button>
               </div>
+              <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-2"><div class="h-full bg-indigo-600 rounded-full" style="width:${reporters.length - onLeave ? Math.min(100, Math.round(ov.dailyDone.length / (reporters.length - onLeave) * 100)) : 0}%"></div></div>
               ${missingHtml}
             </div>
             <div class="pt-3 border-t border-slate-200">
@@ -3998,8 +4007,8 @@
               </div>
               <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-2"><div class="h-full bg-indigo-600 rounded-full" style="width:${weeklyPct}%"></div></div>
               <div class="grid grid-cols-1 gap-1.5 text-xs">
-                <div class="p-2 rounded-lg bg-emerald-50 text-emerald-800"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}</span>`).join(', ') : '-'}</div>
-                <div class="p-2 rounded-lg bg-slate-50 text-slate-600"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => `<span class="whitespace-nowrap">${escapeHtml(m.name)}</span>`).join(', ') : '-'}</div>
+                <div class="p-2 rounded-lg bg-emerald-50 text-emerald-800 leading-relaxed"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => awayName(m)).join(', ') : '-'}</div>
+                <div class="p-2 rounded-lg bg-slate-50 text-slate-600 leading-relaxed"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => awayName(m)).join(', ') : '-'}</div>
               </div>
             </div>
           </div>
@@ -5813,7 +5822,7 @@ ${view === 'month' ? `
     }
     function setNoticeFilter(cat) { noticeFilter = cat; renderAll(); }
 
-    // 9-2. 투표 (공지·News 하위 탭)
+    // 9-2. 투표 (공지·투표 하위 탭)
     let noticeView = 'notices';     // 'notices' | 'polls'
     let pollFilter = '진행 중';     // '진행 중' | '마감' | '전체'
     const pollEditing = new Set();  // [표 바꾸기]를 누른 투표
@@ -5866,7 +5875,7 @@ ${view === 'month' ? `
       const tab = (v, label, extra = '') => `<button type="button" onclick="setNoticeView('${v}')" class="px-4 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition ${noticeView === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${label}${extra}</button>`;
       return `
         <div class="inline-flex p-1 rounded-xl bg-slate-200/70">
-          ${tab('notices', '공지·News')}
+          ${tab('notices', '공지')}
           ${tab('polls', '투표', todo ? ` <span class="px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold" title="참여하지 않은 투표">${todo}</span>` : '')}
         </div>`;
     }
@@ -6245,7 +6254,7 @@ ${view === 'month' ? `
     function openNoticeEditModal(id = '') {
       const n = id ? state.notices.find(x => x.id === id) : null;
       if (n && !canEditReport(n)) return showToast('작성자 본인과 관리자만 수정할 수 있습니다.', 'error');
-      openModal(n ? '공지·News 수정' : '공지·News 글쓰기', `
+      openModal(n ? '공지 수정' : '공지 글쓰기', `
         <form onsubmit="saveNotice(event, '${id}')" class="space-y-4">
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">제목 *</label>
@@ -6645,7 +6654,7 @@ ${view === 'month' ? `
             <p class="text-xs text-slate-500 mt-1">회의, 마감일, 배포 일정</p>
           </button>
           <button type="button" onclick="openNoticeEditModal()" class="p-4 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 text-left transition">
-            <p class="text-sm font-bold text-slate-900">공지·News 글쓰기</p>
+            <p class="text-sm font-bold text-slate-900">공지 글쓰기</p>
             <p class="text-xs text-slate-500 mt-1">팀 공지, 소식, 행사·교육 안내</p>
           </button>
           <button type="button" onclick="openPoolEditModal()" class="p-4 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 text-left transition">
@@ -12141,7 +12150,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
 
     const COLLECTION_LABELS = {
       members: '팀원', projects: '프로젝트', weeklyReports: '주간보고',
-      dailyReports: '일간보고', schedules: '일정', knowledgePool: '업무 Pool 문서', notices: '공지·News',
+      dailyReports: '일간보고', schedules: '일정', knowledgePool: '업무 Pool 문서', notices: '공지',
       tripPlans: '출장 계획', tripSites: '출장 사이트', tripStaffing: '월별 인력 현황', issues: '이슈', parts: 'Parts', meetings: '회의록', swAssets: 'SW', polls: '투표', contacts: '명함첩 회사', retros: '회고'
     };
 
@@ -13418,7 +13427,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       });
       state.notices.forEach(n => {
         if (n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)) {
-          hits.push({ type: '공지·News', title: n.title, action: `setActiveTab('notices'); openNoticeModal('${n.id}')` });
+          hits.push({ type: '공지', title: n.title, action: `setActiveTab('notices'); openNoticeModal('${n.id}')` });
         }
       });
       (state.polls || []).forEach(p => {
