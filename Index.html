@@ -2795,7 +2795,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-143104';
+    const APP_VERSION = '20261209-145553';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5241,8 +5241,9 @@
           </div>
           <div class="flex flex-wrap items-center gap-2">
             ${exportMenuHtml([
-              { icon: 'copy', label: '데일리 요약 복사', run: 'copyDailyMarkdown()', hint: '고른 날짜를 텍스트로' },
-              { icon: 'file-spreadsheet', label: '엑셀로 내보내기', run: 'exportDailyExcel()', hint: '고른 날짜(전체 날짜면 날짜마다 한 시트)를 사람별로' },
+              (myMemberId() || isAdmin()) && { icon: 'copy', label: '데일리 요약 복사', run: 'copyDailyMarkdown()', hint: isAdmin() ? '고른 날짜를 텍스트로' : '고른 날짜의 내 일보를 텍스트로' },
+              (myMemberId() || isAdmin()) && { icon: 'calendar-range', label: '내 일보 주차별 정리', run: 'openMyWeeklyModal()', hint: '한 주씩 요일별 내용·기타 (출장지 보고용 엑셀)' },
+              isAdmin() && { icon: 'file-spreadsheet', label: '엑셀로 내보내기 (팀 전체)', run: 'exportDailyExcel()', hint: '고른 날짜(전체 날짜면 날짜마다 한 시트)를 사람별로' },
               isAdmin() && { icon: 'table-2', label: '제출 현황 엑셀', run: "openReportStatusModal('daily')", hint: '기간별 누가 냈는지·미제출 횟수' },
             ])}
             <button type="button" onclick="openDailyModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition">
@@ -5266,6 +5267,8 @@
                   <div class="flex items-center gap-1.5 shrink-0">
                     ${dailyLikeHtml(d)}${dailyNoteBtn(d)}
                     <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${condColor}">${escapeHtml(d.condition)}</span>
+                    ${isMyReport(d) ? `
+                    <button type="button" onclick="copyDailyForMail('${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50" title="메일용 복사 (출장지 PM 메일에 붙여 넣기)"><i data-lucide="mail" class="w-3.5 h-3.5"></i></button>` : ''}
                     ${canEditReport(d) ? `
                     <button type="button" onclick="openDailyModal('${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="수정"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>` : ''}
                     ${canDeleteReport(d) ? `
@@ -11859,6 +11862,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
 
     // --- 일간보고 엑셀 내보내기: 날짜마다 한 시트, 사람별 한 줄 (미제출·휴가도 표시) ---
     async function exportDailyExcel() {
+      if (!isAdmin()) return showToast('팀 전체 엑셀은 관리자만 내려받을 수 있습니다. 내 일보는 "내 일보 주차별 정리"를 쓰세요.', 'error');
       const allDates = Array.from(new Set(state.dailyReports.map(d => d.date))).sort().reverse();
       const dates = state.dailyFilterDate ? [state.dailyFilterDate] : allDates;
       if (!dates.length) return showToast('내보낼 일간보고가 없습니다.', 'info');
@@ -11934,6 +11938,110 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       } catch (err) {
         showToast('엑셀 파일을 만들지 못했습니다: ' + err.message, 'error');
       }
+    }
+
+    // ---- 내 일보 주차별 정리 (출장지 보고용): 한 주 = 한 시트, 머리 요일·날짜, 줄 내용(오전+오후)·기타(블로커)
+    function dailyMailParts(r) {
+      const legacy = isLegacyDaily(r);
+      const content = (legacy ? [r.yesterday, r.today] : [r.morning, r.afternoon]).map(x => plainText(x || '').trim()).filter(Boolean).join('\n');
+      const etc = NO_BLOCKER_RE.test(r.blockers || '') ? '' : plainText(r.blockers || '').trim();
+      return { content, etc };
+    }
+    function myWeeklyRanges(memberId) {
+      const mon = addDays(TODAY, -((parseYmd(TODAY).getDay() + 6) % 7));
+      const out = [['이번 주', mon, addDays(mon, 5)], ['최근 4주', addDays(mon, -21), addDays(mon, 5)]];
+      const trip = (state.tripPlans || []).filter(p => p.memberId === memberId && DATE_RE.test(p.start || '') && p.start <= TODAY).sort((a, b) => b.start.localeCompare(a.start))[0];
+      if (trip) out.push(['출장 기간', trip.start, DATE_RE.test(trip.end || '') ? trip.end : TODAY]);
+      return out;
+    }
+    function openMyWeeklyModal() {
+      const me = myMemberId();
+      if (!me && !isAdmin()) return showToast('내 팀원 정보에 Google 계정이 연결되어 있어야 합니다.', 'error');
+      const who = me || (reportMembers()[0] || {}).id;
+      const quick = myWeeklyRanges(who);
+      openModal('내 일보 주차별 정리 (엑셀)', `
+        <form onsubmit="event.preventDefault(); exportMyWeeklyExcel(this.who ? this.who.value : '${who}', this.from.value, this.to.value)" class="space-y-4">
+          ${isAdmin() ? `<div><label class="block text-xs font-semibold text-slate-600 mb-1">사람</label>
+            <select name="who" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${reportMembers().map(m => `<option value="${m.id}" ${m.id === who ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}</select></div>` : ''}
+          <div class="flex flex-wrap gap-1.5">
+            ${quick.map(([l, a, b]) => `<button type="button" onclick="this.form.from.value='${a}'; this.form.to.value='${b}'" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">${l}</button>`).join('')}
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1">시작일</label><input required type="date" name="from" value="${quick[0][1]}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" /></div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1">끝일</label><input required type="date" name="to" value="${quick[0][2]}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" /></div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 text-[11px] text-slate-600 leading-relaxed space-y-1">
+            <p>· 한 주(월~토)가 한 시트, 최근 주가 맨 앞. <b>내용</b> = 오전 + 오후, <b>기타</b> = 블로커/특이사항</p>
+            <p>· 색: <span class="px-1 rounded" style="background:#e2efda">쓴 날</span> <span class="px-1 rounded" style="background:#fce4d6">오늘</span> <span class="px-1 rounded" style="background:#e7e6e6">일 안 한 날(주말·공휴일·휴가)</span> <span class="px-1 rounded border border-slate-200 bg-white">아직 안 온 날</span></p>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
+            <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"><i data-lucide="download" class="w-4 h-4"></i>엑셀 내려받기</button>
+          </div>
+        </form>`);
+    }
+    async function exportMyWeeklyExcel(memberId, from, to) {
+      if (!DATE_RE.test(from || '') || !DATE_RE.test(to || '') || from > to) return showToast('기간을 다시 골라 주세요.', 'error');
+      const m = getMember(memberId);
+      const monOf = d => addDays(d, -((parseYmd(d).getDay() + 6) % 7));
+      const mons = [];
+      for (let w = monOf(from); w <= to && mons.length < 60; w = addDays(w, 7)) mons.push(w);
+      mons.reverse(); // 최근 주가 맨 앞
+      showToast('엑셀 파일을 만드는 중입니다...', 'info');
+      try {
+        await loadScriptOnce(EXCELJS_URL);
+        const wb = new window.ExcelJS.Workbook();
+        const line = { style: 'thin', color: { argb: 'FFA6A6A6' } };
+        const border = { top: line, left: line, bottom: line, right: line };
+        const solid = hex => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: xlsArgb(hex) } });
+        const md = d => `${parseYmd(d).getMonth() + 1}_${parseYmd(d).getDate()}`;
+        mons.forEach(mon => {
+          const info = getWeekInfo(mon), sat = addDays(mon, 5);
+          const ws = wb.addWorksheet(`${Number(info.ym.slice(5))}월${info.n}주차(${md(mon)}-${md(sat)})`, { views: [{ state: 'frozen', xSplit: 1, ySplit: 2 }] });
+          const days = [0, 1, 2, 3, 4, 5].map(i => addDays(mon, i));
+          ws.getRow(1).values = ['요일', ...'월화수목금토'.split('')];
+          ws.getRow(2).values = ['주간', ...days.map(d => `(${parseYmd(d).getMonth() + 1}/${parseYmd(d).getDate()})`)];
+          [1, 2].forEach(r => ws.getRow(r).eachCell((c, i) => {
+            c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = solid(i === 7 ? '#c00000' : '#2f5597');
+            c.border = border; c.alignment = { horizontal: 'center', vertical: 'middle' };
+          }));
+          const reps = days.map(d => state.dailyReports.find(r => r.authorId === memberId && r.date === d));
+          const parts = reps.map(r => r ? dailyMailParts(r) : { content: '', etc: '' });
+          const fillOf = (d, r) => d > TODAY ? null : r ? (d === TODAY ? '#fce4d6' : '#e2efda') : (!isWorkday(d) || leaveDaysIn(memberId, d, d) > 0) ? '#e7e6e6' : d === TODAY ? '#fce4d6' : null;
+          [['내용', 'content', 150], ['기타', 'etc', 110]].forEach(([label, key, minH]) => {
+            const row = ws.addRow([label, ...parts.map(p => p[key])]);
+            const lines = Math.max(1, ...parts.map(p => p[key].split('\n').length));
+            row.height = Math.max(minH, lines * 15 + 8);
+            row.eachCell({ includeEmpty: true }, (c, i) => {
+              c.border = border;
+              if (i === 1) { c.font = { bold: true }; c.fill = solid('#ddebf7'); c.alignment = { horizontal: 'center', vertical: 'middle' }; return; }
+              c.alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
+              const f = fillOf(days[i - 2], reps[i - 2]);
+              if (f) c.fill = solid(f);
+            });
+          });
+          ws.getColumn(1).width = 7;
+          for (let i = 2; i <= 7; i++) ws.getColumn(i).width = 32;
+          ws.getRow(1).height = 22; ws.getRow(2).height = 22;
+        });
+        const buf = await wb.xlsx.writeBuffer();
+        const fileName = `일간보고_${m.name}_${from}_${to}.xlsx`;
+        downloadBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName);
+        closeModal();
+        showToast(`${fileName} 파일을 내려받았습니다.`, 'success');
+      } catch (err) {
+        showToast('엑셀 파일을 만들지 못했습니다: ' + err.message, 'error');
+      }
+    }
+    // 내 일보를 출장지 PM 메일 본문에 붙여 넣을 모양으로 복사
+    function copyDailyForMail(id) {
+      const r = state.dailyReports.find(x => x.id === id);
+      if (!r) return;
+      const d = parseYmd(r.date);
+      const where = r.workplace && r.workplace !== '사내' ? ' · ' + dailyWorkplaceLabel(r) : '';
+      const p = dailyMailParts(r);
+      const text = `[${d.getMonth() + 1}/${d.getDate()} (${'일월화수목금토'[d.getDay()]}) 일일보고] ${getMember(r.authorId).name}${where}\n\n■ 내용\n${p.content || '-'}\n\n■ 기타\n${p.etc || '없음'}`;
+      copyTextToClipboard(text, '메일용 일일보고를 복사했습니다. 메일 본문에 붙여 넣으세요.');
     }
 
     // ---- 일간·주간보고 제출 현황 엑셀 (관리자): 기간 안 날짜(주)별 제출 여부 + 사람별 미제출 집계 + 미제출 목록
@@ -13366,7 +13474,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     }
 
     function copyDailyMarkdown() {
-      const reports = state.dailyReports.filter(d => !state.dailyFilterDate || d.date === state.dailyFilterDate);
+      const me = myMemberId();
+      if (!isAdmin() && !me) return showToast('내 팀원 정보에 Google 계정이 연결되어 있어야 합니다.', 'error');
+      const reports = state.dailyReports.filter(d => (!state.dailyFilterDate || d.date === state.dailyFilterDate) && (isAdmin() || d.authorId === me)); // 관리자가 아니면 내 일보만
       const md = reports.map(d => {
         const author = getMember(d.authorId);
         if (isLegacyDaily(d)) return `### [${d.date}] ${author.name} (${d.condition})\n- 어제: ${d.yesterday.replace(/\n/g, ' ')}\n- 오늘: ${d.today.replace(/\n/g, ' ')}\n- 블로커: ${d.blockers}`;
