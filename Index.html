@@ -1095,6 +1095,17 @@
       { key: 'accept', name: '검수·양산 이관', bg: '#86efac', fg: '#14532d' }
     ];
     const PHASE_CUSTOM = { key: 'custom', name: '기타', bg: '#ddd6fe', fg: '#4c1d95' };
+    // 직접 추가한 단계에서 고를 수 있는 색 (첫 번째 = 기본 연보라)
+    const PHASE_COLORS = [
+      { key: 'violet', name: '연보라', bg: '#ddd6fe', fg: '#4c1d95' },
+      { key: 'pink', name: '분홍', bg: '#f9a8d4', fg: '#831843' },
+      { key: 'orange', name: '주황', bg: '#fdba74', fg: '#7c2d12' },
+      { key: 'teal', name: '청록', bg: '#5eead4', fg: '#134e4a' },
+      { key: 'lime', name: '연두', bg: '#bef264', fg: '#365314' },
+      { key: 'blue', name: '파랑', bg: '#3b82f6', fg: '#ffffff' },
+      { key: 'brown', name: '갈색', bg: '#d6b38a', fg: '#422006' },
+      { key: 'gray', name: '진회색', bg: '#475569', fg: '#ffffff' }
+    ];
     const dateOr = (v, fallback = '') => (DATE_RE.test(str(v)) ? str(v) : fallback);
     const idList = a => (Array.isArray(a) ? a.map(str).filter(x => ID_RE.test(x)) : []);
     const URL_RE = /^https?:\/\/[^\s<>"'`]+$/i;
@@ -1139,7 +1150,8 @@
           .map(x => {
             const start = str(x.start), end = dateOr(x.end, start);
             const kind = PROJECT_PHASES.some(k => k.key === str(x.kind)) ? str(x.kind) : 'custom';
-            return { id: str(x.id), kind, name: str(x.name).trim().slice(0, 30), start, end: end < start ? start : end, note: str(x.note).slice(0, 200) };
+            const color = kind === 'custom' && PHASE_COLORS.some(c => c.key === str(x.color)) ? str(x.color) : ''; // 직접 추가한 단계의 색
+            return { id: str(x.id), kind, name: str(x.name).trim().slice(0, 30), color, start, end: end < start ? start : end, note: str(x.note).slice(0, 200) };
           }),
         description: str(p.description),
         logs: (Array.isArray(p.logs) ? p.logs : []).filter(l => l && typeof l === 'object' && ID_RE.test(str(l.id))).slice(-300)
@@ -2797,7 +2809,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261210-163144';
+    const APP_VERSION = '20261210-163956';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4092,7 +4104,10 @@
 
     // ---- 프로젝트 스케줄 (출장 계획 표처럼 단계 막대) ----
     function phaseStyle(ph) {
-      return PROJECT_PHASES.find(k => k.key === ph.kind) || PHASE_CUSTOM;
+      const base = PROJECT_PHASES.find(k => k.key === ph.kind);
+      if (base) return base;
+      const c = PHASE_COLORS.find(k => k.key === ph.color);
+      return c ? { ...PHASE_CUSTOM, bg: c.bg, fg: c.fg } : PHASE_CUSTOM;
     }
     function phaseName(ph) {
       return ph.kind === 'custom' ? (ph.name || '기타') : phaseStyle(ph).name;
@@ -6858,7 +6873,8 @@ ${view === 'month' ? `
           if (!DATE_RE.test(end)) end = start;
           if (end < start) return showToast(`'${kind === 'custom' ? name || '직접 입력' : phaseStyle({ kind }).name}' 단계의 끝일이 시작일보다 앞입니다.`, 'error');
           if (kind === 'custom' && !name) return showToast('직접 입력한 단계의 이름을 넣어 주세요.', 'error');
-          phases.push({ id: row.dataset.pid || uid('ph'), kind, name: kind === 'custom' ? name.slice(0, 30) : '', start, end, note: note.slice(0, 200) });
+          const color = row.querySelector('[name="ph_color"]').value;
+          phases.push({ id: row.dataset.pid || uid('ph'), kind, name: kind === 'custom' ? name.slice(0, 30) : '', color: kind === 'custom' && PHASE_COLORS.some(c => c.key === color) ? color : '', start, end, note: note.slice(0, 200) });
         }
         data.phases = phases.sort((a, b) => a.start.localeCompare(b.start));
       } else {
@@ -6915,14 +6931,19 @@ ${view === 'month' ? `
     }
     function projectPhaseRow(ph = {}) {
       const kind = ph.kind || PROJECT_PHASES[0].key;
+      const color = ph.color || '';
       const input = 'border border-slate-200 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-indigo-400';
       return `
         <div data-phase data-pid="${escapeHtml(ph.id || '')}" class="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border border-slate-100 bg-slate-50/60">
-          <select name="ph_kind" onchange="this.parentElement.querySelector('[name=ph_name]').classList.toggle('hidden', this.value !== 'custom'); projectPhaseColor(this)" class="${input} bg-white font-semibold" style="background:${phaseStyle({ kind }).bg};color:${phaseStyle({ kind }).fg}">
+          <select name="ph_kind" onchange="this.parentElement.querySelector('[name=ph_name]').classList.toggle('hidden', this.value !== 'custom'); projectPhaseColor(this)" class="${input} bg-white font-semibold" style="background:${phaseStyle({ kind, color }).bg};color:${phaseStyle({ kind, color }).fg}">
             ${PROJECT_PHASES.map(k => `<option value="${k.key}" ${kind === k.key ? 'selected' : ''} style="background:#fff;color:#0f172a">${escapeHtml(k.name)}</option>`).join('')}
             <option value="custom" ${kind === 'custom' ? 'selected' : ''} style="background:#fff;color:#0f172a">직접 입력…</option>
           </select>
           <input name="ph_name" value="${escapeHtml(ph.name || '')}" maxlength="30" placeholder="단계 이름" class="${input} w-28 ${kind === 'custom' ? '' : 'hidden'}" />
+          <input type="hidden" name="ph_color" value="${escapeHtml(color)}" />
+          <span data-ph-colors class="${kind === 'custom' ? 'inline-flex' : 'hidden'} items-center gap-1 px-1" title="막대 색">
+            ${PHASE_COLORS.map(c => `<button type="button" data-c="${c.key}" onclick="projectPhasePick(this)" title="${c.name}" aria-pressed="${color === c.key}" class="w-4 h-4 rounded-full border border-white shadow-sm" style="background:${c.bg};${color === c.key ? 'outline:2px solid #334155;outline-offset:1px' : ''}"></button>`).join('')}
+          </span>
           <input type="date" name="ph_start" value="${escapeHtml(ph.start || '')}" class="${input} w-[8.5rem]" />
           <span class="text-slate-400 text-xs">~</span>
           <input type="date" name="ph_end" value="${escapeHtml(ph.end || '')}" class="${input} w-[8.5rem]" />
@@ -6931,9 +6952,21 @@ ${view === 'month' ? `
         </div>`;
     }
     function projectPhaseColor(sel) {
-      const st = phaseStyle({ kind: sel.value });
+      const row = sel.closest('[data-phase]');
+      const custom = sel.value === 'custom';
+      const sw = row.querySelector('[data-ph-colors]');
+      sw.classList.toggle('hidden', !custom);
+      sw.classList.toggle('inline-flex', custom);
+      const st = phaseStyle({ kind: sel.value, color: row.querySelector('[name="ph_color"]').value });
       sel.style.background = st.bg;
       sel.style.color = st.fg;
+    }
+    // 직접 추가한 단계의 막대 색 고르기
+    function projectPhasePick(btn) {
+      const row = btn.closest('[data-phase]');
+      row.querySelector('[name="ph_color"]').value = btn.dataset.c;
+      row.querySelectorAll('[data-ph-colors] button').forEach(b => { b.setAttribute('aria-pressed', String(b === btn)); b.style.outline = b === btn ? '2px solid #334155' : ''; b.style.outlineOffset = '1px'; });
+      projectPhaseColor(row.querySelector('[name="ph_kind"]'));
     }
     function addProjectPhase(all) {
       const box = document.getElementById('project-phases');
