@@ -1095,17 +1095,32 @@
       { key: 'accept', name: '검수·양산 이관', bg: '#86efac', fg: '#14532d' }
     ];
     const PHASE_CUSTOM = { key: 'custom', name: '기타', bg: '#ddd6fe', fg: '#4c1d95' };
-    // 직접 추가한 단계에서 고를 수 있는 색 (첫 번째 = 기본 연보라)
+    // 직접 추가한 단계에서 고를 수 있는 색 16가지 (안 고르면 연보라). 🎨 직접 고르기는 '#rrggbb'로 저장
     const PHASE_COLORS = [
-      { key: 'violet', name: '연보라', bg: '#ddd6fe', fg: '#4c1d95' },
+      { key: 'red', name: '빨강', bg: '#ef4444', fg: '#ffffff' },
       { key: 'pink', name: '분홍', bg: '#f9a8d4', fg: '#831843' },
+      { key: 'rosel', name: '연분홍', bg: '#fecdd3', fg: '#881337' },
       { key: 'orange', name: '주황', bg: '#fdba74', fg: '#7c2d12' },
-      { key: 'teal', name: '청록', bg: '#5eead4', fg: '#134e4a' },
-      { key: 'lime', name: '연두', bg: '#bef264', fg: '#365314' },
-      { key: 'blue', name: '파랑', bg: '#3b82f6', fg: '#ffffff' },
+      { key: 'yellow', name: '노랑', bg: '#fde047', fg: '#713f12' },
       { key: 'brown', name: '갈색', bg: '#d6b38a', fg: '#422006' },
-      { key: 'gray', name: '진회색', bg: '#475569', fg: '#ffffff' }
+      { key: 'lime', name: '연두', bg: '#bef264', fg: '#365314' },
+      { key: 'green', name: '초록', bg: '#22c55e', fg: '#ffffff' },
+      { key: 'teal', name: '청록', bg: '#5eead4', fg: '#134e4a' },
+      { key: 'sky', name: '하늘', bg: '#bae6fd', fg: '#0c4a6e' },
+      { key: 'blue', name: '파랑', bg: '#3b82f6', fg: '#ffffff' },
+      { key: 'navy', name: '남색', bg: '#1e3a8a', fg: '#ffffff' },
+      { key: 'violet', name: '연보라', bg: '#ddd6fe', fg: '#4c1d95' },
+      { key: 'purple', name: '보라', bg: '#9333ea', fg: '#ffffff' },
+      { key: 'gray', name: '진회색', bg: '#475569', fg: '#ffffff' },
+      { key: 'black', name: '검정', bg: '#1f2937', fg: '#ffffff' }
     ];
+    const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+    const phaseColorOk = c => PHASE_COLORS.some(k => k.key === c) || HEX_COLOR_RE.test(c);
+    // 배경이 밝으면 검은 글자, 어두우면 흰 글자
+    function hexTextColor(hex) {
+      const n = parseInt(hex.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
+      return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#1e293b' : '#ffffff';
+    }
     const dateOr = (v, fallback = '') => (DATE_RE.test(str(v)) ? str(v) : fallback);
     const idList = a => (Array.isArray(a) ? a.map(str).filter(x => ID_RE.test(x)) : []);
     const URL_RE = /^https?:\/\/[^\s<>"'`]+$/i;
@@ -1150,7 +1165,7 @@
           .map(x => {
             const start = str(x.start), end = dateOr(x.end, start);
             const kind = PROJECT_PHASES.some(k => k.key === str(x.kind)) ? str(x.kind) : 'custom';
-            const color = kind === 'custom' && PHASE_COLORS.some(c => c.key === str(x.color)) ? str(x.color) : ''; // 직접 추가한 단계의 색
+            const color = kind === 'custom' && phaseColorOk(str(x.color)) ? str(x.color).toLowerCase() : ''; // 직접 추가한 단계의 색
             return { id: str(x.id), kind, name: str(x.name).trim().slice(0, 30), color, start, end: end < start ? start : end, note: str(x.note).slice(0, 200) };
           }),
         description: str(p.description),
@@ -2809,7 +2824,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261210-163956';
+    const APP_VERSION = '20261210-164517';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4106,6 +4121,7 @@
     function phaseStyle(ph) {
       const base = PROJECT_PHASES.find(k => k.key === ph.kind);
       if (base) return base;
+      if (HEX_COLOR_RE.test(ph.color || '')) return { ...PHASE_CUSTOM, bg: ph.color, fg: hexTextColor(ph.color) };
       const c = PHASE_COLORS.find(k => k.key === ph.color);
       return c ? { ...PHASE_CUSTOM, bg: c.bg, fg: c.fg } : PHASE_CUSTOM;
     }
@@ -6874,7 +6890,7 @@ ${view === 'month' ? `
           if (end < start) return showToast(`'${kind === 'custom' ? name || '직접 입력' : phaseStyle({ kind }).name}' 단계의 끝일이 시작일보다 앞입니다.`, 'error');
           if (kind === 'custom' && !name) return showToast('직접 입력한 단계의 이름을 넣어 주세요.', 'error');
           const color = row.querySelector('[name="ph_color"]').value;
-          phases.push({ id: row.dataset.pid || uid('ph'), kind, name: kind === 'custom' ? name.slice(0, 30) : '', color: kind === 'custom' && PHASE_COLORS.some(c => c.key === color) ? color : '', start, end, note: note.slice(0, 200) });
+          phases.push({ id: row.dataset.pid || uid('ph'), kind, name: kind === 'custom' ? name.slice(0, 30) : '', color: kind === 'custom' && phaseColorOk(color) ? color.toLowerCase() : '', start, end, note: note.slice(0, 200) });
         }
         data.phases = phases.sort((a, b) => a.start.localeCompare(b.start));
       } else {
@@ -6941,8 +6957,11 @@ ${view === 'month' ? `
           </select>
           <input name="ph_name" value="${escapeHtml(ph.name || '')}" maxlength="30" placeholder="단계 이름" class="${input} w-28 ${kind === 'custom' ? '' : 'hidden'}" />
           <input type="hidden" name="ph_color" value="${escapeHtml(color)}" />
-          <span data-ph-colors class="${kind === 'custom' ? 'inline-flex' : 'hidden'} items-center gap-1 px-1" title="막대 색">
-            ${PHASE_COLORS.map(c => `<button type="button" data-c="${c.key}" onclick="projectPhasePick(this)" title="${c.name}" aria-pressed="${color === c.key}" class="w-4 h-4 rounded-full border border-white shadow-sm" style="background:${c.bg};${color === c.key ? 'outline:2px solid #334155;outline-offset:1px' : ''}"></button>`).join('')}
+          <span data-ph-colors class="${kind === 'custom' ? 'inline-flex' : 'hidden'} flex-wrap items-center gap-1 px-1 max-w-[13rem]" title="막대 색">
+            ${PHASE_COLORS.map(c => `<button type="button" data-c="${c.key}" onclick="projectPhasePick(this)" title="${c.name}" class="w-4 h-4 rounded-full border border-white shadow-sm" style="background:${c.bg};${color === c.key ? 'outline:2px solid #334155;outline-offset:1px' : ''}"></button>`).join('')}
+            <label data-c-free title="직접 고르기" class="relative w-4 h-4 rounded-full border border-white shadow-sm cursor-pointer overflow-hidden" style="background:${HEX_COLOR_RE.test(color) ? color : 'conic-gradient(#ef4444,#facc15,#22c55e,#3b82f6,#a855f7,#ef4444)'};${HEX_COLOR_RE.test(color) ? 'outline:2px solid #334155;outline-offset:1px' : ''}">
+              <input type="color" value="${HEX_COLOR_RE.test(color) ? color : '#ff7f50'}" oninput="projectPhasePick(this)" class="absolute inset-0 opacity-0 cursor-pointer" />
+            </label>
           </span>
           <input type="date" name="ph_start" value="${escapeHtml(ph.start || '')}" class="${input} w-[8.5rem]" />
           <span class="text-slate-400 text-xs">~</span>
@@ -6961,11 +6980,14 @@ ${view === 'month' ? `
       sel.style.background = st.bg;
       sel.style.color = st.fg;
     }
-    // 직접 추가한 단계의 막대 색 고르기
-    function projectPhasePick(btn) {
-      const row = btn.closest('[data-phase]');
-      row.querySelector('[name="ph_color"]').value = btn.dataset.c;
-      row.querySelectorAll('[data-ph-colors] button').forEach(b => { b.setAttribute('aria-pressed', String(b === btn)); b.style.outline = b === btn ? '2px solid #334155' : ''; b.style.outlineOffset = '1px'; });
+    // 직접 추가한 단계의 막대 색 고르기 (동그라미 16개, 또는 🎨 색상표 input)
+    function projectPhasePick(el) {
+      const row = el.closest('[data-phase]');
+      const free = el.type === 'color';
+      const target = free ? el.parentElement : el;
+      row.querySelector('[name="ph_color"]').value = free ? el.value.toLowerCase() : el.dataset.c;
+      if (free) target.style.background = el.value;
+      row.querySelectorAll('[data-ph-colors] button, [data-ph-colors] [data-c-free]').forEach(b => { b.style.outline = b === target ? '2px solid #334155' : ''; b.style.outlineOffset = '1px'; });
       projectPhaseColor(row.querySelector('[name="ph_kind"]'));
     }
     function addProjectPhase(all) {
