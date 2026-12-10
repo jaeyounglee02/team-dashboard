@@ -313,6 +313,7 @@
     const TRIP_CATEGORY = '국내출장';                 // 기본 출장 분류
     const TRIP_CATEGORIES = ['국내출장', '해외출장'];  // 3일 이상이면 달력 칸에 시작·종료일만
     const LEAVE_CATEGORY = '휴가/부재';
+    const NOTICE_SCH_CATEGORIES = ['보고', '미팅', '회의', '교육']; // 일정 창에서 '공지로도 올리기'가 보이는 분류
     // 팀원 상태로 보이는 일정 분류 ↔ 팀원 상태
     const SCH_STATUS = { '국내출장': '국내 출장 중', '해외출장': '해외 출장 중', '외근': '외근', '휴가/부재': '휴가' };
     const STATUS_SCH_CATEGORY = { '국내 출장 중': '국내출장', '해외 출장 중': '해외출장', '외근': '외근', '휴가': '휴가/부재' };
@@ -1214,7 +1215,7 @@
       notices: n => ({
         id: n.id, title: str(n.title), category: str(n.category) === '행사·교육' ? '행사' : NOTICE_CATEGORIES.includes(str(n.category)) ? str(n.category) : '공지', // 예전 '행사·교육' → '행사'
         authorId: idOr(n.authorId), date: dateOr(n.date), updatedAt: dateOr(n.updatedAt), important: n.important === true,
-        endDate: dateOr(n.endDate), content: str(n.content),
+        endDate: dateOr(n.endDate), content: str(n.content), scheduleId: idOr(n.scheduleId), // 일정 창에서 올린 공지면 그 일정 id
         reads: n.reads && typeof n.reads === 'object' && !Array.isArray(n.reads) ? Object.fromEntries(Object.entries(n.reads).filter(([k]) => ID_RE.test(k) && k !== '__proto__').map(([k, v]) => [k, str(v).slice(0, 30)])) : {} // 읽은 사람 { 팀원ID: 처음 연 시각 }
       }),
       issues: t => {
@@ -2796,7 +2797,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261210-124211';
+    const APP_VERSION = '20261210-163144';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -6322,6 +6323,7 @@ ${view === 'month' ? `
             </div>
           </div>
           <div class="text-[15px] text-slate-800 whitespace-pre-wrap leading-7 min-h-[9rem] px-1 pb-2">${richText(n.content) || '<span class="text-slate-400">내용 없음</span>'}</div>
+          ${(() => { const s = n.scheduleId && state.schedules.find(x => x.id === n.scheduleId); return s ? `<button type="button" onclick="closeModal(); setActiveTab('schedule'); selectCalendarDate('${s.date}')" class="text-xs font-semibold text-indigo-600 hover:underline">📆 달력에서 일정 보기 →</button>` : ''; })()}
           ${noticeReadList(n, 'pt-3 border-t border-slate-100')}
         </div>
       `);
@@ -8209,6 +8211,8 @@ ${view === 'month' ? `
       if (rep) rep.classList.toggle('hidden', holiday);
       const mem = document.getElementById('sch-members-wrap');
       if (mem) mem.classList.toggle('hidden', holiday);
+      const nw = document.getElementById('sch-notice-wrap');
+      if (nw) nw.classList.toggle('hidden', !NOTICE_SCH_CATEGORIES.includes(sel.value));
       // (출장 구분 칸 없음: 분류에서 국내출장·해외출장·외근을 바로 고름)
       const time = sel.form && sel.form.time;
     }
@@ -8280,6 +8284,7 @@ ${view === 'month' ? `
             <label class="block text-xs font-semibold text-slate-600 mb-1">설명 / 메모</label>
             <textarea name="description" rows="4" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${item ? escapeHtml(item.description) : ''}</textarea>
           </div>
+          ${isAuto ? '' : schNoticeBox(item, category0)}
           </div>
           </div>
           <p id="sch-holiday-note" class="${isHoliday ? '' : 'hidden'} text-[11px] text-rose-700 bg-rose-50 border border-rose-100 rounded-lg px-3 py-2">휴일로 등록한 날(종료일까지)은 공휴일과 똑같이 달력에 빨간 날로 나오고, 일보 미작성·연차 계산에서 빠지며, 반복 일정은 그 앞 근무일로 당겨집니다. 제목이 휴일 이름으로 표시됩니다(예: 임시공휴일).</p>
@@ -8393,9 +8398,80 @@ ${view === 'month' ? `
         description: fd.get('description').trim(),
         auto
       };
-      if (saveItem('schedules', data, 'end', '일정이 저장되었습니다.')) {
-        selectCalendarDate(data.date);
-      }
+      const ops = [{ op: 'upsert', collection: 'schedules', item: data, position: 'end' }];
+      const noticeOp = schNoticeOp(fd, data);
+      if (noticeOp) ops.push(noticeOp);
+      if (!commit(ops)) return;
+      closeModal();
+      renderAll();
+      showToast(noticeOp ? (noticeNew ? '일정을 저장하고 공지도 올렸습니다.' : '일정과 연결된 공지를 같이 고쳤습니다.') : '일정이 저장되었습니다.', 'success');
+      selectCalendarDate(data.date);
+    }
+
+    // --- 일정 → 공지로도 올리기 (회의·미팅·보고·교육) ---
+    function schLinkedNotice(schId) { return schId ? state.notices.find(n => n.scheduleId === schId) || null : null; }
+    function schNoticeBox(item, category0) {
+      const linked = item ? schLinkedNotice(item.id) : null;
+      const locked = !!linked && !canEditReport(linked); // 남이 올린 연결 공지는 그 사람·관리자만 고침
+      const show = NOTICE_SCH_CATEGORIES.includes(category0);
+      return `<div id="sch-notice-wrap" class="${show ? '' : 'hidden'} px-3 py-2.5 rounded-xl bg-sky-50 border border-sky-200 space-y-2">
+        <label class="flex items-start gap-2 text-sm font-semibold text-slate-700 ${locked ? 'opacity-60' : 'cursor-pointer'}">
+          <input type="checkbox" name="toNotice" ${linked ? 'checked' : ''} ${locked ? 'disabled' : ''} onchange="document.getElementById('sch-notice-box').classList.toggle('hidden', !this.checked)" class="mt-0.5 rounded text-indigo-600" />
+          <span>📣 공지로도 올리기 <span class="font-normal text-xs text-slate-400">${locked ? `(연결된 공지는 ${escapeHtml(getMember(linked.authorId).name)}·관리자만 고칠 수 있음)` : linked ? '(연결된 공지 있음 · 저장하면 공지도 같이 고쳐짐)' : '(제목·날짜·시간·참석자·메모를 담아 공지 글 자동 작성)'}</span></span>
+        </label>
+        <div id="sch-notice-box" class="${linked && !locked ? '' : 'hidden'} flex flex-wrap items-center gap-x-5 gap-y-2 pl-6">
+          <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+            <input type="checkbox" name="noticeImportant" ${linked && linked.important ? 'checked' : ''} class="rounded text-rose-600" />
+            <span>중요 공지 <span class="text-slate-400">(맨 위 고정)</span></span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-600">공지 분류
+            <select name="noticeCategory" class="h-8 border border-slate-200 rounded-lg px-2 text-xs bg-white">
+              ${NOTICE_CATEGORIES.map(c => `<option value="${c}" ${(linked ? linked.category : '공지') === c ? 'selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </label>
+          <span class="text-[11px] text-slate-500">게시: 일정 날까지 (지나면 팀 현황에서 내려감)</span>
+        </div>
+      </div>`;
+    }
+    function schNoticeDate(ymd) {
+      const d = parseYmd(ymd);
+      return `${d.getMonth() + 1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`;
+    }
+    function schNoticeTitle(s) {
+      const start = s.time && s.time !== '종일' ? ' ' + s.time.split('-')[0].trim() : '';
+      const when = s.endDate ? `${schNoticeDate(s.date)}~${schNoticeDate(s.endDate)}` : schNoticeDate(s.date) + start;
+      return `[${s.category}] ${s.title} — ${when}`.slice(0, 120);
+    }
+    function schNoticeContent(s) {
+      const rep = s.repeat ? (REPEAT_OPTIONS.find(o => o.v === s.repeat) || {}).label : '';
+      const lines = [
+        `📅 일시: ${s.endDate ? `${schNoticeDate(s.date)} ~ ${schNoticeDate(s.endDate)}` : schNoticeDate(s.date)} ${s.time || '종일'}${rep ? ` (반복: ${rep}${s.repeatUntil ? ` · ${shortDate(s.repeatUntil)}까지` : ''})` : ''}`
+      ];
+      const names = (s.attendeeIds || []).map(id => getMember(id)).filter(m => m && m.name).map(m => m.name);
+      if (names.length) lines.push(`👥 참석: ${names.join(', ')}`);
+      if (s.description) lines.push(`📝 ${s.description}`);
+      return lines.join('\n');
+    }
+    // 저장할 공지 op (체크 안 했거나 고칠 권한이 없으면 null). 공지 게시 종료일 = 일정 마지막 날
+    function schNoticeOp(fd, s) {
+      if (!fd.get('toNotice') || s.auto || !NOTICE_SCH_CATEGORIES.includes(s.category)) return null;
+      const linked = schLinkedNotice(s.id);
+      if (linked && !canEditReport(linked)) return null;
+      const cat = fd.get('noticeCategory');
+      const item = {
+        id: linked ? linked.id : uid('n'),
+        title: schNoticeTitle(s),
+        category: NOTICE_CATEGORIES.includes(cat) ? cat : '공지',
+        authorId: linked ? linked.authorId : myMemberId(),
+        content: schNoticeContent(s),
+        important: fd.get('noticeImportant') === 'on',
+        endDate: s.repeat ? (s.repeatUntil || s.date) : (s.endDate || s.date),
+        date: linked && linked.date ? linked.date : TODAY,
+        updatedAt: TODAY,
+        reads: linked && linked.reads ? { ...linked.reads } : {},
+        scheduleId: s.id
+      };
+      return { op: 'upsert', collection: 'notices', item, position: 'start' };
     }
 
     // --- 첨부 (업무 Pool·대화방): 파일은 줄여서 팀 시트에 저장, 큰 문서는 링크 ---
