@@ -1179,7 +1179,8 @@
       }),
       weeklyReports: w => ({
         id: w.id, week: str(w.week), weekLabel: str(w.weekLabel), authorId: idOr(w.authorId), projectId: idOr(w.projectId),
-        completed: str(w.completed), nextPlan: str(w.nextPlan), blockers: str(w.blockers), createdAt: dateOr(w.createdAt),
+        completed: str(w.completed), nextPlan: str(w.nextPlan), blockers: str(w.blockers),
+        createdAt: /^\d{4}-\d{2}-\d{2}T/.test(str(w.createdAt)) ? str(w.createdAt).slice(0, 30) : dateOr(w.createdAt), // 등록 시각 (예전 보고는 날짜만)
         // ✓ 확인한 관리자와 날짜 (관리자만 켜고 끌 수 있음)
         checks: (Array.isArray(w.checks) ? w.checks : []).filter(c => c && typeof c === 'object' && ID_RE.test(str(c.id))).slice(0, 20)
           .map(c => ({ id: str(c.id), at: dateOr(c.at) }))
@@ -2829,7 +2830,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261210-165220';
+    const APP_VERSION = '20261211-085534';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4055,7 +4056,10 @@
               </div>
               <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-2"><div class="h-full bg-indigo-600 rounded-full" style="width:${weeklyPct}%"></div></div>
               <div class="grid grid-cols-1 gap-1.5 text-xs">
-                <div class="p-2 rounded-lg bg-emerald-50 text-emerald-800 leading-relaxed"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => awayName(m)).join(', ') : '-'}</div>
+                <div class="p-2 rounded-lg bg-emerald-50 text-emerald-800 leading-relaxed"><b>제출</b> · ${weeklyDone.length ? weeklyDone.map(m => {
+                  const r = isAdmin() ? state.weeklyReports.find(w => w.week === CURRENT_WEEK.code && w.authorId === m.id) : null;
+                  return awayName(m) + (r && weeklyIsLate(r) ? ` <span class="px-1 py-px rounded bg-amber-100 text-amber-800 text-[10px] font-semibold" title="${WEEKLY_DEADLINE_LABEL}이 지나 등록">지연</span>` : '');
+                }).join(', ') : '-'}</div>
                 <div class="p-2 rounded-lg bg-slate-50 text-slate-600 leading-relaxed"><b>미제출</b> · ${weeklyTodo.length ? weeklyTodo.map(m => awayName(m)).join(', ') : '-'}</div>
               </div>
             </div>
@@ -5165,6 +5169,7 @@
                         ${state.weeklyFilterWeek === '전체' ? `<span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold">${escapeHtml(weekLabelOf(r.week, r.weekLabel))}</span>` : ''}
                       </div>
                       ${proj ? `<p class="text-xs text-slate-500 mt-0.5">관련 프로젝트: ${escapeHtml(proj.title)}</p>` : ''}
+                      ${r.createdAt ? `<p class="text-[11px] mt-0.5">${weeklyRegTime(r)}</p>` : ''}
                     </div>
                   </div>
                   <div class="flex items-center gap-1.5">
@@ -5218,6 +5223,29 @@
       const sameDay = ymd(t) === d.date;
       const hm = `${pad2(t.getHours())}:${pad2(t.getMinutes())}`;
       return ` <span class="text-slate-500" title="등록 시각 ${escapeHtml(fmtLogTime(d.createdAt))}">${sameDay ? hm : `(${t.getMonth() + 1}/${t.getDate()} ${hm} 등록)`}</span>${dailyIsLate(d) && (isAdmin() || isMyReport(d)) ? ' <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[10px] align-middle" title="그날이 지나 다음 날 06:00 이후에 등록">지연</span>' : ''}`;
+    }
+    // 주간보고 등록 시각: 'M/D(요일) HH:mm 등록' (예전 보고는 날짜만), 목 12:00 마감이 지나 냈으면 '지연'
+    function weeklyRegTime(r) {
+      const raw = String(r.createdAt || '');
+      if (!raw) return '';
+      const hasTime = raw.includes('T');
+      const t = hasTime ? new Date(raw) : parseYmd(raw.slice(0, 10));
+      if (isNaN(t)) return '';
+      const label = `${t.getMonth() + 1}/${t.getDate()}(${'일월화수목금토'[t.getDay()]})${hasTime ? ` ${pad2(t.getHours())}:${pad2(t.getMinutes())}` : ''} 등록`;
+      const late = weeklyIsLate(r);
+      return `<span class="text-slate-400" title="등록 시각 ${escapeHtml(hasTime ? fmtLogTime(raw) : raw)}">${label}</span>${late && (isAdmin() || isMyReport(r)) ? ` <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[10px] align-middle" title="${WEEKLY_DEADLINE_LABEL}이 지나 등록">지연</span>` : ''}`;
+    }
+    // 늦게 낸 주간보고: 그 주 목요일 12:00 이후에 처음 등록 (예전 보고는 날짜만 있어 목요일 다음 날부터 지연)
+    function weeklyIsLate(r) {
+      const raw = String((r && r.createdAt) || '');
+      const mon = weekMondayFromCode(r && r.week);
+      if (!raw || !mon) return false;
+      const due = addDays(mon, WEEKLY_DEADLINE_DOW);
+      if (!raw.includes('T')) return raw.slice(0, 10) > due;
+      const t = new Date(raw);
+      if (isNaN(t)) return false;
+      const day = ymd(t), hm = `${pad2(t.getHours())}:${pad2(t.getMinutes())}`;
+      return day > due || (day === due && hm >= WEEKLY_DEADLINE_TIME);
     }
     // 팀 현황 보고 현황: 지난 근무일
     //  - 관리자: 한 줄 요약(미제출 · 지연 수), 누르면 이름·등록 시각이 펼쳐짐
@@ -7841,7 +7869,7 @@ ${view === 'month' ? `
         completed: fd.get('completed').trim(),
         nextPlan: fd.get('nextPlan').trim(),
         blockers: fd.get('blockers').trim(),
-        createdAt: prev && prev.createdAt ? prev.createdAt : TODAY
+        createdAt: prev && prev.createdAt ? prev.createdAt : nowIso() // 등록 시각 (고쳐도 그대로)
       };
       // 작성자 본인이 내용을 고치면 ✓ 확인이 풀림 (관리자가 남의 보고를 고칠 때는 그대로)
       const changed = !!prev && WEEKLY_CONTENT_KEYS.some(k => String(prev[k] || '') !== String(data[k] || ''));
@@ -12359,10 +12387,12 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             ${daily ? `
             <p>· <b>평일</b> = 주말·공휴일을 뺀 날. 그중 <b>휴가</b>(일정 관리의 휴가/부재)인 날을 빼고 <b>제출 대상일</b>로 셉니다.</p>
             <p>· 오늘은 ${DAILY_DEADLINE}이 지나야 미제출로 셉니다. 보고 대상에서 제외된 팀원은 집계하지 않습니다.</p>
-            <p>· 시트: <b>요약</b>(사람별 평일·휴가·제출·미제출·제출률·미제출 날짜) / <b>날짜별</b>(✓ 제출, ✕ 미제출, 휴가) / <b>미제출 목록</b></p>` : `
+            <p>· 그날이 지나 <b>다음 날 06:00 이후</b>에 올린 보고는 <b>지연</b>으로 표시합니다(제출로는 셈).</p>
+            <p>· 시트: <b>요약</b>(사람별 평일·휴가·제출·그중 지연·미제출·제출률·미제출 날짜) / <b>날짜별</b>(✓ 제출, 지연, ✕ 미제출, 휴가) / <b>미제출 목록</b> / <b>지연 목록</b>(등록 시각)</p>` : `
             <p>· 기간에 걸친 주(월~금)마다 셉니다. 목요일 12:00 마감이 지난 주만 미제출로 봅니다.</p>
             <p>· 그 주 평일을 모두 휴가로 쉰 주와 평일이 모두 공휴일인 주는 빼고 셉니다. 보고 대상에서 제외된 팀원은 집계하지 않습니다.</p>
-            <p>· 시트: <b>요약</b>(사람별 대상 주·제출·미제출·제출률·미제출 주) / <b>주별</b> / <b>미제출 목록</b></p>`}
+            <p>· <b>목요일 12:00 이후</b>에 올린 보고는 <b>지연</b>으로 표시합니다(제출로는 셈). 예전 보고는 등록 날짜만 있어 금요일부터 지연으로 봅니다.</p>
+            <p>· 시트: <b>요약</b>(사람별 대상 주·제출·그중 지연·미제출·제출률·미제출 주) / <b>주별</b> / <b>미제출 목록</b> / <b>지연 목록</b>(등록 시각)</p>`}
           </div>
           <div class="flex justify-end gap-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
@@ -12412,6 +12442,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
         const LOOK = {
           ok: { v: '✓', font: { bold: true, color: { argb: 'FF059669' } } },
+          late: { v: '지연', font: { bold: true, color: { argb: 'FFB45309' } }, fill: '#fef3c7' },
           offok: { v: '✓', font: { bold: true, color: { argb: 'FF059669' } }, fill: '#f1f5f9' },
           miss: { v: '✕', font: { bold: true, color: { argb: 'FFE11D48' } }, fill: '#ffe4e6' },
           leave: { v: '휴가', font: { color: { argb: 'FF64748B' } }, fill: '#f1f5f9' },
@@ -12441,17 +12472,26 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         const cutoff = nowHHMM() >= DAILY_DEADLINE ? TODAY : addDays(TODAY, -1);
 
         const rows = people.map(m => {
-          const done = new Set(reports.filter(r => r.authorId === m.id).map(r => daily ? r.date : r.week));
-          const sts = cols.map(c => daily ? dailyStatusOf(m, c, done, cutoff) : weeklyStatusOf(m, c, done));
+          const mine = reports.filter(r => r.authorId === m.id);
+          const byKey = new Map(mine.map(r => [daily ? r.date : r.week, r]));
+          const done = new Set(byKey.keys());
+          const keyOf = c => daily ? c : getWeekInfo(c).code;
+          // 마감이 지나 낸 보고는 '지연' (제출로는 셈)
+          const sts = cols.map(c => {
+            const st = daily ? dailyStatusOf(m, c, done, cutoff) : weeklyStatusOf(m, c, done);
+            const r = byKey.get(keyOf(c));
+            return st === 'ok' && r && (daily ? dailyIsLate(r) : weeklyIsLate(r)) ? 'late' : st;
+          });
           const n = k => sts.filter(s => s === k).length;
           const misses = cols.filter((c, i) => sts[i] === 'miss');
+          const lates = cols.map((c, i) => sts[i] === 'late' ? { c, r: byKey.get(keyOf(c)) } : null).filter(Boolean);
+          const ok = n('ok') + n('late'); // 제출 = 제때 + 지연
+          const target = ok + n('miss');
           if (daily) {
-            const target = n('ok') + n('miss');
             const workdays = target + n('leave'); // 셈에 들어간 평일 (오늘은 마감 전이면 낸 경우만)
-            return { m, sts, misses, workdays, leave: n('leave'), target, ok: n('ok'), miss: n('miss'), offok: n('offok'), rate: target ? n('ok') / target : null };
+            return { m, sts, misses, lates, workdays, leave: n('leave'), target, ok, late: n('late'), miss: n('miss'), offok: n('offok'), rate: target ? ok / target : null };
           }
-          const target = n('ok') + n('miss');
-          return { m, sts, misses, weeks: cols.filter((c, i) => sts[i] !== 'wait' && sts[i] !== 'off').length, leave: n('leave'), target, ok: n('ok'), miss: n('miss'), rate: target ? n('ok') / target : null };
+          return { m, sts, misses, lates, weeks: cols.filter((c, i) => sts[i] !== 'wait' && sts[i] !== 'off').length, leave: n('leave'), target, ok, late: n('late'), miss: n('miss'), rate: target ? ok / target : null };
         });
         const title = `${daily ? '일간' : '주간'}보고 제출 현황 · ${from} ~ ${to}`;
         const pct = { numFmt: '0%' };
@@ -12459,13 +12499,13 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         // 1) 요약
         const s1 = wb.addWorksheet('요약', { views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }] });
         const h1 = daily
-          ? ['이름', '직급', '평일', '휴가', '제출 대상일', '제출', '미제출', '제출률', '주말·공휴일 제출', '미제출 날짜']
-          : ['이름', '직급', '마감 지난 주', '휴가 주', '제출 대상 주', '제출', '미제출', '제출률', '미제출 주'];
+          ? ['이름', '직급', '평일', '휴가', '제출 대상일', '제출', '그중 지연', '미제출', '제출률', '주말·공휴일 제출', '미제출 날짜']
+          : ['이름', '직급', '마감 지난 주', '휴가 주', '제출 대상 주', '제출', '그중 지연', '미제출', '제출률', '미제출 주'];
         s1.mergeCells(1, 1, 1, h1.length);
         Object.assign(s1.getCell(1, 1), { value: title, font: { bold: true, size: 14 } });
         s1.mergeCells(2, 1, 2, h1.length);
         Object.assign(s1.getCell(2, 1), {
-          value: daily ? `평일 = 주말·공휴일 제외, 오늘은 ${DAILY_DEADLINE} 지나야 셈 · 제출 대상일 = 평일 − 휴가 · 만든 날 ${TODAY}` : `목 12:00 마감이 지난 주만 셈 · 평일을 모두 휴가로 쉰 주는 제외 · 만든 날 ${TODAY}`,
+          value: daily ? `평일 = 주말·공휴일 제외, 오늘은 ${DAILY_DEADLINE} 지나야 셈 · 제출 대상일 = 평일 − 휴가 · 지연 = 다음 날 06:00 이후 등록(제출로 셈) · 만든 날 ${TODAY}` : `목 12:00 마감이 지난 주만 셈 · 평일을 모두 휴가로 쉰 주는 제외 · 지연 = 목 12:00 이후 등록(제출로 셈) · 만든 날 ${TODAY}`,
           font: { size: 9, color: { argb: 'FF64748B' } }
         });
         s1.getRow(3).values = h1;
@@ -12473,37 +12513,41 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         rows.forEach(r => {
           const missText = r.misses.map(c => daily ? `${md(c)}(${DOW[parseYmd(c).getDay()]})` : `${md(c)}주`).join(', ');
           const vals = r.m.reportExempt
-            ? [r.m.name, r.m.role, '보고 제외', '', '', r.ok || null, '', '', ...(daily ? [r.offok || null, ''] : [''])]
+            ? [r.m.name, r.m.role, '보고 제외', '', '', r.ok || null, '', '', '', ...(daily ? [r.offok || null, ''] : [''])]
             : daily
-              ? [r.m.name, r.m.role, r.workdays, r.leave || 0, r.target, r.ok, r.miss, r.rate, r.offok || null, missText || null]
-              : [r.m.name, r.m.role, r.weeks, r.leave || 0, r.target, r.ok, r.miss, r.rate, missText || null];
+              ? [r.m.name, r.m.role, r.workdays, r.leave || 0, r.target, r.ok, r.late || 0, r.miss, r.rate, r.offok || null, missText || null]
+              : [r.m.name, r.m.role, r.weeks, r.leave || 0, r.target, r.ok, r.late || 0, r.miss, r.rate, missText || null];
           const row = s1.addRow(vals);
           row.eachCell({ includeEmpty: true }, (c, i) => {
             c.border = border;
             c.alignment = { vertical: 'middle', horizontal: i <= 2 || i === h1.length ? 'left' : 'center', wrapText: i === h1.length };
           });
-          row.getCell(8).numFmt = pct.numFmt;
-          if (!r.m.reportExempt && r.miss) {
-            row.getCell(7).font = { bold: true, color: { argb: 'FFE11D48' } };
-            row.getCell(7).fill = solid('#ffe4e6');
+          row.getCell(9).numFmt = pct.numFmt;
+          if (!r.m.reportExempt && r.late) {
+            row.getCell(7).font = { bold: true, color: { argb: 'FFB45309' } };
+            row.getCell(7).fill = solid('#fef3c7');
           }
-          if (r.rate !== null && r.rate < 0.8) row.getCell(8).font = { bold: true, color: { argb: 'FFE11D48' } };
+          if (!r.m.reportExempt && r.miss) {
+            row.getCell(8).font = { bold: true, color: { argb: 'FFE11D48' } };
+            row.getCell(8).fill = solid('#ffe4e6');
+          }
+          if (r.rate !== null && r.rate < 0.8) row.getCell(9).font = { bold: true, color: { argb: 'FFE11D48' } };
         });
         // 팀 합계
         const counted = rows.filter(r => !r.m.reportExempt);
         const sum = k => counted.reduce((a, r) => a + (r[k] || 0), 0);
         const tot = s1.addRow(daily
-          ? ['팀 전체', '', '', sum('leave'), sum('target'), sum('ok'), sum('miss'), sum('target') ? sum('ok') / sum('target') : null, sum('offok') || null, '']
-          : ['팀 전체', '', '', sum('leave'), sum('target'), sum('ok'), sum('miss'), sum('target') ? sum('ok') / sum('target') : null, '']);
+          ? ['팀 전체', '', '', sum('leave'), sum('target'), sum('ok'), sum('late'), sum('miss'), sum('target') ? sum('ok') / sum('target') : null, sum('offok') || null, '']
+          : ['팀 전체', '', '', sum('leave'), sum('target'), sum('ok'), sum('late'), sum('miss'), sum('target') ? sum('ok') / sum('target') : null, '']);
         tot.eachCell({ includeEmpty: true }, c => { c.border = border; c.font = { bold: true }; c.fill = solid('#f8fafc'); c.alignment = { horizontal: 'center', vertical: 'middle' }; });
         tot.getCell(1).alignment = { horizontal: 'left' };
-        tot.getCell(8).numFmt = pct.numFmt;
-        (daily ? [10, 7, 7, 7, 10, 7, 8, 8, 10, 60] : [10, 7, 11, 8, 11, 7, 8, 8, 50]).forEach((w, i) => { s1.getColumn(i + 1).width = w; });
+        tot.getCell(9).numFmt = pct.numFmt;
+        (daily ? [10, 7, 7, 7, 10, 7, 9, 8, 8, 10, 60] : [10, 7, 11, 8, 11, 7, 9, 8, 8, 50]).forEach((w, i) => { s1.getColumn(i + 1).width = w; });
 
         // 2) 날짜별 / 주별 표
         const s2 = wb.addWorksheet(daily ? '날짜별' : '주별', { views: [{ state: 'frozen', xSplit: 2, ySplit: 3 }] });
         s2.mergeCells(1, 1, 1, Math.min(cols.length + 2, 40));
-        Object.assign(s2.getCell(1, 1), { value: `${title}   ✓ 제출  ✕ 미제출  휴가  - 아직(마감 전)  회색 = ${daily ? '주말·공휴일' : '평일이 모두 공휴일'}`, font: { bold: true, size: 12 } });
+        Object.assign(s2.getCell(1, 1), { value: `${title}   ✓ 제출  지연 = 마감 지나 제출  ✕ 미제출  휴가  - 아직(마감 전)  회색 = ${daily ? '주말·공휴일' : '평일이 모두 공휴일'}`, font: { bold: true, size: 12 } });
         // 2줄: 월(일간) 또는 연도, 3줄: 날짜·요일 / 주 시작일
         s2.getRow(2).values = ['', '', ...cols.map((c, i) => (i === 0 || c.slice(8) === '01' || (!daily && c.slice(5, 7) !== cols[i - 1].slice(5, 7)) ? `${Number(c.slice(5, 7))}월` : ''))];
         s2.getRow(3).values = ['이름', '직급', ...cols.map(c => daily ? `${Number(c.slice(8))}\n${DOW[parseYmd(c).getDay()]}` : `${md(c)}~\n${md(addDays(c, 4))}`)];
@@ -12523,8 +12567,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         });
         // 맨 아래: 그날(주) 제출 인원 / 대상 인원
         const foot = s2.addRow(['제출 / 대상', '', ...cols.map((c, i) => {
-          const tgt = rows.filter(r => r.sts[i] === 'ok' || r.sts[i] === 'miss').length;
-          const ok = rows.filter(r => r.sts[i] === 'ok' || r.sts[i] === 'offok').length;
+          const tgt = rows.filter(r => ['ok', 'late', 'miss'].includes(r.sts[i])).length;
+          const ok = rows.filter(r => ['ok', 'late', 'offok'].includes(r.sts[i])).length;
           return tgt ? `${ok}/${tgt}` : ok ? `${ok}` : '';
         })]);
         foot.eachCell({ includeEmpty: true }, c => { c.border = border; c.font = { bold: true, size: 9 }; c.fill = solid('#f8fafc'); c.alignment = { horizontal: 'center', vertical: 'middle' }; });
@@ -12544,6 +12588,21 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         });
         if (!list.length) s3.addRow(['미제출 없음']);
         [daily ? 12 : 14, daily ? 6 : 24, 10, 8].forEach((w, i) => { s3.getColumn(i + 1).width = w; });
+
+        // 4) 지연 목록 (마감 지나 낸 보고와 등록 시각)
+        const s4 = wb.addWorksheet('지연 목록', { views: [{ state: 'frozen', ySplit: 1 }] });
+        s4.getRow(1).values = daily ? ['날짜', '요일', '이름', '직급', '등록 시각'] : ['주차', '기간', '이름', '직급', '등록 시각'];
+        s4.getRow(1).eachCell(head);
+        const lateList = [];
+        rows.forEach(r => r.lates.forEach(x => lateList.push({ ...x, m: r.m })));
+        lateList.sort((a, b) => a.c.localeCompare(b.c) || a.m.name.localeCompare(b.m.name));
+        lateList.forEach(x => {
+          const at = String(x.r.createdAt || '');
+          const row = s4.addRow([...(daily ? [x.c, DOW[parseYmd(x.c).getDay()]] : [getWeekInfo(x.c).dcode, `${x.c} ~ ${addDays(x.c, 4)}`]), x.m.name, x.m.role, at.includes('T') ? fmtLogTime(at) : at]);
+          row.eachCell(c => { c.border = border; });
+        });
+        if (!lateList.length) s4.addRow(['지연 없음']);
+        [daily ? 12 : 14, daily ? 6 : 24, 10, 8, 16].forEach((w, i) => { s4.getColumn(i + 1).width = w; });
 
         const buf = await wb.xlsx.writeBuffer();
         const fileName = `${daily ? '일간' : '주간'}보고_제출현황_${from}~${to}.xlsx`;
