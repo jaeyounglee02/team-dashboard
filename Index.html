@@ -1214,7 +1214,8 @@
       notices: n => ({
         id: n.id, title: str(n.title), category: str(n.category) === '행사·교육' ? '행사' : NOTICE_CATEGORIES.includes(str(n.category)) ? str(n.category) : '공지', // 예전 '행사·교육' → '행사'
         authorId: idOr(n.authorId), date: dateOr(n.date), updatedAt: dateOr(n.updatedAt), important: n.important === true,
-        endDate: dateOr(n.endDate), content: str(n.content)
+        endDate: dateOr(n.endDate), content: str(n.content),
+        reads: n.reads && typeof n.reads === 'object' && !Array.isArray(n.reads) ? Object.fromEntries(Object.entries(n.reads).filter(([k]) => ID_RE.test(k) && k !== '__proto__').map(([k, v]) => [k, str(v).slice(0, 30)])) : {} // 읽은 사람 { 팀원ID: 처음 연 시각 }
       }),
       issues: t => {
         const pick = (v, list, fb) => (list.includes(str(v)) ? str(v) : fb);
@@ -2795,7 +2796,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261209-185229';
+    const APP_VERSION = '20261210-124211';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -6178,11 +6179,30 @@ ${view === 'month' ? `
         </button>`;
     }
 
+    // 진행 중인 투표 현황 한 줄씩: 만든 사람은 자기 것, 관리자는 전부 (익명이면 미투표 이름 숨김)
+    function renderOverviewPollStatus() {
+      const me = myMemberId();
+      const list = sortedPolls((state.polls || []).filter(p => !pollEnded(p) && (isAdmin() || (me && p.authorId === me))));
+      if (!list.length) return '';
+      const total = state.members.length;
+      return `<div class="mb-2 space-y-0.5">${list.map(p => {
+        const n = Object.keys(p.votes || {}).length;
+        const missing = p.anonymous ? [] : state.members.filter(m => !(p.votes || {})[m.id]);
+        const tail = n >= total ? '<span class="text-emerald-700 font-semibold">모두 참여 ✓</span>'
+          : missing.length ? `<span class="text-amber-600 font-semibold">미투표</span> <span class="text-slate-600">${missing.map(m => escapeHtml(m.name)).join(', ')}</span>` : '';
+        return `<div onclick="openPoll('${p.id}')" title="누르면 투표 열기" class="flex items-baseline gap-1.5 px-2 py-1 -mx-2 rounded-lg hover:bg-sky-100 cursor-pointer text-xs min-w-0">
+          <span class="shrink-0">🗳</span>
+          <span class="min-w-0"><b class="text-slate-800">${escapeHtml(p.title)}</b>${p.anonymous ? ' <span class="px-1 rounded bg-violet-100 text-violet-700 text-[10px] font-bold">익명</span>' : ''}
+          <span class="text-slate-400">·</span> <b class="tabular-nums ${n >= total ? 'text-emerald-700' : 'text-violet-700'}">${n}/${total}명</b> <span class="text-slate-500">투표</span>${tail ? ` <span class="text-slate-400">·</span> ${tail}` : ''}</span>
+        </div>`;
+      }).join('')}</div>`;
+    }
+
     // 팀 현황 맨 위 공지 띠: 중요 먼저, 최근 2주 안 공지만, 최대 3줄. 보여줄 게 없으면 통째로 숨김
     const NOTICE_STRIP_COUNT = 5, NOTICE_STRIP_DAYS = 14;
     function renderOverviewNoticeStrip() {
       const list = sortedNotices(state.notices.filter(n => !noticeEnded(n) && (noticePinned(n) || !n.date || daysUntil(n.date) >= -NOTICE_STRIP_DAYS))).slice(0, NOTICE_STRIP_COUNT);
-      const polls = renderOverviewPolls();
+      const polls = renderOverviewPolls() + renderOverviewPollStatus();
       const pinned = state.knowledgePool.filter(k => k.pinned).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
       if (!list.length && !polls && !pinned.length) return '';
       return `
@@ -6201,8 +6221,9 @@ ${view === 'month' ? `
                 <span class="text-sm ${noticePinned(n) ? 'font-bold text-slate-900' : 'font-medium text-slate-800'} truncate">${escapeHtml(n.title)}</span>
                 ${noticeMarks(n)}
               </span>
+              ${noticeReadChip(n)}
               <span class="text-xs text-slate-400 shrink-0 w-10 text-right">${n.date ? shortDate(n.date) : ''}</span>
-            </div>`).join('')}
+            </div>${noticeReadOpen === n.id ? noticeReadList(n, 'ml-[4.5rem] mb-1 px-3 py-2 rounded-lg bg-white border border-sky-200') : ''}`).join('')}
           ${pinned.length ? `
           <div class="mt-1.5 pt-2 border-t border-sky-200 flex flex-wrap items-center gap-1.5">
             <span class="text-[11px] font-semibold text-slate-500 mr-1 flex items-center gap-1"><i data-lucide="pin" class="w-3 h-3 text-amber-500"></i>고정 문서</span>
@@ -6237,7 +6258,8 @@ ${view === 'month' ? `
                 ${noticeBadge(n.category)}
                 <h4 class="text-sm ${noticePinned(n) ? 'font-bold' : 'font-semibold'} text-slate-900 truncate">${escapeHtml(n.title)}</h4>
                 ${noticeMarks(n)}
-                <span class="ml-auto text-xs text-slate-400 shrink-0 whitespace-nowrap">${escapeHtml(getMember(n.authorId).name)} · ${n.date ? shortDateWithDay(n.date) : ''}</span>
+                <span class="ml-auto"></span>${noticeReadChip(n)}
+                <span class="text-xs text-slate-400 shrink-0 whitespace-nowrap">${escapeHtml(getMember(n.authorId).name)} · ${n.date ? shortDateWithDay(n.date) : ''}</span>
               </div>
               ${n.content ? `<p class="text-xs text-slate-500 mt-1.5 line-clamp-2 whitespace-pre-wrap">${richTextPreview(n.content)}</p>` : ''}
             </div>`).join('') : `<p class="p-10 text-center text-sm text-slate-400">${ended.length ? '게시 중인 글이 없습니다.' : '등록된 글이 없습니다.'}</p>`}
@@ -6245,10 +6267,46 @@ ${view === 'month' ? `
         </div>`;
     }
 
+    // --- 공지 읽음: 공지를 열면 본인 읽음 기록. 쓴 사람·관리자에게만 읽은 수·이름 (상무·쓴 사람은 집계에서 뺌)
+    let noticeReadOpen = '';
+    function noticeReadAudience(n) { return state.members.filter(m => !m.executive && m.id !== n.authorId); }
+    function canSeeNoticeReads(n) { const me = myMemberId(); return isAdmin() || (!!me && me === n.authorId); }
+    function markNoticeRead(n) {
+      const me = myMemberId();
+      if (!me || me === n.authorId || (n.reads || {})[me]) return;
+      commit([{ op: 'upsert', collection: 'notices', item: { ...n, reads: { ...(n.reads || {}), [me]: new Date().toISOString() } } }]);
+    }
+    function noticeReadChip(n) {
+      if (!canSeeNoticeReads(n)) return '';
+      const aud = noticeReadAudience(n);
+      if (!aud.length) return '';
+      const read = aud.filter(m => (n.reads || {})[m.id]);
+      const all = read.length >= aud.length;
+      const unread = aud.filter(m => !(n.reads || {})[m.id]).map(m => m.name);
+      return `<button type="button" onclick="event.stopPropagation(); toggleNoticeRead('${n.id}')" title="${all ? '모두 읽음' : '안 읽음: ' + escapeHtml(unread.join(', '))} (누르면 이름)" class="shrink-0 px-1.5 py-0.5 rounded-md border text-[11px] font-semibold tabular-nums whitespace-nowrap ${all ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-white border-sky-200 text-slate-600 hover:border-indigo-300'}">👁 ${all ? '모두' : read.length + '/' + aud.length}</button>`;
+    }
+    function toggleNoticeRead(id) {
+      if (state.activeTab === 'notices') return openNoticeModal(id); // 공지 탭에서는 상세 창 아래에 이름
+      noticeReadOpen = noticeReadOpen === id ? '' : id;
+      renderAll();
+    }
+    function noticeReadList(n, cls) {
+      if (!canSeeNoticeReads(n)) return '';
+      const aud = noticeReadAudience(n);
+      if (!aud.length) return '';
+      const read = aud.filter(m => (n.reads || {})[m.id]), unread = aud.filter(m => !(n.reads || {})[m.id]);
+      return `<div class="${cls} text-[11px] space-y-0.5" onclick="event.stopPropagation()">
+        <p><b class="text-emerald-700">읽음 ${read.length}</b> <span class="text-slate-600">${read.map(m => escapeHtml(m.name)).join(', ') || '-'}</span></p>
+        ${unread.length ? `<p><b class="text-amber-600">안 읽음 ${unread.length}</b> <span class="text-slate-600">${unread.map(m => escapeHtml(m.name)).join(', ')}</span></p>` : ''}
+        <p class="text-slate-400">공지를 눌러 연 사람을 읽음으로 셉니다 (쓴 사람·관리자만 보임)</p>
+      </div>`;
+    }
+
     function openNoticeModal(id) {
       const n = state.notices.find(x => x.id === id);
       if (!n) return;
       const canEdit = canEditReport(n);
+      markNoticeRead(n);
       openModal(n.title, `
         <div class="space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-slate-100">
@@ -6264,6 +6322,7 @@ ${view === 'month' ? `
             </div>
           </div>
           <div class="text-[15px] text-slate-800 whitespace-pre-wrap leading-7 min-h-[9rem] px-1 pb-2">${richText(n.content) || '<span class="text-slate-400">내용 없음</span>'}</div>
+          ${noticeReadList(n, 'pt-3 border-t border-slate-100')}
         </div>
       `);
       { const box = document.getElementById('modal-box'); box.classList.remove('max-w-xl'); box.classList.add('max-w-2xl'); } // 공지는 조금 넓게 읽기 편하게
@@ -6322,7 +6381,8 @@ ${view === 'month' ? `
         important: fd.get('important') === 'on',
         endDate: DATE_RE.test(fd.get('endDate') || '') ? fd.get('endDate') : '',
         date: prev && prev.date ? prev.date : TODAY,
-        updatedAt: TODAY
+        updatedAt: TODAY,
+        reads: prev && prev.reads ? { ...prev.reads } : {}
       };
       saveItem('notices', data, 'start', prev ? '글을 수정했습니다.' : '공지를 올렸습니다.');
     }
