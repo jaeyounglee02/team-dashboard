@@ -486,7 +486,12 @@
     ];
     const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
-    const MEMBER_COLORS = ['bg-indigo-600', 'bg-sky-600', 'bg-emerald-600', 'bg-violet-600', 'bg-amber-600', 'bg-rose-600'];
+    // 팀원 프로필 색 (흰 글자가 잘 보이는 진한 색). 🎨 직접 고르기는 'bg-[#rrggbb]'로 저장
+    const MEMBER_COLORS = ['bg-indigo-600', 'bg-sky-600', 'bg-emerald-600', 'bg-violet-600', 'bg-amber-600', 'bg-rose-600',
+      'bg-red-600', 'bg-orange-600', 'bg-lime-700', 'bg-green-600', 'bg-teal-600', 'bg-cyan-700',
+      'bg-blue-600', 'bg-purple-600', 'bg-fuchsia-600', 'bg-pink-600', 'bg-stone-600', 'bg-slate-600'];
+    const MEMBER_FREE_COLOR_RE = /^bg-\[#[0-9a-f]{6}\]$/;
+    const memberColorOk = c => MEMBER_COLORS.includes(c) || MEMBER_FREE_COLOR_RE.test(c);
 
     // ---- dates (항상 접속한 날 기준으로 계산)
     function pad2(n) { return String(n).padStart(2, '0'); }
@@ -1147,7 +1152,7 @@
       members: m => ({
         id: m.id, name: str(m.name), initials: str(m.initials), role: str(m.role), part: str(m.part),
         status: LEGACY_MEMBER_STATUS[str(m.status)] || str(m.status), workload: clampNum(m.workload, 0, 120, 0), contact: str(m.contact),
-        color: MEMBER_COLORS.includes(m.color) ? m.color : 'bg-slate-500',
+        color: memberColorOk(str(m.color).toLowerCase()) ? str(m.color).toLowerCase() : 'bg-slate-500',
         email: /^[^\s@<>"']+@[^\s@<>"']+$/.test(str(m.email).trim()) ? str(m.email).trim().toLowerCase() : '',
         workEmail: /^[^\s@<>"']+@[^\s@<>"']+$/.test(str(m.workEmail).trim()) ? str(m.workEmail).trim().toLowerCase() : '',
         tripPlace: str(m.tripPlace), tripStart: dateOr(m.tripStart), tripReturn: dateOr(m.tripReturn),
@@ -1295,7 +1300,7 @@
       }),
       tripSites: t => ({
         id: t.id, name: str(t.name).trim().slice(0, 40) || '이름 없음',
-        color: Object.prototype.hasOwnProperty.call(TRIP_COLORS, str(t.color)) ? str(t.color) : 'gray', order: clampNum(t.order, 0, 9999, 0),
+        color: Object.prototype.hasOwnProperty.call(TRIP_COLORS, str(t.color)) ? str(t.color) : HEX_COLOR_RE.test(str(t.color)) ? str(t.color).toLowerCase() : 'gray', // 🎨 직접 고른 색은 #rrggbb order: clampNum(t.order, 0, 9999, 0),
         timeZone: TIME_ZONES.some(z => z.tz && z.tz === str(t.timeZone)) ? str(t.timeZone) : '',
         country: str(t.country) === '국내' || VISA_COUNTRIES.includes(str(t.country)) ? str(t.country) : '' // 비워 두면 시간대로 자동
       }),
@@ -2824,7 +2829,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261210-164517';
+    const APP_VERSION = '20261210-165220';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -7594,14 +7599,21 @@ ${view === 'month' ? `
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1.5">프로필 색상</label>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2 max-w-[20rem]">
               ${MEMBER_COLORS.map(c => `
                 <label class="cursor-pointer">
                   <input type="radio" name="color" value="${c}" ${(item ? item.color === c : c === 'bg-indigo-600') ? 'checked' : ''} class="sr-only peer" />
                   <span class="block w-7 h-7 rounded-lg ${c} ring-offset-2 peer-checked:ring-2 peer-checked:ring-slate-900"></span>
                 </label>
               `).join('')}
+              ${(() => { const free = item && MEMBER_FREE_COLOR_RE.test(item.color) ? item.color.slice(4, 11) : ''; return `
+                <label class="cursor-pointer relative" title="직접 고르기">
+                  <input type="radio" name="color" value="${free ? `bg-[${free}]` : ''}" ${free ? 'checked' : ''} class="sr-only peer" />
+                  <span class="block w-7 h-7 rounded-lg ring-offset-2 peer-checked:ring-2 peer-checked:ring-slate-900" style="background:${free || 'conic-gradient(#ef4444,#facc15,#22c55e,#3b82f6,#a855f7,#ef4444)'}"></span>
+                  <input type="color" value="${free || '#0f766e'}" oninput="memberColorFree(this)" class="absolute inset-0 w-7 h-7 opacity-0 cursor-pointer" />
+                </label>`; })()}
             </div>
+            <p class="mt-1 text-[10px] text-slate-400">무지개 칸 = 직접 고르기 (너무 밝은 색은 흰 글자가 보이게 조금 어둡게 맞춤)</p>
           </div>
           </div>
           </div>
@@ -7651,7 +7663,7 @@ ${view === 'month' ? `
         status: fd.get('status'),
         workload: id ? ((state.members.find(x => x.id === id) || {}).workload || 0) : 0, // 화면에서는 안 씀 (예전 값 유지)
         contact: fd.get('contact').trim(),
-        color: fd.get('color') || 'bg-indigo-600',
+        color: memberColorOk(fd.get('color') || '') ? fd.get('color') : 'bg-indigo-600',
         email: (fd.get('email') || '').trim().toLowerCase(),
         workEmail: (fd.get('workEmail') || '').trim().toLowerCase(),
         executive: fd.get('executive') === 'on',
@@ -9068,7 +9080,21 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     function tripSite(id) {
       return state.tripSites.find(s => s.id === id) || { id: '', name: '사이트 없음', color: 'gray' };
     }
-    function tripColor(site) { return TRIP_COLORS[site.color] || TRIP_COLORS.gray; }
+    function tripColor(site) {
+      if (HEX_COLOR_RE.test(site.color || '')) return { bg: site.color, fg: hexTextColor(site.color), label: '직접 고른 색' };
+      return TRIP_COLORS[site.color] || TRIP_COLORS.gray;
+    }
+    // 팀원 프로필 색 직접 고르기: 너무 밝으면 흰 글자가 보이게 어둡게 맞춤
+    function memberColorFree(inp) {
+      let hex = inp.value.toLowerCase();
+      const n = parseInt(hex.slice(1), 16), rgb = [n >> 16 & 255, n >> 8 & 255, n & 255];
+      const lum = (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000;
+      if (lum > 140) hex = '#' + rgb.map(v => Math.round(v * 140 / lum).toString(16).padStart(2, '0')).join('');
+      const radio = inp.parentElement.querySelector('input[type=radio]');
+      radio.value = `bg-[${hex}]`;
+      radio.checked = true;
+      inp.parentElement.querySelector('span').style.background = hex;
+    }
     function tripPersonKey(p) { return p.memberId ? 'm:' + p.memberId : 'p:' + p.person; }
     function tripPersonName(p) { return p.memberId ? getMember(p.memberId).name : p.person; }
     function daysBetween(a, b) { return Math.round((parseYmd(b) - parseYmd(a)) / 86400000) + 1; }
@@ -9538,7 +9564,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           <button type="button" onclick="moveTripSiteRow(${i}, -1)" class="p-1 rounded text-slate-400 hover:bg-slate-100 ${i ? '' : 'invisible'}" title="위로"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
           <button type="button" onclick="tripSiteDraft.splice(${i}, 1); refreshTripSiteRows()" class="p-1 rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600" title="${used ? `출장 ${used}건에 쓰는 중` : '삭제'}"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
         </div>
-        ${open ? `<div class="mt-1.5 ml-10 p-2 rounded-lg border border-slate-200 bg-slate-50 flex flex-wrap gap-1.5">${TRIP_COLOR_KEYS.map(k => { const t = TRIP_COLORS[k], sel = s.color === k, taken = others.includes(k); return `<button type="button" onclick="tripSiteDraft[${i}].color = '${k}'; tripSitePalette = -1; refreshTripSiteRows()" title="${t.label}${taken ? ' · 다른 사이트가 쓰는 색' : ''}" class="w-7 h-7 rounded-md border flex items-center justify-center ${sel ? 'border-slate-800 ring-2 ring-slate-800/30' : 'border-black/10 hover:scale-110'} transition" style="background:${t.bg}">${sel ? `<i data-lucide="check" class="w-4 h-4" style="color:${t.fg}"></i>` : taken ? `<span class="w-1.5 h-1.5 rounded-full" style="background:${t.fg}; opacity:.5"></span>` : ''}</button>`; }).join('')}<span class="w-full text-[10px] text-slate-400">점 = 다른 사이트가 쓰는 색</span></div>` : ''}
+        ${open ? `<div class="mt-1.5 ml-10 p-2 rounded-lg border border-slate-200 bg-slate-50 flex flex-wrap gap-1.5">${TRIP_COLOR_KEYS.map(k => { const t = TRIP_COLORS[k], sel = s.color === k, taken = others.includes(k); return `<button type="button" onclick="tripSiteDraft[${i}].color = '${k}'; tripSitePalette = -1; refreshTripSiteRows()" title="${t.label}${taken ? ' · 다른 사이트가 쓰는 색' : ''}" class="w-7 h-7 rounded-md border flex items-center justify-center ${sel ? 'border-slate-800 ring-2 ring-slate-800/30' : 'border-black/10 hover:scale-110'} transition" style="background:${t.bg}">${sel ? `<i data-lucide="check" class="w-4 h-4" style="color:${t.fg}"></i>` : taken ? `<span class="w-1.5 h-1.5 rounded-full" style="background:${t.fg}; opacity:.5"></span>` : ''}</button>`; }).join('')}<label title="직접 고르기" class="relative w-7 h-7 rounded-md border cursor-pointer flex items-center justify-center ${HEX_COLOR_RE.test(s.color) ? 'border-slate-800 ring-2 ring-slate-800/30' : 'border-black/10 hover:scale-110'} transition" style="background:${HEX_COLOR_RE.test(s.color) ? s.color : 'conic-gradient(#ef4444,#facc15,#22c55e,#3b82f6,#a855f7,#ef4444)'}">${HEX_COLOR_RE.test(s.color) ? `<i data-lucide="check" class="w-4 h-4" style="color:${hexTextColor(s.color)}"></i>` : ''}<input type="color" value="${HEX_COLOR_RE.test(s.color) ? s.color : '#ff7f50'}" onchange="tripSiteDraft[${i}].color = this.value.toLowerCase(); tripSitePalette = -1; refreshTripSiteRows()" class="absolute inset-0 opacity-0 cursor-pointer" /></label><span class="w-full text-[10px] text-slate-400">점 = 다른 사이트가 쓰는 색 · 무지개 칸 = 직접 고르기</span></div>` : ''}
         </div>`;
       }).join('');
     }
