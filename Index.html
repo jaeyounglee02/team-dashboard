@@ -278,6 +278,12 @@
       { key: 'ladder', emoji: '🪜', label: '사다리', badge: 'bg-violet-100 text-violet-700' }
     ];
     const POLL_KIND_KEYS = POLL_KINDS.map(k => k.key);
+    // 낙서장 포스트잇 색 (만들 때 고름, 비우면 순서대로 돌아가며)
+    const BOARD_COLOR_OPTS = [
+      { key: 'yellow', label: '노랑', cls: 'bg-yellow-200' }, { key: 'sky', label: '하늘', cls: 'bg-sky-200' },
+      { key: 'pink', label: '분홍', cls: 'bg-pink-200' }, { key: 'emerald', label: '연두', cls: 'bg-emerald-200' },
+      { key: 'violet', label: '보라', cls: 'bg-violet-200' }, { key: 'orange', label: '주황', cls: 'bg-orange-200' }
+    ];
     const PROCON_OPTIONS = [{ id: 'pro', text: '찬성' }, { id: 'hold', text: '보류' }, { id: 'con', text: '반대' }];
     const PROCON_STYLE = {
       pro: { emoji: '👍', bar: 'bg-sky-500', box: 'bg-sky-50 border-sky-200', head: 'text-sky-700', on: 'peer-checked:bg-sky-500 peer-checked:border-sky-500 peer-checked:text-white' },
@@ -1267,7 +1273,8 @@
         const extra = {};
         if (kind === 'when') extra.confirmedOpt = ids.has(str(p.confirmedOpt)) ? str(p.confirmedOpt) : '';
         if (kind === 'idea') {
-          extra.notes = (Array.isArray(p.notes) ? p.notes : []).filter(x => x && typeof x === 'object' && ID_RE.test(str(x.id))).slice(0, 300)
+          extra.color = BOARD_COLOR_OPTS.some(c => c.key === str(p.color)) ? str(p.color) : '';
+          extra.notes =(Array.isArray(p.notes) ? p.notes : []).filter(x => x && typeof x === 'object' && ID_RE.test(str(x.id))).slice(0, 300)
             .map(x => ({ id: str(x.id), text: str(x.text).trim().slice(0, IDEA_NOTE_MAX), authorId: idOr(x.authorId), at: str(x.at).slice(0, 30), votes: [...new Set(idList(x.votes))],
               replies: (Array.isArray(x.replies) ? x.replies : []).filter(r => r && typeof r === 'object' && ID_RE.test(str(r.id))).slice(0, 50)
                 .map(r => ({ id: str(r.id), text: str(r.text).trim().slice(0, POLL_COMMENT_MAX), authorId: idOr(r.authorId), at: str(r.at).slice(0, 30) })).filter(r => r.text) }))
@@ -2890,7 +2897,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-131954';
+    const APP_VERSION = '20261211-134042';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3176,6 +3183,9 @@
 
       const checkCount = computeOverview().checkCount;
       const pollTodo = pendingPolls().length;
+      const noticeTodo = unreadNotices().length;
+      const unseen = pollTodo + noticeTodo; // 왼쪽 메뉴 공지·투표 '확인 N' = 안 읽은 공지 + 참여 안 한 투표
+      const unseenTitle = [noticeTodo ? `안 읽은 공지 ${noticeTodo}` : '', pollTodo ? `참여 안 한 투표 ${pollTodo}` : ''].filter(Boolean).join(' · ');
       const urgentIssues = state.issues.filter(i => !ISSUE_CLOSED.includes(i.status) && i.severity === '긴급').length;
       const navItemHtml = item => {
         const active = state.activeTab === item.id;
@@ -3193,7 +3203,7 @@
             <span class="ml-2 px-2 py-0.5 text-[11px] rounded-full bg-amber-100 text-amber-800 font-semibold whitespace-nowrap" title="가입 요청">요청 ${auth.joinRequests.length}</span>
           </button>`;
         }
-        if (item.id === 'notices' && pollTodo) {
+        if (item.id === 'notices' && unseen) {
           return `
           <button type="button" onclick="setActiveTab('notices')"
             class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition ${
@@ -3203,7 +3213,7 @@
               <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-400'}"></i>
               <span class="truncate">${item.label}</span>
             </span>
-            <span class="ml-2 px-2 py-0.5 text-[11px] rounded-full bg-rose-100 text-rose-700 font-semibold whitespace-nowrap" title="참여하지 않은 투표">투표 ${pollTodo}</span>
+            <span class="ml-2 px-2 py-0.5 text-[11px] rounded-full bg-rose-100 text-rose-700 font-semibold whitespace-nowrap" title="${unseenTitle}">확인 ${unseen}</span>
           </button>`;
         }
         if (item.id === 'overview') {
@@ -3239,7 +3249,8 @@
       const retroTodoN = retroTodo().length;
       const joinN = authOn() && isAdmin() ? auth.joinRequests.length : 0;
       const groupAlert = {
-        daily: [checkCount ? '확인 ' + checkCount : '', pollTodo ? '투표 ' + pollTodo : '', urgentIssues ? '긴급 ' + urgentIssues : ''],
+        // 접힌 '매일' 묶음: 팀 현황 확인 + 공지·투표 확인을 합쳐 '확인 N' 하나로
+        daily: [checkCount + unseen ? '확인 ' + (checkCount + unseen) : '', urgentIssues ? '긴급 ' + urgentIssues : ''],
         work: [retroTodoN ? '회고 ' + retroTodoN : ''],
         ref: [joinN ? '요청 ' + joinN : '']
       };
@@ -6018,6 +6029,13 @@ ${view === 'month' ? `
     // 중요 글 먼저, 그다음 최신순
     // 게시 종료일: 그날까지 게시. 지나면 팀 현황·알림에서 빠지고 '중요' 고정도 풀림 (공지 메뉴에는 흐리게 남음)
     function noticeEnded(n) { return !!n.endDate && n.endDate < TODAY; }
+    // 안 읽은 공지: 남이 쓴, 게시 중인, 최근 2주 안 공지 중 내가 아직 안 연 것 (읽음 기록이 생기기 전 옛 글은 셈에서 뺌)
+    function unreadNotices() {
+      const me = myMemberId();
+      if (!me) return [];
+      const from = addDays(TODAY, -13);
+      return (state.notices || []).filter(n => n.authorId !== me && !noticeEnded(n) && (n.date || '') >= from && !(n.reads || {})[me]);
+    }
     function noticePinned(n) { return n.important && !noticeEnded(n); }
     function sortedNotices(list = state.notices) {
       return [...list].sort((a, b) => (noticePinned(b) ? 1 : 0) - (noticePinned(a) ? 1 : 0) || (b.date || '').localeCompare(a.date || '') || b.id.localeCompare(a.id));
@@ -6062,14 +6080,17 @@ ${view === 'month' ? `
     // 참여한 사람: 투표·찬반·일정 = 표를 낸 사람, 아이디어 = 의견을 붙였거나 👍를 누른 사람 (사다리는 참여할 것 없음)
     function pollJoinedIds(p) {
       // 익명 보드의 👍는 서버가 'anonv순번'으로 가려서 사람을 셀 수 없음 → 셈에서 뺌 (내 👍는 그대로)
-      if (p.kind === 'idea') return new Set((p.notes || []).flatMap(n => [n.authorId, ...n.votes, ...(n.replies || []).map(r => r.authorId)]).filter(x => x && !/^anon(v|x)/.test(x)));
+      // 낙서장을 만든 사람은 주제를 올린 것이 참여 → 본인 낙서장으로 '미참여' 알림이 가지 않게
+      if (p.kind === 'idea') return new Set([p.authorId, ...(p.notes || []).flatMap(n => [n.authorId, ...n.votes, ...(n.replies || []).map(r => r.authorId)])].filter(x => x && !/^anon(v|x)/.test(x)));
       if (p.kind === 'ladder') return new Set(p.participants || []);
       return new Set(Object.keys(p.votes || {}));
     }
+    function pollNoJoin(p) { return p.kind === 'ladder' || p.kind === 'idea'; }
     function pendingPolls() {
       const me = myMemberId();
       if (!me) return [];
-      return (state.polls || []).filter(p => p.kind !== 'ladder' && !pollEnded(p) && !pollJoinedIds(p).has(me));
+      // 낙서장은 쓰고 싶은 사람만 쓰는 곳 → 참여 챙기기·알림 없음 (사다리도 참여할 것 없음)
+      return (state.polls || []).filter(p => !pollNoJoin(p) && !pollEnded(p) && !pollJoinedIds(p).has(me));
     }
     function sortedPolls(list) {
       // 진행 중(마감 가까운 순) → 마감(최근 순)
@@ -6093,16 +6114,14 @@ ${view === 'month' ? `
     }
 
     function noticeSubTabs() {
-      const pend = pendingPolls();
-      const todo = pend.filter(p => p.kind !== 'idea').length;
-      const todoB = pend.length - todo;
+      const todo = pendingPolls().length; // 낙서장은 빠져 있음
       const dot = (n, t) => n ? ` <span class="px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold" title="${t}">${n}</span>` : '';
       const tab =(v, label, extra = '') => `<button type="button" onclick="setNoticeView('${v}')" class="px-4 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition ${noticeView === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${label}${extra}</button>`;
       return `
         <div class="inline-flex p-1 rounded-xl bg-slate-200/70">
-          ${tab('notices', '공지')}
+          ${tab('notices', '공지', dot(unreadNotices().length, '안 읽은 공지'))}
           ${tab('polls', '투표', dot(todo, '참여하지 않은 투표'))}
-          ${tab('board', '낙서장', dot(todoB, '아직 의견을 안 남긴 낙서장'))}
+          ${tab('board', '낙서장')}
         </div>`;
     }
 
@@ -6147,21 +6166,27 @@ ${view === 'month' ? `
       const me = myMemberId();
       const tile = (p, i) => {
         const ended = pollEnded(p);
-        const joined = !!me && pollJoinedIds(p).has(me);
         const notes = p.notes || [];
         const likes = notes.reduce((s, n) => s + n.votes.length, 0);
         const replies = notes.reduce((s, n) => s + (n.replies || []).length, 0);
         const dLeft = p.endDate ? daysUntil(p.endDate) : null;
         const due = ended ? (p.closed ? '마감됨' : `${shortDate(p.endDate)} 마감`) : p.endDate ? (dLeft === 0 ? '오늘 마감' : `D-${dLeft}`) : '마감일 없음';
+        // 참여 여부는 따지지 않음. 새로 붙은 낙서장(3일 안, 남이 만든 것)만 NEW
+        const fresh = !ended && p.authorId !== me && (p.date || '') >= addDays(TODAY, -2);
         const mark = ended ? '<span class="px-1.5 rounded bg-slate-500 text-white text-[10px] font-bold">마감</span>'
-          : joined ? '<span class="px-1.5 rounded bg-emerald-600 text-white text-[10px] font-bold">참여함</span>'
-          : me ? '<span class="px-1.5 rounded bg-rose-600 text-white text-[10px] font-bold">미참여</span>' : '';
-        return `<button type="button" onclick="openBoard('${p.id}')" class="relative text-left ${BOARD_COLORS[i % BOARD_COLORS.length]} ${BOARD_TILTS[i % BOARD_TILTS.length]} ${ended ? 'opacity-70' : ''} hover:rotate-0 hover:scale-[1.03] transition shadow-lg p-4 pt-5 min-h-[170px] sm:min-h-[200px] flex flex-col">
+          : fresh ? '<span class="px-1.5 rounded bg-rose-600 text-white text-[10px] font-bold">NEW</span>' : '';
+        const color = (BOARD_COLOR_OPTS.find(c => c.key === p.color) || {}).cls || BOARD_COLORS[i % BOARD_COLORS.length];
+        return `<button type="button" onclick="openBoard('${p.id}')" class="relative text-left ${color} ${BOARD_TILTS[i % BOARD_TILTS.length]} ${ended ? 'opacity-70' : ''} hover:rotate-0 hover:scale-[1.03] transition shadow-lg p-4 pt-5 min-h-[170px] sm:min-h-[200px] flex flex-col">
           <span class="absolute -top-2.5 left-1/2 -translate-x-1/2 w-14 h-[18px] bg-white/60 border border-white/80 shadow-sm -rotate-2" aria-hidden="true"></span>
-          <span class="flex flex-wrap gap-1">${mark}${p.anonymous ? '<span class="px-1.5 rounded bg-violet-600 text-white text-[10px] font-bold">익명</span>' : ''}</span>
-          <span class="mt-2 text-base sm:text-lg font-bold text-slate-900 leading-snug break-keep [overflow-wrap:anywhere] flex-1">${escapeHtml(p.title)}</span>
+          <span class="flex items-center gap-1 mb-2 min-h-[16px]">
+            <span class="text-[11px] font-semibold text-slate-600 truncate">${escapeHtml(getMember(p.authorId).name)}</span>
+            <span class="ml-auto flex gap-1 shrink-0">${mark}${p.anonymous ? '<span class="px-1.5 rounded bg-violet-600 text-white text-[10px] font-bold">익명</span>' : ''}</span>
+          </span>
+          <span class="text-base sm:text-lg font-bold text-slate-900 leading-snug break-keep [overflow-wrap:anywhere]">${escapeHtml(p.title)}</span>
+          <span class="mt-1 text-xs sm:text-[13px] text-slate-700 leading-snug whitespace-pre-line break-keep [overflow-wrap:anywhere] line-clamp-3">${escapeHtml(p.desc || '')}</span>
+          <span class="flex-1"></span>
           <span class="mt-2 text-[11px] text-slate-700"><span class="whitespace-nowrap">📝 의견 ${notes.length}</span>${likes ? ` · <span class="whitespace-nowrap">👍 ${likes}</span>` : ''}${replies ? ` · <span class="whitespace-nowrap">💬 ${replies}</span>` : ''}</span>
-          <span class="text-[11px] text-slate-600 truncate">${due} · ${escapeHtml(getMember(p.authorId).name)}</span>
+          <span class="text-[11px] text-slate-600 truncate">${due}</span>
         </button>`;
       };
       return `
@@ -6193,12 +6218,12 @@ ${view === 'month' ? `
       const me = myMemberId();
       const ended = p.kind === 'ladder' ? !!(p.rungs || []).length : pollEnded(p);
       const joined = pollJoinedIds(p);
-      const pending = p.kind !== 'ladder' && !ended && !!me && !joined.has(me);
+      const pending = !pollNoJoin(p) && !ended && !!me && !joined.has(me);
       const dLeft = p.endDate ? daysUntil(p.endDate) : null;
       const marks = [
         pollKindBadge(p),
         pending ? '<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold whitespace-nowrap">미참여</span>' : '',
-        p.kind !== 'ladder' && !ended && me && joined.has(me) ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold whitespace-nowrap">참여함</span>' : '',
+        !pollNoJoin(p) && !ended && me && joined.has(me) ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold whitespace-nowrap">참여함</span>' : '',
         ended ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold whitespace-nowrap">${p.kind === 'ladder' ? '완료' : '마감'}</span>` : '',
         p.anonymous ? '<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 text-[10px] font-bold whitespace-nowrap">익명</span>' : ''
       ].join('');
@@ -6474,8 +6499,6 @@ ${view === 'month' ? `
       const ended = pollEnded(p);
       const notes = [...(p.notes || [])].sort((a, b) => ideaSort === 'like' ? (b.votes.length - a.votes.length || String(b.at).localeCompare(String(a.at))) : String(b.at).localeCompare(String(a.at)));
       const who = n => n.authorId === me ? '<span class="font-semibold text-indigo-600">내 의견</span>' : p.anonymous ? '익명' : escapeHtml(getMember(n.authorId).name);
-      const joined = pollJoinedIds(p);
-      const total = state.members.filter(m => !m.executive).length;
       const btn = (k, label) => `<button type="button" onclick="ideaSort = '${k}'; renderAll()" class="px-2 py-0.5 rounded-md ${ideaSort === k ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}">${label}</button>`;
       const note = (n, i) => {
         const mine = n.authorId === me, liked = !!me && n.votes.includes(me);
@@ -6503,7 +6526,7 @@ ${view === 'month' ? `
           </div>
           <div data-idea-emoji>${emojiBarHtml()}</div>
         </form>` : ''}
-        <div class="flex items-center gap-1 text-[11px] font-semibold mb-2">${btn('like', '공감순')}${btn('new', '최신순')}<span class="ml-auto font-normal text-slate-500">의견 ${notes.length}개 · ${p.anonymous ? joined.size : state.members.filter(m => joined.has(m.id)).length}/${total}명 참여</span></div>
+        <div class="flex items-center gap-1 text-[11px] font-semibold mb-2">${btn('like', '공감순')}${btn('new', '최신순')}<span class="ml-auto font-normal text-slate-500">의견 ${notes.length}개</span></div>
         <div class="rounded-xl bg-[#f3ece0] border border-[#e6dccb] p-3 sm:p-4">
           ${notes.length ? `<div class="grid grid-cols-2 gap-3 sm:gap-4 sm:[grid-template-columns:repeat(auto-fill,minmax(150px,1fr))]">${notes.map(note).join('')}</div>` : '<p class="text-sm text-slate-500 py-6 text-center">아직 붙은 의견이 없습니다. 첫 포스트잇을 붙여 보세요.</p>'}
         </div>
@@ -6851,6 +6874,10 @@ ${view === 'month' ? `
             <p class="text-[11px] text-slate-400 mt-1">팀원은 날짜마다 ✓ 됨 · △ 가능하면 · ✕ 안 됨을 고릅니다. 출장·외근·휴가 일정이 있는 날은 ✈·🌴로 자동 표시됩니다.</p>
           </div>
           <p data-kinds="idea" class="${vis('idea')} text-xs text-slate-600 rounded-lg bg-amber-50 border border-amber-100 px-3 py-2">팀원이 의견을 포스트잇처럼 여러 개 붙이고, 다른 의견에 👍 공감을 누릅니다. 공감 많은 순으로 위에 보입니다.</p>
+          <div data-kinds="idea" class="${vis('idea')}">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">포스트잇 색</label>
+            <div class="flex flex-wrap gap-2"><label class="cursor-pointer" title="고르지 않으면 무작위"><input type="radio" name="bcolor" value="" ${p && p.color ? '' : 'checked'} class="peer sr-only" /><span class="flex items-center justify-center px-2 h-9 whitespace-nowrap rounded-md bg-white shadow-sm border-2 border-dashed border-slate-300 peer-checked:border-solid peer-checked:border-slate-800 peer-checked:scale-110 transition text-[10px] font-semibold text-slate-600">🎲랜덤</span></label>${BOARD_COLOR_OPTS.map((c, i) => `<label class="cursor-pointer" title="${c.label}"><input type="radio" name="bcolor" value="${c.key}" ${p && p.color === c.key ? 'checked' : ''} class="peer sr-only" /><span class="flex items-center justify-center w-9 h-9 rounded-md ${c.cls} shadow-sm border-2 border-transparent peer-checked:border-slate-800 peer-checked:scale-110 transition text-[10px] font-semibold text-slate-700">${c.label}</span></label>`).join('')}</div>
+          </div>
           <div data-kinds="ladder" class="${vis('ladder')} space-y-3">
             ${locked ? '<p class="text-[11px] text-amber-700 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">🔒 이미 사다리를 탔습니다. 참가자·결과 칸은 바꿀 수 없고 제목·설명만 고칠 수 있습니다.</p>' : ''}
             <div class="${locked ? 'pointer-events-none opacity-60' : ''}">
@@ -6918,6 +6945,8 @@ ${view === 'month' ? `
         extra.confirmedOpt = prev && options.some(o => o.id === prev.confirmedOpt) ? prev.confirmedOpt : '';
       } else if (kind === 'idea') {
         extra.notes = prev ? clone(prev.notes || []) : [];
+        // 색을 안 고르면(🎲) 무작위로 하나 골라 저장 → 모두에게 같은 색
+        extra.color = BOARD_COLOR_OPTS.some(c => c.key === fd.get('bcolor')) ? fd.get('bcolor') : BOARD_COLOR_OPTS[Math.floor(Math.random() * BOARD_COLOR_OPTS.length)].key;
       } else if (kind === 'ladder') {
         if (prev && (prev.rungs || []).length) {
           ['participants', 'outcomes', 'ladderMode', 'rungs', 'ladderAt', 'ladderBy'].forEach(k => { extra[k] = clone(prev[k]); });
@@ -6988,7 +7017,7 @@ ${view === 'month' ? `
     // 진행 중인 투표 현황 한 줄씩: 만든 사람은 자기 것, 관리자는 전부 (익명이면 미투표 이름 숨김)
     function renderOverviewPollStatus() {
       const me = myMemberId();
-      const list = sortedPolls((state.polls || []).filter(p => p.kind !== 'ladder' && !pollEnded(p) && (isAdmin() || (me && p.authorId === me))));
+      const list = sortedPolls((state.polls || []).filter(p => !pollNoJoin(p) && !pollEnded(p) && (isAdmin() || (me && p.authorId === me))));
       if (!list.length) return '';
       const total = state.members.length;
       return `<div class="mb-2 space-y-0.5">${list.map(p => {
