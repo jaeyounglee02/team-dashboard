@@ -2846,7 +2846,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-111354';
+    const APP_VERSION = '20261211-112308';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5280,6 +5280,13 @@
     // =========================================================================
     // 7. DAILY REPORTS (일간보고) VIEW
     // =========================================================================
+    // ◀ ▶: 하루 전/뒤로 바로 이동 (폰 달력은 '확인'을 눌러야 바뀌어서). 날짜가 비어 있으면 오늘에서 시작
+    function shiftDailyDate(n) {
+      const d = parseYmd(state.dailyFilterDate || TODAY);
+      d.setDate(d.getDate() + n);
+      state.dailyFilterDate = ymd(d);
+      renderAll();
+    }
     function setDailyFilter(type, val) {
       if (type === 'date') { state.dailyFilterDate = val; keepInputNext = 'daily-date'; }
       if (type === 'member') {
@@ -5379,7 +5386,11 @@
         ${renderReminderPanel()}
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
           <div class="flex flex-wrap items-center gap-2">
-            <input type="date" data-keep="daily-date" value="${escapeHtml(state.dailyFilterDate)}" onchange="setDailyFilter('date', this.value)" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none" />
+            <div class="inline-flex items-stretch">
+              <button type="button" onclick="shiftDailyDate(-1)" title="하루 전" aria-label="하루 전" class="px-2 rounded-l-lg border border-r-0 border-slate-200 bg-white hover:bg-slate-50 active:bg-indigo-50 text-slate-600"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+              <input type="date" data-keep="daily-date" value="${escapeHtml(state.dailyFilterDate)}" onchange="setDailyFilter('date', this.value)" class="text-xs sm:text-sm border border-slate-200 px-3 py-1.5 bg-slate-50 focus:bg-white outline-none" />
+              <button type="button" onclick="shiftDailyDate(1)" title="하루 뒤" aria-label="하루 뒤" class="px-2 rounded-r-lg border border-l-0 border-slate-200 bg-white hover:bg-slate-50 active:bg-indigo-50 text-slate-600"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+            </div>
             <button type="button" onclick="setDailyFilter('date', '')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 hover:bg-slate-50 ${state.dailyFilterDate === '' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'text-slate-600'}">전체 날짜</button>
             <button type="button" onclick="setDailyFilter('date', TODAY)" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 hover:bg-slate-50 ${state.dailyFilterDate === TODAY ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'text-slate-600'}">오늘로</button>
             <select onchange="setDailyFilter('member', this.value)" class="text-xs sm:text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-slate-50 focus:bg-white outline-none">
