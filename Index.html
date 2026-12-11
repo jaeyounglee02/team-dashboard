@@ -2897,7 +2897,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-155926';
+    const APP_VERSION = '20261211-161816';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -6598,7 +6598,7 @@ ${view === 'month' ? `
           <p class="text-sm sm:text-base font-medium text-slate-900 leading-snug whitespace-pre-line break-keep [overflow-wrap:anywhere] flex-1 ${mine && !ended ? 'pr-8' : ''}">${escapeHtml(n.text)}</p>
           <p class="text-[11px] text-slate-500 truncate mt-2">${who(n)}</p>          <div class="flex items-center justify-end gap-1 mt-1 text-[11px]">
             <button type="button" onclick="openIdeaThread('${p.id}', '${n.id}')" title="댓글" class="px-1.5 py-0.5 rounded-md font-bold bg-white/70 text-slate-600 hover:bg-white">💬${(n.replies || []).length ? ' ' + n.replies.length : ''}</button>
-            <button type="button" ${me && !ended ? `onclick="toggleIdeaLike('${p.id}', '${n.id}')"` : 'disabled'} title="${(liked ? '👍 취소' : '공감하면 👍') + (likers.length ? ' · 누른 사람: ' + escapeHtml(likers.join(', ')) : '')}" class="px-1.5 py-0.5 rounded-md font-bold ${liked ? 'bg-indigo-600 text-white' : 'bg-white/80 text-indigo-700'}">👍 ${n.votes.length || ''}</button>
+            <button type="button" ${me && !ended ? `onclick="toggleIdeaLike('${p.id}', '${n.id}')"` : 'disabled'} title="${likers.length ? escapeHtml(likers.join(', ')) : liked ? '👍 취소' : '공감하면 👍'}" class="px-1.5 py-0.5 rounded-md font-bold ${liked ? 'bg-indigo-600 text-white' : 'bg-white/80 text-indigo-700'}">👍 ${n.votes.length || ''}</button>
           </div></div>`;
       };
       return `
