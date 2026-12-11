@@ -2890,7 +2890,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-125007';
+    const APP_VERSION = '20261211-130558';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -6162,7 +6162,7 @@ ${view === 'month' ? `
       return `
         <div id="poll-${p.id}" class="bg-white rounded-2xl shadow-sm p-5 ${pending ? 'border-2 border-rose-200' : 'border border-slate-200'} ${pollFocusId === p.id ? 'ring-2 ring-indigo-400' : ''}">
           <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-1 sm:gap-3">
-            <div class="flex items-center gap-2 flex-wrap min-w-0">${marks}<h4 class="text-sm font-bold text-slate-900 break-words">${escapeHtml(p.title)}</h4></div>
+            <div class="flex items-center gap-2 flex-wrap min-w-0">${marks}<h4 class="text-sm ${p.kind === 'idea' ? 'font-semibold text-slate-600' : 'font-bold text-slate-900'} break-words">${escapeHtml(p.title)}</h4></div>
             <span class="text-xs whitespace-nowrap ${!ended && dLeft !== null && dLeft <= 3 ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${due}</span>
           </div>
           <p class="text-xs text-slate-500 mt-1">${escapeHtml(getMember(p.authorId).name)} · ${p.date ? shortDate(p.date) : ''}${p.desc ? ' · ' : ''}<span class="whitespace-pre-line">${escapeHtml(p.desc)}</span></p>
@@ -6435,13 +6435,16 @@ ${view === 'month' ? `
           <textarea id="idea-edit-${n.id}" rows="3" maxlength="${IDEA_NOTE_MAX}" class="w-full border border-slate-200 rounded-md px-2 py-1 text-sm">${escapeHtml(n.text)}</textarea>
           ${emojiBarHtml()}
           <div class="flex justify-end gap-1"><button type="button" onclick="ideaEditing = ''; renderAll()" class="px-2 py-0.5 rounded text-[11px] font-semibold text-slate-500 hover:bg-white/60">취소</button><button type="submit" class="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-600 text-white">저장</button></div></form>`;
-        return `<div class="rounded-lg ${IDEA_COLORS[i % IDEA_COLORS.length]} p-2.5 shadow-sm flex flex-col ${mine ? 'ring-2 ring-indigo-300' : ''}">
-          <p class="text-sm text-slate-800 leading-snug whitespace-pre-line break-words flex-1">${escapeHtml(n.text)}</p>
-          <div class="flex items-center gap-1 mt-2 text-[11px]">
-            <span class="text-slate-400 truncate">${who(n)}</span>
-            ${mine && !ended ? `<button type="button" onclick="ideaEditing = '${n.id}'; renderAll()" title="고치기" class="p-0.5 text-slate-400 hover:text-indigo-600"><i data-lucide="pencil" class="w-3 h-3"></i></button><button type="button" onclick="deleteIdea('${p.id}', '${n.id}')" title="지우기" class="p-0.5 text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-3 h-3"></i></button>` : ''}
-            <button type="button" onclick="openIdeaThread('${p.id}', '${n.id}')" title="댓글" class="ml-auto px-1.5 py-0.5 rounded-md font-bold bg-white/70 text-slate-600 border border-slate-200 hover:bg-white">💬${(n.replies || []).length ? ' ' + n.replies.length : ''}</button>
-            <button type="button" ${me && !ended ? `onclick="toggleIdeaLike('${p.id}', '${n.id}')"` : 'disabled'} title="${liked ? '👍 취소' : '공감하면 👍'}" class="px-1.5 py-0.5 rounded-md font-bold ${liked ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-700 border border-indigo-200'}">👍 ${n.votes.length || ''}</button>
+        // 포스트잇: 정사각형에 가깝게, 살짝 기울이고 위에 테이프. 내용이 주인공
+        const tilt = ['-rotate-1', 'rotate-1', 'rotate-0', 'rotate-[1.5deg]', '-rotate-[1.5deg]'][i % 5];
+        return `<div class="idea-note relative ${IDEA_COLORS[i % IDEA_COLORS.length]} ${tilt} hover:rotate-0 hover:scale-[1.03] transition p-2.5 pt-4 sm:p-3 sm:pt-4 min-h-[130px] sm:min-h-[160px] flex flex-col shadow-md ${mine ? 'ring-2 ring-indigo-400' : ''}">
+          <span class="absolute -top-2 left-1/2 -translate-x-1/2 w-12 h-4 bg-white/60 border border-white/80 shadow-sm rotate-[-2deg]" aria-hidden="true"></span>
+          ${mine && !ended ? `<div class="absolute top-1 right-1 flex"><button type="button" onclick="ideaEditing = '${n.id}'; renderAll()" title="고치기" class="p-1 text-slate-400 hover:text-indigo-600"><i data-lucide="pencil" class="w-3 h-3"></i></button><button type="button" onclick="deleteIdea('${p.id}', '${n.id}')" title="지우기" class="p-1 text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-3 h-3"></i></button></div>` : ''}
+          <p class="text-sm sm:text-base font-medium text-slate-900 leading-snug whitespace-pre-line break-keep [overflow-wrap:anywhere] flex-1 ${mine && !ended ? 'pr-8' : ''}">${escapeHtml(n.text)}</p>
+          <p class="text-[11px] text-slate-500 truncate mt-2">${who(n)}</p>
+          <div class="flex items-center justify-end gap-1 mt-1 text-[11px]">
+            <button type="button" onclick="openIdeaThread('${p.id}', '${n.id}')" title="댓글" class="px-1.5 py-0.5 rounded-md font-bold bg-white/70 text-slate-600 hover:bg-white">💬${(n.replies || []).length ? ' ' + n.replies.length : ''}</button>
+            <button type="button" ${me && !ended ? `onclick="toggleIdeaLike('${p.id}', '${n.id}')"` : 'disabled'} title="${liked ? '👍 취소' : '공감하면 👍'}" class="px-1.5 py-0.5 rounded-md font-bold ${liked ? 'bg-indigo-600 text-white' : 'bg-white/80 text-indigo-700'}">👍 ${n.votes.length || ''}</button>
           </div></div>`;
       };
       return `
@@ -6453,7 +6456,9 @@ ${view === 'month' ? `
           <div data-idea-emoji>${emojiBarHtml()}</div>
         </form>` : ''}
         <div class="flex items-center gap-1 text-[11px] font-semibold mb-2">${btn('like', '공감순')}${btn('new', '최신순')}<span class="ml-auto font-normal text-slate-500">의견 ${notes.length}개 · ${p.anonymous ? joined.size : state.members.filter(m => joined.has(m.id)).length}/${total}명 참여</span></div>
-        ${notes.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${notes.map(note).join('')}</div>` : '<p class="text-xs text-slate-400 py-3 text-center">아직 의견이 없습니다.</p>'}
+        <div class="rounded-xl bg-[#f3ece0] border border-[#e6dccb] p-3 sm:p-4">
+          ${notes.length ? `<div class="grid grid-cols-2 gap-3 sm:gap-4 sm:[grid-template-columns:repeat(auto-fill,minmax(150px,1fr))]">${notes.map(note).join('')}</div>` : '<p class="text-sm text-slate-500 py-6 text-center">아직 붙은 의견이 없습니다. 첫 포스트잇을 붙여 보세요.</p>'}
+        </div>
         ${p.anonymous ? '<p class="mt-2 text-[11px] text-slate-400">익명: 화면에서는 관리자도 쓴 사람·👍 누른 사람을 볼 수 없습니다 (내 의견만 표시).</p>' : ''}`;
     }
     function ideaMutate(id, fn, toast) {
