@@ -2897,7 +2897,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-135822';
+    const APP_VERSION = '20261211-140304';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -6528,6 +6528,8 @@ ${view === 'month' ? `
     // --- 💡 아이디어 보드: 의견을 여러 개 붙이고 👍 공감 (익명이면 쓴 사람을 서버가 가림)
     let ideaSort = 'like';
     const IDEA_COLORS = ['bg-yellow-100', 'bg-sky-100', 'bg-pink-100', 'bg-emerald-100', 'bg-violet-100', 'bg-orange-100'];
+    // 의견 포스트잇 색: 의견 id로 정하는 랜덤 색 → 정렬을 바꾸거나 다시 그려도 그 의견은 늘 같은 색
+    function ideaColor(n) { let h = 0; for (const c of String(n.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return IDEA_COLORS[h % IDEA_COLORS.length]; }
     let ideaEditing = '';
     function ideaBodyHtml(p) {
       const me = myMemberId();
@@ -6537,13 +6539,13 @@ ${view === 'month' ? `
       const btn = (k, label) => `<button type="button" onclick="ideaSort = '${k}'; renderAll()" class="px-2 py-0.5 rounded-md ${ideaSort === k ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}">${label}</button>`;
       const note = (n, i) => {
         const mine = n.authorId === me, liked = !!me && n.votes.includes(me);
-        if (ideaEditing === n.id && mine && !ended) return `<form onsubmit="event.preventDefault(); saveIdea('${p.id}', '${n.id}')" class="rounded-lg ${IDEA_COLORS[i % IDEA_COLORS.length]} p-2 space-y-1.5 sm:col-span-2">
+        if (ideaEditing === n.id && mine && !ended) return `<form onsubmit="event.preventDefault(); saveIdea('${p.id}', '${n.id}')" class="rounded-lg ${ideaColor(n)} p-2 space-y-1.5 sm:col-span-2">
           <textarea id="idea-edit-${n.id}" rows="3" maxlength="${IDEA_NOTE_MAX}" class="w-full border border-slate-200 rounded-md px-2 py-1 text-sm">${escapeHtml(n.text)}</textarea>
           ${emojiBarHtml()}
           <div class="flex justify-end gap-1"><button type="button" onclick="ideaEditing = ''; renderAll()" class="px-2 py-0.5 rounded text-[11px] font-semibold text-slate-500 hover:bg-white/60">취소</button><button type="submit" class="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-600 text-white">저장</button></div></form>`;
         // 포스트잇: 정사각형에 가깝게, 살짝 기울이고 위에 테이프. 내용이 주인공
         const tilt = ['-rotate-1', 'rotate-1', 'rotate-0', 'rotate-[1.5deg]', '-rotate-[1.5deg]'][i % 5];
-        return `<div class="idea-note relative ${IDEA_COLORS[i % IDEA_COLORS.length]} ${tilt} hover:rotate-0 hover:scale-[1.03] transition p-2.5 pt-4 sm:p-3 sm:pt-4 min-h-[130px] sm:min-h-[160px] flex flex-col shadow-md ${mine ? 'ring-2 ring-indigo-400' : ''}">
+        return `<div class="idea-note relative ${ideaColor(n)} ${tilt} hover:rotate-0 hover:scale-[1.03] transition p-2.5 pt-4 sm:p-3 sm:pt-4 min-h-[130px] sm:min-h-[160px] flex flex-col shadow-md ${mine ? 'ring-2 ring-indigo-400' : ''}">
           <span class="absolute -top-2 left-1/2 -translate-x-1/2 w-12 h-4 bg-white/60 border border-white/80 shadow-sm rotate-[-2deg]" aria-hidden="true"></span>
           ${mine && !ended ? `<div class="absolute top-1 right-1 flex"><button type="button" onclick="ideaEditing = '${n.id}'; renderAll()" title="고치기" class="p-1 text-slate-400 hover:text-indigo-600"><i data-lucide="pencil" class="w-3 h-3"></i></button><button type="button" onclick="deleteIdea('${p.id}', '${n.id}')" title="지우기" class="p-1 text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-3 h-3"></i></button></div>` : ''}
           <p class="text-sm sm:text-base font-medium text-slate-900 leading-snug whitespace-pre-line break-keep [overflow-wrap:anywhere] flex-1 ${mine && !ended ? 'pr-8' : ''}">${escapeHtml(n.text)}</p>
