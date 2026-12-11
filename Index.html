@@ -1148,6 +1148,16 @@
       return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
     }
 
+    // 😀 이모티콘: 멘트 창 빠른 선택과 일보 반응(👍 자리)에 씀. 자주 쓰는 8개 + 종류별 40개
+    const EMOJI_QUICK = ['👍', '👏', '🙏', '💪', '😊', '✅', '🔥', '💯'];
+    const EMOJI_MORE = [
+      ['칭찬·응원', ['🎉', '🌟', '🏆', '🥇', '👌', '🙌', '💡', '🚀']],
+      ['표정', ['😄', '😂', '🥲', '😅', '🤔', '😮', '😢', '😭']],
+      ['확인·상태', ['⭕', '❌', '⚠️', '❗', '❓', '⏰', '📌', '📎']],
+      ['업무', ['📊', '📝', '📅', '📞', '💻', '🔧', '🔍', '📦']],
+      ['기타', ['☕', '🍀', '❤️', '💙', '🌈', '☀️', '🌧️', '😴']]
+    ];
+    const EMOJI_ALL = EMOJI_QUICK.concat(...EMOJI_MORE.map(g => g[1]));
     const ITEM_SANITIZERS = {
       members: m => ({
         id: m.id, name: str(m.name), initials: str(m.initials), role: str(m.role), part: str(m.part),
@@ -1191,6 +1201,7 @@
         workplace: WORKPLACES_OLD.includes(str(d.workplace)) ? str(d.workplace) : '', siteId: idOr(d.siteId),
         yesterday: str(d.yesterday), today: str(d.today), // 예전 형식(어제 한 일/오늘 할 일) 보고서 읽기용
         likes: idList(d.likes), // 👍 누른 관리자 (관리자만 켜고 끌 수 있음)
+        likeEmoji: EMOJI_ALL.includes(str(d.likeEmoji)) ? str(d.likeEmoji) : '', // 관리자가 고른 반응 이모티콘 (비면 👍)
         // 💬 멘트: 관리자가 남기고 작성자가 답함 (둘만 보임)
         notes: (Array.isArray(d.notes) ? d.notes : []).filter(n => n && typeof n === 'object' && ID_RE.test(str(n.id))).slice(0, 50)
           .map(n => ({ id: str(n.id), authorId: idOr(n.authorId), text: str(n.text).slice(0, 1000), at: str(n.at) })),
@@ -2831,7 +2842,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-092355';
+    const APP_VERSION = '20261211-093721';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -8007,12 +8018,42 @@ ${view === 'month' ? `
       const mine = !!me && likes.includes(me);
       const names = likes.map(id => getMember(id).name).join(', ');
       const count = likes.length > 1 ? `<span class="text-[11px]">${likes.length}</span>` : '';
+      const emo = (likes.length && d.likeEmoji) || '👍'; // 고른 이모티콘 하나만 보임
       if (isAdmin() && me) {
-        return `<button type="button" onclick="toggleDailyLike('${d.id}')" title="${mine ? '좋아요 취소' : '좋아요'}${names ? ' · ' + escapeHtml(names) : ''}"
+        return `<button type="button" onclick="openDailyLikePicker('${d.id}')" title="${mine ? '반응 바꾸기·취소' : '반응 남기기'}${names ? ' · ' + escapeHtml(names) : ''}"
           class="inline-flex items-center gap-0.5 h-7 px-1.5 rounded-lg text-base leading-none transition ${mine ? 'bg-amber-100 ring-1 ring-amber-300' : 'hover:bg-amber-50'}">
-          <span style="${mine || likes.length ? '' : 'filter:grayscale(1);opacity:.35'}">👍</span>${count}</button>`;
+          <span style="${mine || likes.length ? '' : 'filter:grayscale(1);opacity:.35'}">${emo}</span>${count}</button>`;
       }
-      return likes.length ? `<span class="inline-flex items-center gap-0.5 h-7 px-1.5 rounded-lg bg-amber-50 text-base leading-none" title="좋아요 · ${escapeHtml(names)}">👍${count}</span>` : '';
+      return likes.length ? `<span class="inline-flex items-center gap-0.5 h-7 px-1.5 rounded-lg bg-amber-50 text-base leading-none" title="반응 · ${escapeHtml(names)}">${emo}${count}</span>` : '';
+    }
+    // 반응 고르기: 자주 쓰는 8개 + 종류별 40개. 고르면 그 이모티콘 하나로 표시, 같은 걸 다시 누르거나 '반응 지우기'로 취소
+    function openDailyLikePicker(id) {
+      const d = state.dailyReports.find(x => x.id === id);
+      const me = myMemberId();
+      if (!d || !isAdmin() || !me) return;
+      const mine = (d.likes || []).includes(me);
+      const cur = mine ? (d.likeEmoji || '👍') : '';
+      const btn = e => `<button type="button" onclick="setDailyLike('${d.id}', '${e}')" class="w-9 h-9 rounded-lg text-xl leading-none ${e === cur ? 'bg-amber-100 ring-1 ring-amber-300' : 'hover:bg-amber-50'}">${e}</button>`;
+      openModal('반응 고르기', `
+        <div class="space-y-2">
+          <p class="text-xs text-slate-500">${escapeHtml(getMember(d.authorId).name)} · ${d.date} 일간보고 · 고른 이모티콘 하나만 카드에 보입니다</p>
+          <div class="flex flex-wrap gap-0.5">${EMOJI_QUICK.map(btn).join('')}</div>
+          ${EMOJI_MORE.map(([t, list]) => `<div><p class="text-[10px] font-bold text-slate-500 px-1">${t}</p><div class="flex flex-wrap gap-0.5">${list.map(btn).join('')}</div></div>`).join('')}
+          ${mine ? `<div class="flex justify-end pt-1"><button type="button" onclick="setDailyLike('${d.id}', '')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">반응 지우기</button></div>` : ''}
+        </div>`);
+    }
+    function setDailyLike(id, emoji) {
+      const d = state.dailyReports.find(x => x.id === id);
+      const me = myMemberId();
+      if (!d || !isAdmin() || !me) return;
+      const next = clone(d);
+      const likes = next.likes || [];
+      const off = !emoji || (likes.includes(me) && (d.likeEmoji || '👍') === emoji); // 같은 걸 다시 누르면 취소
+      next.likes = off ? likes.filter(x => x !== me) : (likes.includes(me) ? likes : [...likes, me]);
+      next.likeEmoji = off ? (next.likes.length ? next.likeEmoji || '' : '') : emoji;
+      if (!commit([{ op: 'upsert', collection: 'dailyReports', item: next, base: clone(d), position: 'start' }])) return;
+      closeModal();
+      renderAll();
     }
     // 💬 멘트: 관리자는 아무 일보에나, 작성자는 관리자 멘트가 달린 내 일보에만 답글. 보이는 것도 작성자·관리자만
     function dailyNotesVisible(d) { const me = myMemberId(); return isAdmin() || (!!me && d.authorId === me); }
@@ -8089,6 +8130,27 @@ ${view === 'month' ? `
           </div>` : ''}
         </div>`;
     }
+    // 😀 이모티콘 고르기: 자주 쓰는 8개 + 더보기(종류별 40개). 누르면 같은 폼의 글 칸 커서 자리에 들어감
+    function emojiBarHtml() {
+      const btn = e => `<button type="button" onmousedown="event.preventDefault()" onclick="insertEmoji(this, '${e}')" class="w-8 h-8 rounded-lg hover:bg-violet-100 text-lg leading-none">${e}</button>`;
+      return `<div data-emoji-bar class="-mt-1">
+          <div class="flex flex-wrap items-center gap-0.5">${EMOJI_QUICK.map(btn).join('')}
+            <button type="button" onclick="this.closest('[data-emoji-bar]').querySelector('[data-emoji-more]').classList.toggle('hidden')" class="ml-1 px-2 h-8 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">😀 더보기</button></div>
+          <div data-emoji-more class="hidden mt-1 p-2 rounded-lg border border-slate-200 bg-slate-50 space-y-1 max-h-56 overflow-y-auto">
+            ${EMOJI_MORE.map(([t, list]) => `<div><p class="text-[10px] font-bold text-slate-500 px-1">${t}</p><div class="flex flex-wrap gap-0.5">${list.map(btn).join('')}</div></div>`).join('')}
+            <p class="text-[10px] text-slate-400 px-1">다른 이모티콘: PC는 Windows 키 + . (마침표), 휴대폰은 키보드의 이모티콘 버튼</p>
+          </div>
+        </div>`;
+    }
+    function insertEmoji(el, emoji) {
+      const t = el.closest('form') && el.closest('form').querySelector('textarea');
+      if (!t) return;
+      const s = t.selectionStart ?? t.value.length, e = t.selectionEnd ?? t.value.length;
+      if (t.value.length - (e - s) + emoji.length > (t.maxLength > 0 ? t.maxLength : 1e9)) return;
+      t.value = t.value.slice(0, s) + emoji + t.value.slice(e);
+      t.focus();
+      t.selectionStart = t.selectionEnd = s + emoji.length;
+    }
     function openDailyNoteModal(id) {
       const d = state.dailyReports.find(x => x.id === id);
       if (!d || !dailyCanNote(d)) return;
@@ -8098,6 +8160,7 @@ ${view === 'month' ? `
           <p class="text-xs text-slate-500">${escapeHtml(getMember(d.authorId).name)} · ${d.date} 일간보고 · <b class="text-violet-700">작성자와 관리자만 봅니다</b></p>
           ${(d.notes || []).length ? `<div class="rounded-lg bg-slate-50 px-3 py-2 space-y-1 text-xs max-h-40 overflow-y-auto">${d.notes.map(n => `<p class="break-words"><b class="text-slate-700">${escapeHtml(getMember(n.authorId).name)}</b> <span class="text-slate-600 whitespace-pre-line">${escapeHtml(n.text)}</span></p>`).join('')}</div>` : ''}
           <textarea name="text" required maxlength="1000" rows="3" placeholder="${reply ? '답글을 적어 주세요' : '예: 원인 분석 잘했어요. 내일 결과 공유 부탁해요'}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
+          ${emojiBarHtml()}
           <div class="flex justify-end gap-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
             <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-violet-600 hover:bg-violet-700 text-white">남기기</button>
@@ -8166,6 +8229,7 @@ ${view === 'month' ? `
         siteId: fd.get('workplace') === '현장' ? idOr(fd.get('siteId')) : '',
         blockers: fd.get('blockers').trim() || '없음',
         likes: ((id && state.dailyReports.find(x => x.id === id)) || {}).likes || [], // 고쳐도 👍는 그대로
+        likeEmoji: ((id && state.dailyReports.find(x => x.id === id)) || {}).likeEmoji || '',
         notes: ((id && state.dailyReports.find(x => x.id === id)) || {}).notes || [], // 고쳐도 💬 멘트는 그대로
         noteAck: ((id && state.dailyReports.find(x => x.id === id)) || {}).noteAck || '', // '확인했어요'도 그대로
         createdAt: ((id && state.dailyReports.find(x => x.id === id)) || {}).createdAt || (id ? '' : nowIso()) // 등록 시각 (고쳐도 그대로)
