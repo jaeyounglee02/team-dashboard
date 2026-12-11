@@ -2890,7 +2890,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-130558';
+    const APP_VERSION = '20261211-131954';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -6039,7 +6039,7 @@ ${view === 'month' ? `
     let pollFilter = '진행 중';     // '진행 중' | '마감' | '전체'
     const pollEditing = new Set();  // [표 바꾸기]를 누른 투표
     let pollFocusId = '';
-    function setNoticeView(v) { noticeView = v; renderAll(); }
+    function setNoticeView(v) { noticeView = v; if (v === 'board') boardOpenId = ''; renderAll(); }
     function setPollFilter(f) { pollFilter = f; renderAll(); }
     function pollEnded(p) { return p.closed || (!!p.endDate && p.endDate < TODAY); }
     // '기타'·'직접 입력' 같은 선택지를 고르면 의견을 꼭 쓰게 함
@@ -6082,6 +6082,7 @@ ${view === 'month' ? `
       if (!p) return;
       state.activeTab = 'notices';
       noticeView = p.kind === 'idea' ? 'board' : 'polls';
+      if (p.kind === 'idea') boardOpenId = id;
       pollFilter = pollEnded(p) ? '마감' : '진행 중';
       pollFocusId = id;
       saveUi();
@@ -6111,6 +6112,7 @@ ${view === 'month' ? `
       const openCount = all.filter(p => !pollEnded(p)).length;
       const list = sortedPolls(all.filter(p => pollFilter === '전체' || (pollFilter === '마감' ? pollEnded(p) : !pollEnded(p))));
       const btn = (f, label) => `<button type="button" onclick="setPollFilter('${f}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${pollFilter === f ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${label}</button>`;
+      if (board) return renderBoardWall(all, list, openCount, btn);
       return `
         <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex flex-wrap gap-1.5">
@@ -6124,6 +6126,52 @@ ${view === 'month' ? `
           ${list.length ? list.map(renderPollCard).join('') : `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">${board
             ? (all.length ? '이 목록에 낙서장이 없습니다.' : '아직 낙서장이 없습니다. [새 낙서장]으로 주제를 올리면 모두 의견을 포스트잇처럼 붙일 수 있습니다.')
             : (all.length ? '이 목록에 투표가 없습니다.' : '아직 투표가 없습니다. [새로 만들기]로 첫 투표를 올려 보세요.')}</div>`}
+        </div>`;
+    }
+
+    // --- 📝 낙서장 탭: 코르크판에 낙서장마다 큰 포스트잇 → 누르면 그 낙서장이 열림 (안에 의견 포스트잇)
+    let boardOpenId = '';
+    const BOARD_COLORS = ['bg-yellow-200', 'bg-sky-200', 'bg-pink-200', 'bg-emerald-200', 'bg-violet-200', 'bg-orange-200'];
+    const BOARD_TILTS = ['-rotate-2', 'rotate-1', 'rotate-[1.5deg]', '-rotate-1', 'rotate-2', '-rotate-[1.5deg]'];
+    function openBoard(id) { boardOpenId = id; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    function closeBoard() { boardOpenId = ''; renderAll(); }
+    const CORK_BG = 'rounded-2xl bg-[#e9dcc4] border border-[#d9c9ab] [background-image:radial-gradient(rgba(0,0,0,.05)_1px,transparent_1px)] [background-size:6px_6px]';
+    function renderBoardWall(all, list, openCount, btn) {
+      const open = boardOpenId && all.find(p => p.id === boardOpenId);
+      if (open) return `
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeBoard()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> 낙서장 목록</button>
+        </div>
+        ${renderPollCard(open)}`;
+      boardOpenId = '';
+      const me = myMemberId();
+      const tile = (p, i) => {
+        const ended = pollEnded(p);
+        const joined = !!me && pollJoinedIds(p).has(me);
+        const notes = p.notes || [];
+        const likes = notes.reduce((s, n) => s + n.votes.length, 0);
+        const replies = notes.reduce((s, n) => s + (n.replies || []).length, 0);
+        const dLeft = p.endDate ? daysUntil(p.endDate) : null;
+        const due = ended ? (p.closed ? '마감됨' : `${shortDate(p.endDate)} 마감`) : p.endDate ? (dLeft === 0 ? '오늘 마감' : `D-${dLeft}`) : '마감일 없음';
+        const mark = ended ? '<span class="px-1.5 rounded bg-slate-500 text-white text-[10px] font-bold">마감</span>'
+          : joined ? '<span class="px-1.5 rounded bg-emerald-600 text-white text-[10px] font-bold">참여함</span>'
+          : me ? '<span class="px-1.5 rounded bg-rose-600 text-white text-[10px] font-bold">미참여</span>' : '';
+        return `<button type="button" onclick="openBoard('${p.id}')" class="relative text-left ${BOARD_COLORS[i % BOARD_COLORS.length]} ${BOARD_TILTS[i % BOARD_TILTS.length]} ${ended ? 'opacity-70' : ''} hover:rotate-0 hover:scale-[1.03] transition shadow-lg p-4 pt-5 min-h-[170px] sm:min-h-[200px] flex flex-col">
+          <span class="absolute -top-2.5 left-1/2 -translate-x-1/2 w-14 h-[18px] bg-white/60 border border-white/80 shadow-sm -rotate-2" aria-hidden="true"></span>
+          <span class="flex flex-wrap gap-1">${mark}${p.anonymous ? '<span class="px-1.5 rounded bg-violet-600 text-white text-[10px] font-bold">익명</span>' : ''}</span>
+          <span class="mt-2 text-base sm:text-lg font-bold text-slate-900 leading-snug break-keep [overflow-wrap:anywhere] flex-1">${escapeHtml(p.title)}</span>
+          <span class="mt-2 text-[11px] text-slate-700"><span class="whitespace-nowrap">📝 의견 ${notes.length}</span>${likes ? ` · <span class="whitespace-nowrap">👍 ${likes}</span>` : ''}${replies ? ` · <span class="whitespace-nowrap">💬 ${replies}</span>` : ''}</span>
+          <span class="text-[11px] text-slate-600 truncate">${due} · ${escapeHtml(getMember(p.authorId).name)}</span>
+        </button>`;
+      };
+      return `
+        <div class="${CORK_BG} p-4 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+            <div class="flex flex-wrap gap-1.5">${btn('진행 중', `진행 중 ${openCount}`)}${btn('마감', `마감 ${all.length - openCount}`)}${btn('전체', '전체')}</div>
+            <button type="button" onclick="openPollModal('', 'idea')" class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition shrink-0 shadow"><i data-lucide="sticky-note" class="w-4 h-4"></i> 새 낙서장</button>
+          </div>
+          ${list.length ? `<div class="grid grid-cols-2 gap-5 sm:gap-6 sm:[grid-template-columns:repeat(auto-fill,minmax(190px,1fr))]">${list.map(tile).join('')}</div>`
+            : `<p class="text-sm text-slate-600 text-center py-10">${all.length ? '이 목록에 낙서장이 없습니다.' : '아직 낙서장이 없습니다. [새 낙서장]으로 주제를 붙이면 모두 의견을 포스트잇처럼 붙일 수 있습니다.'}</p>`}
         </div>`;
     }
 
@@ -6920,6 +6968,7 @@ ${view === 'month' ? `
       };
       if (saveItem('polls', data, 'start', prev ? '고쳤습니다.' : (L => `${L}${(L.charCodeAt(L.length - 1) - 0xAC00) % 28 ? '을' : '를'} 올렸습니다.`)(pollKind(data).label))) {
         noticeView = kind === 'idea' ? 'board' : 'polls';
+        if (kind === 'idea') boardOpenId = data.id; // 만든·고친 낙서장을 바로 열어 줌
         if (!prev) pollFilter = '진행 중';
         renderAll();
       }
