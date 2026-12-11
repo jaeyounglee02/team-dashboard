@@ -2897,7 +2897,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-140304';
+    const APP_VERSION = '20261211-155151';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3451,6 +3451,40 @@
     const WEEKLY_DEADLINE_TIME = '12:00';
     const WEEKLY_DEADLINE_LABEL = '목 12:00 마감';
     const NO_BLOCKER_RE = /^[\s•\-·]*(없음|없습니다|특이사항\s*없음|해당\s*없음|n\/?a|none)?[\s.]*$/i;
+    // 일간보고 '오늘의 업무 날씨' (예전 진행 상태 값은 날씨로 바꿔 보여 줌). ⛈ 폭풍은 팀 현황 블로커로
+    const DAILY_WEATHER = [
+      { k: '맑음', e: '☀️', d: '술술 풀림', c: 'bg-amber-50 text-amber-700 border-amber-200', on: 'bg-amber-100 border-amber-400 ring-2 ring-amber-300' },
+      { k: '구름 조금', e: '⛅', d: '신경 쓸 게 있음', c: 'bg-slate-100 text-slate-600 border-slate-200', on: 'bg-slate-200 border-slate-400 ring-2 ring-slate-300' },
+      { k: '비', e: '🌧️', d: '막힘·대기 중', c: 'bg-sky-100 text-sky-700 border-sky-200', on: 'bg-sky-100 border-sky-400 ring-2 ring-sky-300' },
+      { k: '폭풍', e: '⛈️', d: '도움 필요·일정 위험', c: 'bg-rose-100 text-rose-700 border-rose-200', on: 'bg-rose-100 border-rose-400 ring-2 ring-rose-300' },
+      { k: '갬', e: '🌈', d: '해결·마무리', c: 'bg-violet-100 text-violet-700 border-violet-200', on: 'bg-violet-100 border-violet-400 ring-2 ring-violet-300' }
+    ];
+    const WEATHER_LEGACY = { '순조로움': '맑음', '집중 필요': '구름 조금', '지원 필요': '폭풍' };
+    function dailyWeather(cond) { const k = WEATHER_LEGACY[cond] || cond; return DAILY_WEATHER.find(w => w.k === k) || DAILY_WEATHER[0]; }
+    function isStormDaily(d) { return dailyWeather(d && d.condition).k === '폭풍'; }
+    function weatherLabel(cond) { const w = dailyWeather(cond); return `${w.e} ${w.k}`; }
+    function weatherBadge(cond) { const w = dailyWeather(cond); return `<span title="${w.d}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${w.c}"><span class="text-sm leading-none">${w.e}</span>${w.k}</span>`; }
+    function weatherHint(k) {
+      return k === '폭풍' ? '⛈️ 폭풍을 고르면 팀 현황 <b>블로커</b>에 올라가 관리자가 바로 봅니다. 막힌 점 칸에 무엇이 필요한지 적어 주세요.'
+        : k === '비' ? '🌧️ 비: 고객 회신·부품 입고처럼 기다리느라 멈춘 날. 막힌 점 칸에 무엇을 기다리는지 적어 주세요.'
+        : (w => `${w.e} ${w.k} · ${w.d}`)(dailyWeather(k));
+    }
+    function pickWeather(el) {
+      const f = el.form;
+      f.querySelectorAll('[data-weather]').forEach(b => { const w = dailyWeather(b.dataset.weather), on = b.dataset.weather === el.value; b.className = `weather-btn flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl border cursor-pointer transition ${on ? w.on : 'bg-white border-slate-200 hover:bg-slate-50'}`; });
+      const h = f.querySelector('[data-weather-hint]'); if (h) h.innerHTML = weatherHint(el.value);
+    }
+    function weatherPickerHtml(cond) {
+      const cur = dailyWeather(cond).k;
+      return `<div class="grid grid-cols-5 gap-1.5">${DAILY_WEATHER.map(w => `
+        <label data-weather="${w.k}" class="weather-btn flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl border cursor-pointer transition ${cur === w.k ? w.on : 'bg-white border-slate-200 hover:bg-slate-50'}">
+          <input type="radio" name="condition" value="${w.k}" ${cur === w.k ? 'checked' : ''} onchange="pickWeather(this)" class="sr-only" />
+          <span class="text-2xl leading-none">${w.e}</span>
+          <span class="text-xs font-bold text-slate-700 whitespace-nowrap">${w.k}</span>
+          <span class="text-[10px] text-slate-500 leading-tight text-center hidden sm:block">${w.d}</span>
+        </label>`).join('')}</div>
+        <p data-weather-hint class="mt-1.5 text-[11px] text-slate-500">${weatherHint(cur)}</p>`;
+    }
 
     function daysUntil(dateStr) {
       return Math.round((parseYmd(dateStr) - parseYmd(TODAY)) / 86400000);
@@ -3578,7 +3612,7 @@
         .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
       const todayReports = state.dailyReports.filter(d => d.date === TODAY);
       const blockers = todayReports
-        .filter(d => !NO_BLOCKER_RE.test(d.blockers || '') || d.condition === '지원 필요')
+        .filter(d => !NO_BLOCKER_RE.test(d.blockers || '') || isStormDaily(d))
         .map(d => ({ report: d, member: getMember(d.authorId) }))
         .filter(x => x.member);
       // 일간보고 미작성: 사람마다 그 사람이 있는 곳의 날짜로 확인 (해외 출장 중이면 현지 날짜·시각)
@@ -3950,14 +3984,13 @@
       }).join('') : '<p class="text-xs text-slate-400 py-2">마감 임박 프로젝트 없음</p>';
 
       const blockerHtml = ov.blockers.length ? ov.blockers.map(({ report, member }) => {
-        const condStyle = report.condition === '지원 필요' ? 'bg-rose-100 text-rose-700' : report.condition === '집중 필요' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600';
-        const text = NO_BLOCKER_RE.test(report.blockers || '') ? '지원 필요로 표시됨' : report.blockers.replace(/^[\s•\-·]+/, '');
+        const text = NO_BLOCKER_RE.test(report.blockers || '') ? '⛈️ 폭풍으로 표시됨' : report.blockers.replace(/^[\s•\-·]+/, '');
         return `
           <div onclick="openDailyModal('${report.id}')" class="p-3 rounded-xl bg-amber-50 border border-amber-100 hover:border-amber-300 cursor-pointer transition">
             <div class="flex items-center gap-2">
               ${avatar(member)}
               <p class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(member.name)}</p>
-              <span class="ml-auto px-2 py-0.5 rounded-full ${condStyle} text-[11px] font-semibold shrink-0">${escapeHtml(report.condition)}</span>
+              <span class="ml-auto shrink-0">${weatherBadge(report.condition)}</span>
             </div>
             <p class="text-xs text-slate-700 mt-2 whitespace-pre-line line-clamp-3">${escapeHtml(plainText(text))}</p>
             <p class="text-[11px] text-slate-400 mt-1">${shortDate(report.date)} 일간보고</p>
@@ -4128,6 +4161,19 @@
               </div>
               <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-2"><div class="h-full bg-indigo-600 rounded-full" style="width:${dailyBase ? Math.min(100, Math.round(ov.dailyDone.length / (dailyBase) * 100)) : 0}%"></div></div>
               ${missingHtml}
+              ${(() => {
+                // 오늘 팀 날씨: 오늘 일보를 낸 사람들의 날씨를 한 줄로 (사람 이름 옆 날씨 그림)
+                const seen = new Set();
+                const rows = state.dailyReports.filter(d => d.date === TODAY).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+                  .filter(d => !seen.has(d.authorId) && seen.add(d.authorId)).map(d => ({ d, m: getMember(d.authorId), w: dailyWeather(d.condition) })).filter(x => x.m && x.m.id);
+                if (!rows.length) return '';
+                rows.sort((a, b) => DAILY_WEATHER.indexOf(b.w) - DAILY_WEATHER.indexOf(a.w) || compareMembers(a.m, b.m));
+                const counts = DAILY_WEATHER.map(w => [w, rows.filter(x => x.w === w).length]).filter(x => x[1]);
+                return `<div class="mt-2.5 pt-2.5 border-t border-dashed border-slate-200">
+                  <div class="flex flex-wrap items-center gap-1.5 text-[11px] mb-1.5"><span class="font-bold text-slate-700 mr-0.5">오늘 팀 날씨</span>${counts.map(([w, n]) => `<span title="${w.d}" class="inline-flex items-center gap-0.5 px-1.5 py-px rounded-full border ${w.c} font-semibold"><span class="leading-none">${w.e}</span>${n}</span>`).join('')}</div>
+                  <div class="flex flex-wrap gap-1">${rows.map(x => `<button type="button" onclick="openDailyModal('${x.d.id}')" title="${x.w.k} · ${x.w.d}" class="inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full border ${x.w.k === '폭풍' ? 'border-rose-300 bg-rose-50' : 'border-slate-200 bg-white hover:bg-slate-50'} text-xs"><span class="text-sm leading-none">${x.w.e}</span>${escapeHtml(x.m.name)}</button>`).join('')}</div>
+                </div>`;
+              })()}
             </div>
             <div class="!mt-5 pt-4 border-t border-slate-200">
               <div class="flex items-start gap-x-2 mb-1.5">
@@ -5470,7 +5516,6 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           ${filtered.length ? filtered.map(d => {
             const author = getMember(d.authorId);
-            const condColor = d.condition === '집중 필요' ? 'bg-amber-100 text-amber-700' : d.condition === '지원 필요' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700';
             return `
               <div class="bg-white rounded-2xl border ${authOn() && d.authorId === myMemberId() ? 'border-indigo-300' : 'border-slate-200'} p-5 shadow-sm space-y-3.5">
                 <div class="pb-3 border-b border-slate-100">
@@ -5481,7 +5526,7 @@
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
                     ${dailyLikeHtml(d)}${dailyNoteBtn(d)}
-                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${condColor}">${escapeHtml(d.condition)}</span>
+                    ${weatherBadge(d.condition)}
                     ${isMyReport(d) ? `
                     <button type="button" onclick="copyDailyForMail('${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50" title="메일용 복사 (출장지 PM 메일에 붙여 넣기)"><i data-lucide="mail" class="w-3.5 h-3.5"></i></button>` : ''}
                     ${canEditReport(d) ? `
@@ -8716,20 +8761,18 @@ ${view === 'month' ? `
       }
       openModal(item ? '일간보고 수정' : '일간보고 작성', `
         <form onsubmit="saveDaily(event, '${id}')" class="space-y-4">
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div class="grid grid-cols-2 gap-3">
             <div>
               ${renderAuthorField(item, true)}
             </div>
-            <div class="col-span-2 sm:col-span-1 order-last sm:order-none">
+            <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">날짜</label>
               <input type="date" required name="date" value="${item ? item.date : dailyDefaultDate()}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">진행 상태</label>
-              <select name="condition" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
-                ${['순조로움', '집중 필요', '지원 필요'].map(c => `<option value="${c}" ${item && item.condition === c ? 'selected' : ''}>${c}</option>`).join('')}
-              </select>
-            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">오늘의 업무 날씨</label>
+            ${weatherPickerHtml(item ? item.condition : '맑음')}
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-xs font-semibold text-slate-600">근무지</span>
@@ -13161,14 +13204,14 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           const ws = wb.addWorksheet(date.slice(2).replace(/-/g, '.'), { views: [{ state: 'frozen', xSplit: 1, ySplit: 2 }] });
           ws.mergeCells(1, 1, 1, 9);
           Object.assign(ws.getCell(1, 1), { value: `일간보고 · ${dayLabel(date)}`, font: { bold: true, size: 14 } });
-          ws.getRow(2).values = ['이름', '직급', '제출', '근무지', '진행 상태', '오늘 한 일 (오전)', '오늘 한 일 (오후)', '내일 할 일', '블로커 / 특이사항'];
+          ws.getRow(2).values = ['이름', '직급', '제출', '근무지', '업무 날씨', '오늘 한 일 (오전)', '오늘 한 일 (오후)', '내일 할 일', '블로커 / 특이사항'];
           ws.getRow(2).eachCell(head);
           peopleFor(reports).forEach(m => {
             const r = reports.find(x => x.authorId === m.id);
             const legacy = r && isLegacyDaily(r);
             const status = r ? '제출' : onLeave(m, date) ? '휴가' : '미제출';
             const row = ws.addRow(r ? [
-              m.name, m.role, status, dailyWorkplaceLabel(r), r.condition,
+              m.name, m.role, status, dailyWorkplaceLabel(r), weatherLabel(r.condition),
               ...[legacy ? `(예전 형식) 어제 한 일:\n${r.yesterday}` : r.morning, legacy ? '' : r.afternoon, legacy ? r.today : r.tomorrow,
               NO_BLOCKER_RE.test(r.blockers || '') ? '없음' : r.blockers].map(plainText)
             ] : [m.name, m.role, status, '', '', '', '', '', '']);
@@ -13179,7 +13222,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             row.getCell(1).alignment = { vertical: 'top', horizontal: 'left' };
             row.getCell(3).font = { bold: true, color: { argb: status === '제출' ? 'FF059669' : status === '휴가' ? 'FF94A3B8' : 'FFE11D48' } };
             if (status === '미제출') for (let c = 1; c <= 9; c++) row.getCell(c).fill = solid('#fff1f2');
-            if (r && r.condition === '지원 필요') row.getCell(5).font = { bold: true, color: { argb: 'FFE11D48' } };
+            if (r && isStormDaily(r)) row.getCell(5).font = { bold: true, color: { argb: 'FFE11D48' } };
           });
           [10, 7, 8, 14, 10, 40, 40, 40, 30].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
         });
@@ -14765,8 +14808,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const reports = state.dailyReports.filter(d => (!state.dailyFilterDate || d.date === state.dailyFilterDate) && (isAdmin() || d.authorId === me)); // 관리자가 아니면 내 일보만
       const md = reports.map(d => {
         const author = getMember(d.authorId);
-        if (isLegacyDaily(d)) return `### [${d.date}] ${author.name} (${d.condition})\n- 어제: ${d.yesterday.replace(/\n/g, ' ')}\n- 오늘: ${d.today.replace(/\n/g, ' ')}\n- 블로커: ${d.blockers}`;
-        return `### [${d.date}] ${author.name} (${d.condition}${d.workplace ? ' · ' + dailyWorkplaceLabel(d) : ''})\n- 오전: ${(d.morning || '-').replace(/\n/g, ' ')}\n- 오후: ${(d.afternoon || '-').replace(/\n/g, ' ')}\n- 내일: ${(d.tomorrow || '-').replace(/\n/g, ' ')}\n- 블로커: ${d.blockers}`;
+        if (isLegacyDaily(d)) return `### [${d.date}] ${author.name} (${weatherLabel(d.condition)})\n- 어제: ${d.yesterday.replace(/\n/g, ' ')}\n- 오늘: ${d.today.replace(/\n/g, ' ')}\n- 블로커: ${d.blockers}`;
+        return `### [${d.date}] ${author.name} (${weatherLabel(d.condition)}${d.workplace ? ' · ' + dailyWorkplaceLabel(d) : ''})\n- 오전: ${(d.morning || '-').replace(/\n/g, ' ')}\n- 오후: ${(d.afternoon || '-').replace(/\n/g, ' ')}\n- 내일: ${(d.tomorrow || '-').replace(/\n/g, ' ')}\n- 블로커: ${d.blockers}`;
       }).join('\n\n');
       copyTextToClipboard(plainText(md) || '등록된 일간보고가 없습니다.', '일간보고 요약이 클립보드에 복사되었습니다.');
     }
