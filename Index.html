@@ -2897,7 +2897,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-134042';
+    const APP_VERSION = '20261211-135822';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3397,6 +3397,7 @@
       refreshReportClamps();
       updateRemindBell();
       hydrateInlinePhotos(document.getElementById('main-content'));
+      try { refreshBoardModal(); } catch (e) {} // 낙서장 창이 열려 있으면 안 내용도 새로
     }
 
     // ---- 긴 보고 접어 보이기: 정해진 높이를 넘는 보고만 접고 [전체 보기] 버튼을 보여 줌
@@ -6057,7 +6058,7 @@ ${view === 'month' ? `
     let pollFilter = '진행 중';     // '진행 중' | '마감' | '전체'
     const pollEditing = new Set();  // [표 바꾸기]를 누른 투표
     let pollFocusId = '';
-    function setNoticeView(v) { noticeView = v; if (v === 'board') boardOpenId = ''; renderAll(); }
+    function setNoticeView(v) { noticeView = v; renderAll(); }
     function setPollFilter(f) { pollFilter = f; renderAll(); }
     function pollEnded(p) { return p.closed || (!!p.endDate && p.endDate < TODAY); }
     // '기타'·'직접 입력' 같은 선택지를 고르면 의견을 꼭 쓰게 함
@@ -6103,11 +6104,11 @@ ${view === 'month' ? `
       if (!p) return;
       state.activeTab = 'notices';
       noticeView = p.kind === 'idea' ? 'board' : 'polls';
-      if (p.kind === 'idea') boardOpenId = id;
       pollFilter = pollEnded(p) ? '마감' : '진행 중';
       pollFocusId = id;
       saveUi();
       renderAll();
+      if (p.kind === 'idea') { openBoard(id); setTimeout(() => { pollFocusId = ''; }, 0); return; } // 낙서장은 창으로 열기
       const el = document.getElementById('poll-' + id);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       setTimeout(() => { pollFocusId = ''; }, 0);
@@ -6149,20 +6150,54 @@ ${view === 'month' ? `
     }
 
     // --- 📝 낙서장 탭: 코르크판에 낙서장마다 큰 포스트잇 → 누르면 그 낙서장이 열림 (안에 의견 포스트잇)
-    let boardOpenId = '';
+    // 포스트잇을 누르면 다른 수정창처럼 '창'으로 열림 (목록은 그대로 뒤에 있음)
+    let boardModalId = '';
     const BOARD_COLORS = ['bg-yellow-200', 'bg-sky-200', 'bg-pink-200', 'bg-emerald-200', 'bg-violet-200', 'bg-orange-200'];
     const BOARD_TILTS = ['-rotate-2', 'rotate-1', 'rotate-[1.5deg]', '-rotate-1', 'rotate-2', '-rotate-[1.5deg]'];
-    function openBoard(id) { boardOpenId = id; renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-    function closeBoard() { boardOpenId = ''; renderAll(); }
+    function boardModalInner(p) {
+      const ended = pollEnded(p);
+      const dLeft = p.endDate ? daysUntil(p.endDate) : null;
+      const due = ended ? (p.closed ? '마감됨' : `${shortDate(p.endDate)} 마감`) : p.endDate ? `${dLeft === 0 ? '오늘' : 'D-' + dLeft} · ${shortDate(p.endDate)} 마감` : '마감일 없음';
+      const manage = pollManageHtml(p);
+      return `
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+            <span class="font-semibold text-slate-700">${escapeHtml(getMember(p.authorId).name)}</span><span>· ${p.date ? shortDate(p.date) : ''}</span>
+            ${p.anonymous ? '<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 text-[10px] font-bold">익명</span>' : ''}
+            ${ended ? '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">마감</span>' : ''}
+            <span class="ml-auto ${!ended && dLeft !== null && dLeft <= 3 ? 'text-rose-600 font-semibold' : ''}">${due}</span>
+          </div>
+          ${p.desc ? `<p class="text-sm text-slate-700 whitespace-pre-line break-words rounded-lg bg-slate-50 border border-slate-100 px-3 py-2">${escapeHtml(p.desc)}</p>` : ''}
+          <div>${ideaBodyHtml(p)}</div>
+          ${manage ? `<div class="flex justify-end gap-1 text-xs pt-1">${manage}</div>` : ''}
+        </div>`;
+    }
+    function openBoard(id) {
+      const p = (state.polls || []).find(x => x.id === id);
+      if (!p) return;
+      boardModalId = id;
+      openModal(`📝 ${p.title}`, `<div id="board-modal-body">${boardModalInner(p)}</div>`);
+      const box = document.getElementById('modal-box'); box.classList.remove('max-w-xl'); box.classList.add('max-w-3xl');
+    }
+    // 화면을 다시 그릴 때(의견 붙이기·👍·정렬·다른 사람 글 도착) 창 안도 새로. 쓰던 글은 지키기
+    function refreshBoardModal() {
+      const holder = document.getElementById('board-modal-body');
+      const root = document.getElementById('modal-root');
+      if (!boardModalId || !holder || root.classList.contains('hidden')) return;
+      const p = (state.polls || []).find(x => x.id === boardModalId);
+      if (!p) { boardModalId = ''; closeModal(); return; }
+      document.getElementById('modal-title').textContent = `📝 ${p.title}`;
+      const typing = holder.querySelector('form textarea[name="text"]');
+      const draft = typing ? typing.value : '';
+      const hadFocus = !!typing && document.activeElement === typing;
+      holder.innerHTML = boardModalInner(p);
+      const t2 = holder.querySelector('form textarea[name="text"]');
+      if (t2 && draft) t2.value = draft;
+      if (t2 && hadFocus) t2.focus({ preventScroll: true });
+      lucide.createIcons();
+    }
     const CORK_BG = 'rounded-2xl bg-[#e9dcc4] border border-[#d9c9ab] [background-image:radial-gradient(rgba(0,0,0,.05)_1px,transparent_1px)] [background-size:6px_6px]';
     function renderBoardWall(all, list, openCount, btn) {
-      const open = boardOpenId && all.find(p => p.id === boardOpenId);
-      if (open) return `
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="closeBoard()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> 낙서장 목록</button>
-        </div>
-        ${renderPollCard(open)}`;
-      boardOpenId = '';
       const me = myMemberId();
       const tile = (p, i) => {
         const ended = pollEnded(p);
@@ -6551,8 +6586,9 @@ ${view === 'month' ? `
       if (!me) return showToast('팀원으로 로그인해야 붙일 수 있습니다.', 'error');
       const text = String(new FormData(e.target).get('text') || '').trim().slice(0, IDEA_NOTE_MAX);
       if (!text) return showToast('내용을 써 주세요.', 'error');
+      e.target.elements.text.value = ''; // 창을 다시 그릴 때 쓴 글을 되살리지 않도록 먼저 비움
       ideaMutate(id, it => { it.notes = [...(it.notes || []), { id: uid('in'), text, authorId: me, at: nowIso(), votes: [] }]; });
-      const ta = document.querySelector(`#poll-${id} form textarea[name="text"]`);
+      const ta = document.querySelector(`#board-modal-body form textarea[name="text"], #poll-${id} form textarea[name="text"]`);
       if (ta) ta.focus();
     }
     function saveIdea(id, nid) {
@@ -6563,9 +6599,11 @@ ${view === 'month' ? `
       ideaMutate(id, it => { const n = it.notes.find(x => x.id === nid); if (!n || n.authorId !== myMemberId()) return false; n.text = text; });
     }
     function deleteIdea(id, nid) {
+      const back = boardModalId === id; // 낙서장 창에서 지웠으면 다시 그 창으로
       askConfirm({ title: '의견 지우기', message: '이 의견을 지울까요?', confirmLabel: '지우기', danger: true, onConfirm: () => {
         ideaMutate(id, it => { const before = it.notes.length; it.notes = it.notes.filter(x => !(x.id === nid && x.authorId === myMemberId())); it.removeNoteIds = [nid]; return it.notes.length !== before; }, '의견을 지웠습니다.');
-      } });
+        if (back) openBoard(id);
+      }, onCancel: () => { if (back) openBoard(id); } });
     }
     // 의견마다 댓글 창 (이모티콘 막대는 일보 멘트와 같음). 익명 보드면 댓글 쓴 사람도 가림
     function openIdeaThread(id, nid) {
@@ -6576,8 +6614,12 @@ ${view === 'month' ? `
       const ended = pollEnded(p);
       const who = a => a === me ? '<span class="text-indigo-600">나</span>' : p.anonymous ? '익명' : escapeHtml(getMember(a).name);
       const replies = n.replies || [];
+      // 낙서장 창에서 열었으면 닫을 때 낙서장 창으로 돌아감
+      if (boardModalId === id) threadBackId = id;
+      const closeJs = threadBackId === id ? `openBoard('${id}')` : 'closeModal()';
       openModal('💬 댓글', `
         <div class="space-y-3">
+          ${threadBackId === id ? `<button type="button" onclick="openBoard('${id}')" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-indigo-600"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>${escapeHtml(p.title)}(으)로 돌아가기</button>` : ''}
           <div class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5">
             <p class="text-sm text-slate-800 whitespace-pre-line break-words">${escapeHtml(n.text)}</p>
             <p class="text-[11px] text-slate-400 mt-1">${who(n.authorId)} · 👍 ${n.votes.length}</p>
@@ -6596,13 +6638,14 @@ ${view === 'month' ? `
             <textarea name="text" rows="2" maxlength="${POLL_COMMENT_MAX}" placeholder="댓글 쓰기${p.anonymous ? ' (익명으로 보입니다)' : ''}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
             ${emojiBarHtml()}
             <div class="flex justify-end gap-2">
-              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">닫기</button>
+              <button type="button" onclick="${closeJs}" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">닫기</button>
               <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">댓글 달기</button>
             </div>
-          </form>` : '<div class="flex justify-end"><button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">닫기</button></div>'}
+          </form>` : `<div class="flex justify-end"><button type="button" onclick="${closeJs}" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">닫기</button></div>`}
         </div>`);
       lucide.createIcons();
     }
+    let threadBackId = ''; // 댓글 창을 닫으면 돌아갈 낙서장
     function addIdeaReply(e, id, nid) {
       e.preventDefault();
       const me = myMemberId();
@@ -6997,9 +7040,9 @@ ${view === 'month' ? `
       };
       if (saveItem('polls', data, 'start', prev ? '고쳤습니다.' : (L => `${L}${(L.charCodeAt(L.length - 1) - 0xAC00) % 28 ? '을' : '를'} 올렸습니다.`)(pollKind(data).label))) {
         noticeView = kind === 'idea' ? 'board' : 'polls';
-        if (kind === 'idea') boardOpenId = data.id; // 만든·고친 낙서장을 바로 열어 줌
         if (!prev) pollFilter = '진행 중';
         renderAll();
+        if (kind === 'idea') openBoard(data.id); // 만든·고친 낙서장을 바로 창으로 열어 줌
       }
     }
 
@@ -7477,6 +7520,7 @@ ${view === 'month' ? `
     });
 
     function closeModal() {
+      boardModalId = '';
       const root = document.getElementById('modal-root');
       root.classList.add('hidden');
       root.classList.remove('flex');
