@@ -2897,7 +2897,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-161816';
+    const APP_VERSION = '20261211-182825';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -6375,7 +6375,7 @@ ${view === 'month' ? `
         return `
           <div>
             <div class="flex justify-between gap-3 text-xs mb-1">
-              <span class="${picked ? 'font-semibold text-indigo-700' : 'font-medium text-slate-700'} flex items-center gap-1 min-w-0">${picked ? '<i data-lucide="check-circle-2" class="w-3.5 h-3.5 shrink-0"></i>' : ''}${top ? '<i data-lucide="trophy" class="w-3.5 h-3.5 text-amber-500 shrink-0"></i>' : ''}<span class="truncate">${escapeHtml(o.text)}</span>${picked ? '<span class="shrink-0 font-normal text-indigo-500">(내 선택)</span>' : ''}</span>
+              <span class="${picked ? 'font-semibold text-indigo-700' : 'font-medium text-slate-700'} flex items-center gap-1 min-w-0">${picked ? '<i data-lucide="check-circle-2" class="w-3.5 h-3.5 shrink-0"></i>' : ''}${top ? '<i data-lucide="trophy" class="w-3.5 h-3.5 text-amber-500 shrink-0"></i>' : ''}<span class="truncate">${escapeHtml(o.text)}</span></span>
               <span class="text-slate-500 whitespace-nowrap">${c}표${c ? ' · ' + pct + '%' : ''}</span>
             </div>
             <div class="h-2.5 rounded-full bg-slate-100"><div class="h-2.5 rounded-full ${picked ? 'bg-indigo-500' : top ? 'bg-amber-400' : 'bg-slate-400'}" style="width:${pct}%"></div></div>
