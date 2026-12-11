@@ -2897,7 +2897,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-155151';
+    const APP_VERSION = '20261211-155926';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -6590,14 +6590,15 @@ ${view === 'month' ? `
           <div class="flex justify-end gap-1"><button type="button" onclick="ideaEditing = ''; renderAll()" class="px-2 py-0.5 rounded text-[11px] font-semibold text-slate-500 hover:bg-white/60">취소</button><button type="submit" class="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-600 text-white">저장</button></div></form>`;
         // 포스트잇: 정사각형에 가깝게, 살짝 기울이고 위에 테이프. 내용이 주인공
         const tilt = ['-rotate-1', 'rotate-1', 'rotate-0', 'rotate-[1.5deg]', '-rotate-[1.5deg]'][i % 5];
+        // 👍 누른 사람: 👍에 마우스를 올리면 보임 (익명 낙서장은 숫자만)
+        const likers = p.anonymous ? [] : n.votes.map(v => v === me ? '나' : getMember(v).name).filter(Boolean);
         return `<div class="idea-note relative ${ideaColor(n)} ${tilt} hover:rotate-0 hover:scale-[1.03] transition p-2.5 pt-4 sm:p-3 sm:pt-4 min-h-[130px] sm:min-h-[160px] flex flex-col shadow-md ${mine ? 'ring-2 ring-indigo-400' : ''}">
           <span class="absolute -top-2 left-1/2 -translate-x-1/2 w-12 h-4 bg-white/60 border border-white/80 shadow-sm rotate-[-2deg]" aria-hidden="true"></span>
           ${mine && !ended ? `<div class="absolute top-1 right-1 flex"><button type="button" onclick="ideaEditing = '${n.id}'; renderAll()" title="고치기" class="p-1 text-slate-400 hover:text-indigo-600"><i data-lucide="pencil" class="w-3 h-3"></i></button><button type="button" onclick="deleteIdea('${p.id}', '${n.id}')" title="지우기" class="p-1 text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-3 h-3"></i></button></div>` : ''}
           <p class="text-sm sm:text-base font-medium text-slate-900 leading-snug whitespace-pre-line break-keep [overflow-wrap:anywhere] flex-1 ${mine && !ended ? 'pr-8' : ''}">${escapeHtml(n.text)}</p>
-          <p class="text-[11px] text-slate-500 truncate mt-2">${who(n)}</p>
-          <div class="flex items-center justify-end gap-1 mt-1 text-[11px]">
+          <p class="text-[11px] text-slate-500 truncate mt-2">${who(n)}</p>          <div class="flex items-center justify-end gap-1 mt-1 text-[11px]">
             <button type="button" onclick="openIdeaThread('${p.id}', '${n.id}')" title="댓글" class="px-1.5 py-0.5 rounded-md font-bold bg-white/70 text-slate-600 hover:bg-white">💬${(n.replies || []).length ? ' ' + n.replies.length : ''}</button>
-            <button type="button" ${me && !ended ? `onclick="toggleIdeaLike('${p.id}', '${n.id}')"` : 'disabled'} title="${liked ? '👍 취소' : '공감하면 👍'}" class="px-1.5 py-0.5 rounded-md font-bold ${liked ? 'bg-indigo-600 text-white' : 'bg-white/80 text-indigo-700'}">👍 ${n.votes.length || ''}</button>
+            <button type="button" ${me && !ended ? `onclick="toggleIdeaLike('${p.id}', '${n.id}')"` : 'disabled'} title="${(liked ? '👍 취소' : '공감하면 👍') + (likers.length ? ' · 누른 사람: ' + escapeHtml(likers.join(', ')) : '')}" class="px-1.5 py-0.5 rounded-md font-bold ${liked ? 'bg-indigo-600 text-white' : 'bg-white/80 text-indigo-700'}">👍 ${n.votes.length || ''}</button>
           </div></div>`;
       };
       return `
