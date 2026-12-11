@@ -274,7 +274,7 @@
       { key: 'poll', emoji: '📊', label: '투표', badge: 'bg-indigo-100 text-indigo-700' },
       { key: 'procon', emoji: '⚖️', label: '찬반', badge: 'bg-teal-100 text-teal-700' },
       { key: 'when', emoji: '📅', label: '일정 맞추기', badge: 'bg-sky-100 text-sky-700' },
-      { key: 'idea', emoji: '💡', label: '아이디어 보드', badge: 'bg-amber-100 text-amber-700' },
+      { key: 'idea', emoji: '📝', label: '낙서장', badge: 'bg-amber-100 text-amber-700' },
       { key: 'ladder', emoji: '🪜', label: '사다리', badge: 'bg-violet-100 text-violet-700' }
     ];
     const POLL_KIND_KEYS = POLL_KINDS.map(k => k.key);
@@ -2890,7 +2890,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-121954';
+    const APP_VERSION = '20261211-125007';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -6035,7 +6035,7 @@ ${view === 'month' ? `
     function setNoticeFilter(cat) { noticeFilter = cat; renderAll(); }
 
     // 9-2. 투표 (공지·투표 하위 탭)
-    let noticeView = 'notices';     // 'notices' | 'polls'
+    let noticeView = 'notices';     // 'notices' | 'polls' | 'board'(낙서장 = 아이디어 보드)
     let pollFilter = '진행 중';     // '진행 중' | '마감' | '전체'
     const pollEditing = new Set();  // [표 바꾸기]를 누른 투표
     let pollFocusId = '';
@@ -6081,7 +6081,7 @@ ${view === 'month' ? `
       const p = (state.polls || []).find(x => x.id === id);
       if (!p) return;
       state.activeTab = 'notices';
-      noticeView = 'polls';
+      noticeView = p.kind === 'idea' ? 'board' : 'polls';
       pollFilter = pollEnded(p) ? '마감' : '진행 중';
       pollFocusId = id;
       saveUi();
@@ -6092,17 +6092,22 @@ ${view === 'month' ? `
     }
 
     function noticeSubTabs() {
-      const todo = pendingPolls().length;
-      const tab = (v, label, extra = '') => `<button type="button" onclick="setNoticeView('${v}')" class="px-4 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition ${noticeView === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${label}${extra}</button>`;
+      const pend = pendingPolls();
+      const todo = pend.filter(p => p.kind !== 'idea').length;
+      const todoB = pend.length - todo;
+      const dot = (n, t) => n ? ` <span class="px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold" title="${t}">${n}</span>` : '';
+      const tab =(v, label, extra = '') => `<button type="button" onclick="setNoticeView('${v}')" class="px-4 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition ${noticeView === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">${label}${extra}</button>`;
       return `
         <div class="inline-flex p-1 rounded-xl bg-slate-200/70">
           ${tab('notices', '공지')}
-          ${tab('polls', '투표', todo ? ` <span class="px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold" title="참여하지 않은 투표">${todo}</span>` : '')}
+          ${tab('polls', '투표', dot(todo, '참여하지 않은 투표'))}
+          ${tab('board', '낙서장', dot(todoB, '아직 의견을 안 남긴 낙서장'))}
         </div>`;
     }
 
-    function renderPolls() {
-      const all = state.polls || [];
+    // 투표 탭 = 낙서장 뺀 나머지 / 낙서장 탭 = 낙서장(아이디어 보드)만
+    function renderPolls(board = false) {
+      const all = (state.polls || []).filter(p => (p.kind === 'idea') === board);
       const openCount = all.filter(p => !pollEnded(p)).length;
       const list = sortedPolls(all.filter(p => pollFilter === '전체' || (pollFilter === '마감' ? pollEnded(p) : !pollEnded(p))));
       const btn = (f, label) => `<button type="button" onclick="setPollFilter('${f}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${pollFilter === f ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${label}</button>`;
@@ -6111,12 +6116,14 @@ ${view === 'month' ? `
           <div class="flex flex-wrap gap-1.5">
             ${btn('진행 중', `진행 중 ${openCount}`)}${btn('마감', `마감 ${all.length - openCount}`)}${btn('전체', '전체')}
           </div>
-          <button type="button" onclick="openPollModal()" class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition shrink-0">
-            <i data-lucide="vote" class="w-4 h-4"></i> 새로 만들기
+          <button type="button" onclick="openPollModal('', '${board ? 'idea' : ''}')" class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition shrink-0">
+            <i data-lucide="${board ? 'sticky-note' : 'vote'}" class="w-4 h-4"></i> ${board ? '새 낙서장' : '새로 만들기'}
           </button>
         </div>
         <div class="space-y-4">
-          ${list.length ? list.map(renderPollCard).join('') : `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">${all.length ? '이 목록에 투표가 없습니다.' : '아직 투표가 없습니다. [새로 만들기]로 첫 투표를 올려 보세요.'}</div>`}
+          ${list.length ? list.map(renderPollCard).join('') : `<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">${board
+            ? (all.length ? '이 목록에 낙서장이 없습니다.' : '아직 낙서장이 없습니다. [새 낙서장]으로 주제를 올리면 모두 의견을 포스트잇처럼 붙일 수 있습니다.')
+            : (all.length ? '이 목록에 투표가 없습니다.' : '아직 투표가 없습니다. [새로 만들기]로 첫 투표를 올려 보세요.')}</div>`}
         </div>`;
     }
 
@@ -6424,9 +6431,10 @@ ${view === 'month' ? `
       const btn = (k, label) => `<button type="button" onclick="ideaSort = '${k}'; renderAll()" class="px-2 py-0.5 rounded-md ${ideaSort === k ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}">${label}</button>`;
       const note = (n, i) => {
         const mine = n.authorId === me, liked = !!me && n.votes.includes(me);
-        if (ideaEditing === n.id && mine && !ended) return `<div class="rounded-lg ${IDEA_COLORS[i % IDEA_COLORS.length]} p-2 space-y-1.5">
+        if (ideaEditing === n.id && mine && !ended) return `<form onsubmit="event.preventDefault(); saveIdea('${p.id}', '${n.id}')" class="rounded-lg ${IDEA_COLORS[i % IDEA_COLORS.length]} p-2 space-y-1.5 sm:col-span-2">
           <textarea id="idea-edit-${n.id}" rows="3" maxlength="${IDEA_NOTE_MAX}" class="w-full border border-slate-200 rounded-md px-2 py-1 text-sm">${escapeHtml(n.text)}</textarea>
-          <div class="flex justify-end gap-1"><button type="button" onclick="ideaEditing = ''; renderAll()" class="px-2 py-0.5 rounded text-[11px] font-semibold text-slate-500 hover:bg-white/60">취소</button><button type="button" onclick="saveIdea('${p.id}', '${n.id}')" class="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-600 text-white">저장</button></div></div>`;
+          ${emojiBarHtml()}
+          <div class="flex justify-end gap-1"><button type="button" onclick="ideaEditing = ''; renderAll()" class="px-2 py-0.5 rounded text-[11px] font-semibold text-slate-500 hover:bg-white/60">취소</button><button type="submit" class="px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-600 text-white">저장</button></div></form>`;
         return `<div class="rounded-lg ${IDEA_COLORS[i % IDEA_COLORS.length]} p-2.5 shadow-sm flex flex-col ${mine ? 'ring-2 ring-indigo-300' : ''}">
           <p class="text-sm text-slate-800 leading-snug whitespace-pre-line break-words flex-1">${escapeHtml(n.text)}</p>
           <div class="flex items-center gap-1 mt-2 text-[11px]">
@@ -6440,10 +6448,9 @@ ${view === 'month' ? `
         ${me && !ended ? `<form onsubmit="addIdea(event, '${p.id}')" class="mb-2 space-y-1.5">
           <div class="flex gap-1.5">
             <textarea name="text" rows="1" maxlength="${IDEA_NOTE_MAX}" placeholder="의견 쓰기… (여러 개 붙일 수 있음)" onkeydown="if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); this.form.requestSubmit(); }" class="flex-1 border border-slate-200 rounded-lg px-3 py-1.5 text-sm resize-y"></textarea>
-            <button type="button" onmousedown="event.preventDefault()" onclick="this.closest('form').querySelector('[data-idea-emoji]').classList.toggle('hidden')" title="이모티콘" class="px-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-base shrink-0">😀</button>
             <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0">붙이기</button>
           </div>
-          <div data-idea-emoji class="hidden pt-1">${emojiBarHtml()}</div>
+          <div data-idea-emoji>${emojiBarHtml()}</div>
         </form>` : ''}
         <div class="flex items-center gap-1 text-[11px] font-semibold mb-2">${btn('like', '공감순')}${btn('new', '최신순')}<span class="ml-auto font-normal text-slate-500">의견 ${notes.length}개 · ${p.anonymous ? joined.size : state.members.filter(m => joined.has(m.id)).length}/${total}명 참여</span></div>
         ${notes.length ? `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${notes.map(note).join('')}</div>` : '<p class="text-xs text-slate-400 py-3 text-center">아직 의견이 없습니다.</p>'}
@@ -6748,10 +6755,11 @@ ${view === 'month' ? `
       ladderFormChange(form);
     }
 
-    function openPollModal(id = '') {
+    function openPollModal(id = '', newKind = '') {
       const p = id ? (state.polls || []).find(x => x.id === id) : null;
       if (p && !pollCanManage(p)) return showToast('만든 사람과 관리자만 수정할 수 있습니다.', 'error');
-      const kind = p ? (p.kind || 'poll') : 'poll';
+      const kind = p ? (p.kind || 'poll') : (newKind === 'idea' ? 'idea' : 'poll');
+      const fixedKind = !!p || kind === 'idea'; // 수정·낙서장은 종류 고르기 없음
       const vis = kinds => (kinds.split(' ').includes(kind) ? '' : 'hidden');
       const opts = p && kind === 'poll' ? p.options : [{ id: '', text: '' }, { id: '', text: '' }, { id: '', text: '' }];
       const hasVotes = p && Object.keys(p.votes || {}).length;
@@ -6763,10 +6771,10 @@ ${view === 'month' ? `
       const winCount = p && kind === 'ladder' && lmode === 'win' ? (p.outcomes || []).filter(o => o !== '꽝').length || 1 : 1;
       const custom = p && kind === 'ladder' && lmode === 'custom' ? (p.outcomes || []).join('\n') : '';
       const lRadio = (v, label) => `<label class="cursor-pointer"><input type="radio" name="lmode" value="${v}" ${lmode === v ? 'checked' : ''} class="peer sr-only" /><span class="block px-2 py-1 rounded-md border border-slate-200 text-[11px] font-semibold text-slate-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 peer-checked:border-indigo-300">${label}</span></label>`;
-      openModal(p ? `${pollKind(p).emoji} ${pollKind(p).label} 수정` : '새로 만들기', `
+      openModal(p ? `${pollKind(p).emoji} ${pollKind(p).label} 수정` : kind === 'idea' ? '📝 새 낙서장' : '새로 만들기', `
         <form onsubmit="savePoll(event, '${id}')" onchange="pollKindChange(this); ladderFormChange(this)" class="space-y-4">
-          ${p ? `<input type="radio" name="kind" value="${kind}" checked class="hidden" />` : `
-          <div class="flex flex-wrap gap-1.5">${POLL_KINDS.map(k => `<label class="cursor-pointer"><input type="radio" name="kind" value="${k.key}" ${k.key === kind ? 'checked' : ''} class="peer sr-only" /><span class="block px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-600 hover:bg-slate-50 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600">${k.emoji} ${k.label}</span></label>`).join('')}</div>`}
+          ${fixedKind ? `<input type="radio" name="kind" value="${kind}" checked class="hidden" />` : `
+          <div class="flex flex-wrap gap-1.5">${POLL_KINDS.filter(k => k.key !== 'idea').map(k => `<label class="cursor-pointer"><input type="radio" name="kind" value="${k.key}" ${k.key === kind ? 'checked' : ''} class="peer sr-only" /><span class="block px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 text-slate-600 hover:bg-slate-50 peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:border-indigo-600">${k.emoji} ${k.label}</span></label>`).join('')}</div>`}
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">제목 *</label>
             <input required name="title" maxlength="150" value="${p ? escapeHtml(p.title) : ''}" placeholder="예: 워크숍 장소" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
@@ -6905,8 +6913,8 @@ ${view === 'month' ? `
         updatedAt: TODAY,
         ...extra
       };
-      if (saveItem('polls', data, 'start', prev ? '고쳤습니다.' : `${pollKind(data).label}을(를) 올렸습니다.`)) {
-        noticeView = 'polls';
+      if (saveItem('polls', data, 'start', prev ? '고쳤습니다.' : (L => `${L}${(L.charCodeAt(L.length - 1) - 0xAC00) % 28 ? '을' : '를'} 올렸습니다.`)(pollKind(data).label))) {
+        noticeView = kind === 'idea' ? 'board' : 'polls';
         if (!prev) pollFilter = '진행 중';
         renderAll();
       }
@@ -6988,6 +6996,7 @@ ${view === 'month' ? `
     function toggleNoticeEnded() { noticeEndedOpen = !noticeEndedOpen; renderAll(); }
     function renderNotices() {
       if (noticeView === 'polls') return `<div class="space-y-4">${noticeSubTabs()}${renderPolls()}</div>`;
+      if (noticeView === 'board') return `<div class="space-y-4">${noticeSubTabs()}${renderPolls(true)}</div>`;
       const cats = ['전체', ...NOTICE_CATEGORIES];
       const all = sortedNotices(state.notices.filter(n => noticeFilter === '전체' || n.category === noticeFilter));
       const ended = all.filter(noticeEnded);
