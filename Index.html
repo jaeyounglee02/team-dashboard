@@ -2897,7 +2897,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261211-185457';
+    const APP_VERSION = '20261211-190450';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3474,16 +3474,15 @@
       f.querySelectorAll('[data-weather]').forEach(b => { const w = dailyWeather(b.dataset.weather), on = b.dataset.weather === el.value; b.className = `${WEATHER_BTN} ${on ? w.on : 'bg-white border-slate-200 hover:bg-slate-50'}`; });
       const h = f.querySelector('[data-weather-hint]'); if (h) h.innerHTML = weatherHint(el.value);
     }
-    // 작은 한 줄 버튼 (그림 + 이름), 뜻은 아래 안내 줄과 마우스 올림에
-    const WEATHER_BTN = 'weather-btn inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer transition text-xs font-semibold text-slate-700 whitespace-nowrap';
+    // 작은 한 줄 버튼 (그림 + 이름 + 작은 뜻 · 폰에서는 뜻을 숨기고 마우스 올림에)
+    const WEATHER_BTN = 'weather-btn flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 px-1 sm:px-2 py-1 rounded-lg border cursor-pointer transition text-[11px] sm:text-xs font-semibold text-slate-700 whitespace-nowrap';
     function weatherPickerHtml(cond) {
       const cur = dailyWeather(cond).k;
-      return `<div class="flex flex-wrap gap-1">${DAILY_WEATHER.map(w => `
+      return `<div class="grid grid-cols-5 gap-1 sm:flex sm:flex-wrap">${DAILY_WEATHER.map(w => `
         <label data-weather="${w.k}" title="${w.k} · ${w.d}" class="${WEATHER_BTN} ${cur === w.k ? w.on : 'bg-white border-slate-200 hover:bg-slate-50'}">
           <input type="radio" name="condition" value="${w.k}" ${cur === w.k ? 'checked' : ''} onchange="pickWeather(this)" class="sr-only" />
-          <span class="text-sm leading-none">${w.e}</span><span>${w.k}</span>
-        </label>`).join('')}</div>
-        <p data-weather-hint class="mt-1 text-[11px] text-slate-500">${weatherHint(cur)}</p>`;
+          <span class="text-sm leading-none">${w.e}</span><span>${w.k}</span><span class="hidden sm:inline text-[10px] font-normal text-slate-500">${w.d}</span>
+        </label>`).join('')}</div>`;
     }
 
     function daysUntil(dateStr) {
@@ -8823,16 +8822,16 @@ ${view === 'month' ? `
               <input type="date" required name="date" value="${item ? item.date : dailyDefaultDate()}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             </div>
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1.5">오늘의 업무 날씨</label>
-            ${weatherPickerHtml(item ? item.condition : '맑음')}
-          </div>
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-xs font-semibold text-slate-600">근무지</span>
             ${WORKPLACES.map(w => `<label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-xs cursor-pointer hover:bg-slate-50 has-[:checked]:border-indigo-400 has-[:checked]:bg-indigo-50"><input type="radio" name="workplace" value="${w}" ${dailyDefaultWorkplace(item).workplace === w ? 'checked' : ''} onchange="document.getElementById('daily-site').classList.toggle('hidden', this.value !== '현장')" class="text-indigo-600" />${w}</label>`).join('')}
             <select id="daily-site" name="siteId" class="${dailyDefaultWorkplace(item).workplace === '현장' ? '' : 'hidden'} text-xs border border-slate-200 rounded-lg px-2 py-1.5">
               ${tripSitesSorted().map(st => `<option value="${st.id}" ${dailyDefaultWorkplace(item).siteId === st.id ? 'selected' : ''}>${escapeHtml(st.name)}</option>`).join('')}
             </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">오늘의 업무 날씨</label>
+            ${weatherPickerHtml(item ? item.condition : '맑음')}
           </div>
           ${!item && myZone().abroad ? `<p class="-mt-1 text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">✈ ${escapeHtml(myZone().where)} 출장 중이라 <b>현지 날짜(${shortDateWithDay(dailyDefaultDate())})</b>로 넣었습니다.${homeToday() !== dailyDefaultDate() ? ` 한국은 지금 ${shortDateWithDay(homeToday())}입니다.` : ''} 다른 날 보고라면 날짜를 바꿔 주세요.</p>` : ''}
           ${!item && dailyDefaultDate() !== TODAY ? `<p class="-mt-1 text-[11px] text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">자정이 지나 작성하고 있어서 날짜를 어제(${dailyDefaultDate()})로 넣었습니다. 오늘 보고라면 날짜를 바꿔 주세요.</p>` : ''}
