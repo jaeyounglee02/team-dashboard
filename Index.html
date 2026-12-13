@@ -2897,7 +2897,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261214-083945';
+    const APP_VERSION = '20261214-084413';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3500,8 +3500,8 @@
       return `${d.getMonth() + 1}/${d.getDate()} (${'일월화수목금토'[d.getDay()]})`;
     }
     function nowHHMM() { return zoneHHMM(myZone().tz); } // 내가 있는 곳의 지금 시각
-    function memberShortNames(ids) {
-      return ids.map(id => getMember(id)).filter(Boolean).map(m => escapeHtml(m.initials || m.name)).join(', ');
+    function memberShortNames(ids) { // 팀 현황 카드의 담당자 (전체 이름)
+      return ids.map(id => getMember(id)).filter(Boolean).map(m => escapeHtml(m.name)).join(', ');
     }
     function avatar(m, size = 'w-6 h-6 text-[10px]') {
       return `<span class="${size} rounded-full ${m.color} text-white font-bold flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>`;
@@ -4013,7 +4013,7 @@
               <p class="flex-1 min-w-0 text-sm font-semibold text-slate-900 truncate">${escapeHtml(e.p.title)}</p>
               <span class="px-1.5 py-0.5 rounded-md text-[11px] font-bold shrink-0 whitespace-nowrap ${cls}">${label || nextDayLabel}</span>
             </div>
-            <p class="text-xs text-slate-500 mt-1 truncate">${span}${people.length ? ' · ' + escapeHtml(memberShortNames(people)) : ''}</p>
+            <p class="text-xs text-slate-500 mt-1 truncate">${span}${people.length ? ' · ' + memberShortNames(people) : ''}</p>
           </div>`;
       }).join('');
       const dueHtml = ov.dueSoon.length ? ov.dueSoon.map(p => {
