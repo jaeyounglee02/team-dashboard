@@ -2897,7 +2897,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261214-141403';
+    const APP_VERSION = '20261214-144532';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -11512,10 +11512,10 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             ${field('관련 프로젝트', proj ? escapeHtml(proj.title) : '')}
             ${field('해결일', i.closedAt ? sd(i.closedAt) : '')}
           </div>
-          ${i.content ? `<div><p class="text-xs font-bold text-slate-600 mb-1">내용</p><p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(i.content)}</p></div>` : ''}
+          ${i.content ? `<div><p class="text-xs font-bold text-slate-600 mb-1">내용</p><div class="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed break-words">${richText(i.content)}</div></div>` : ''}
           ${i.cause || i.action ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="p-3 rounded-xl bg-amber-50 border border-amber-100"><p class="text-xs font-bold text-amber-800 mb-1">원인</p><p class="text-sm text-slate-700 whitespace-pre-line">${escapeHtml(i.cause || '-')}</p></div>
-            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100"><p class="text-xs font-bold text-emerald-800 mb-1">조치</p><p class="text-sm text-slate-700 whitespace-pre-line">${escapeHtml(i.action || '-')}</p></div>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-100"><p class="text-xs font-bold text-amber-800 mb-1">원인</p><div class="text-sm text-slate-700 whitespace-pre-wrap break-words">${richText(i.cause || '-')}</div></div>
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100"><p class="text-xs font-bold text-emerald-800 mb-1">조치</p><div class="text-sm text-slate-700 whitespace-pre-wrap break-words">${richText(i.action || '-')}</div></div>
           </div>` : ''}
           ${renderAttachmentList(i.attachments)}
           ${!issueOpen(i) && !poolDoc ? `<div class="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-violet-50 border border-violet-100">
@@ -11535,13 +11535,13 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                   <span class="w-7 h-7 rounded-lg ${m.color} text-white text-[10px] font-bold flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>
                   <div class="min-w-0 flex-1 p-2.5 rounded-xl ${l.type === 'status' ? 'bg-indigo-50/70 border border-indigo-100' : 'bg-slate-50'}">
                     <div class="flex items-start gap-1"><p class="flex-1 text-[11px] text-slate-500"><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>${logDelBtn('issues', i.id, l.id, 'openIssueModal')}</div>
-                    <p class="text-sm text-slate-800 whitespace-pre-line mt-0.5">${mentionText(l.text)}</p>
+                    <div class="text-sm text-slate-800 whitespace-pre-wrap mt-0.5 break-words">${richText(l.text)}</div>
                   </div>
                 </div>`; }).join('') : '<p class="text-xs text-slate-400">아직 기록이 없습니다.</p>'}
             </div>
           </div>
           <form onsubmit="addIssueLog(event, '${i.id}')" class="space-y-2 p-3 rounded-xl border border-slate-200">
-            <textarea name="text" rows="2" placeholder="처리 내용 기록 (예: 조명 각도 조정 → 과검 30% 감소) · @이름으로 팀원 부르기" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
+            <textarea data-rich name="text" rows="2" placeholder="처리 내용 기록 (예: 조명 각도 조정 → 과검 30% 감소) · @이름 · 캡처는 Ctrl+V" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
             <div class="flex flex-wrap items-center gap-2">
               <label class="text-xs text-slate-500">상태</label>
               <select name="status" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5">
@@ -11661,16 +11661,16 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">내용</label>
-            <textarea name="content" rows="3" placeholder="현상, 발생 조건, 고객 요청 사항 등" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.content)}</textarea>
+            <textarea data-rich name="content" rows="4" placeholder="현상, 발생 조건, 고객 요청 사항 등 · 캡처한 화면은 Ctrl+V 로 붙여넣기" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.content)}</textarea>
           </div>
           <div id="issue-cause-wrap" class="grid grid-cols-1 sm:grid-cols-2 gap-3 ${ISSUE_CLOSED.includes(v.status) || v.cause || v.action ? '' : 'hidden'}">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">원인 <span class="font-normal text-slate-400">(해결할 때)</span></label>
-              <textarea name="cause" rows="2" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.cause)}</textarea>
+              <textarea data-rich name="cause" rows="2" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.cause)}</textarea>
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">조치 <span class="font-normal text-slate-400">(해결할 때)</span></label>
-              <textarea name="action" rows="2" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.action)}</textarea>
+              <textarea data-rich name="action" rows="2" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.action)}</textarea>
             </div>
           </div>
           ${renderAttachmentEditorShell()}
@@ -14576,7 +14576,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           ${sec('alert-circle', '열린 이슈', d.open.length, d.open.length ? d.open.map(i => row(`openIssueModal('${i.id}')`, `${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}<span class="truncate text-slate-800">${escapeHtml(i.title)}</span>${dormantBadge(i)}`, `${escapeHtml(i.status)}<span class="hidden sm:inline"> · ${escapeHtml(issueAssignees(i))}</span>`)).join('') : empty('없음'))}
           ${sec('check-circle-2', '해결한 이슈 (최근)', d.solved.length, d.solved.length ? d.solved.slice(0, 5).map(i => `<div onclick="openIssueModal('${i.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-indigo-50 cursor-pointer text-xs space-y-0.5">
               <div class="flex items-center gap-2 min-w-0"><span class="truncate font-semibold text-slate-800">${escapeHtml(i.title)}</span><span class="ml-auto shrink-0 text-[11px] text-slate-500">${i.closedAt ? mdLabel(i.closedAt) + ' 해결' : ''}</span></div>
-              ${i.cause || i.action ? `<p class="text-[11px] text-slate-600 truncate">${i.cause ? `<b class="text-amber-700">원인</b> ${escapeHtml(i.cause)} ` : ''}${i.action ? `<b class="text-emerald-700">조치</b> ${escapeHtml(i.action)}` : ''}</p>` : ''}
+              ${i.cause || i.action ? `<p class="text-[11px] text-slate-600 truncate">${i.cause ? `<b class="text-amber-700">원인</b> ${richTextPreview(i.cause)} ` : ''}${i.action ? `<b class="text-emerald-700">조치</b> ${richTextPreview(i.action)}` : ''}</p>` : ''}
             </div>`).join('') : empty('없음'))}
           ${sec('book-open-check', '노하우 문서', d.docs.length, d.docs.length ? d.docs.map(k => row(`openPoolDetailModal('${k.id}')`, `<span class="truncate text-violet-800 font-semibold">${escapeHtml(k.title)}</span>`, k.updatedAt ? mdLabel(k.updatedAt) : '')).join('') : empty('없음 · 해결한 이슈를 열어 "노하우로 남기기"를 누르면 여기에 모입니다'))}
           ${sec('cpu', '이 사이트에 있는 장비 (Parts)', d.parts.length, d.parts.length ? d.parts.map(p => row(`openPartModal('${p.id}')`, `<span class="truncate text-slate-800">${escapeHtml(p.name)}</span><span class="text-slate-400 shrink-0">${escapeHtml(p.category)}</span>`, escapeHtml(p.status))).join('') : empty('없음'))}
@@ -14697,7 +14697,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (dz.length) { L.push('', `■ ${ISSUE_DORMANT_DAYS}일 넘게 기록 없는 이슈 ${dz.length}건`); dz.forEach(i => L.push(`- [${issueSiteName(i.siteId)}] ${i.title} · ${issueDormantDays(i)}일째 · ${issueAssignees(i)}`)); }
       const solved = state.issues.filter(i => !issueOpen(i) && i.closedAt >= addDays(mon, -7));
       L.push('', `■ 최근 2주 해결한 이슈 ${solved.length}건`);
-      solved.forEach(i => L.push(`- [${issueSiteName(i.siteId)}] ${i.title}${i.action ? ` → ${String(i.action).replace(/\n/g, ' ').slice(0, 60)}` : ''}`));
+      solved.forEach(i => L.push(`- [${issueSiteName(i.siteId)}] ${i.title}${i.action ? ` → ${String(i.action).replace(PHOTO_RE, '[사진]').replace(/\n/g, ' ').slice(0, 60)}` : ''}`));
       if (ov.phaseEvents.length) { L.push('', `■ 프로젝트 단계 일정 (오늘·다음 근무일)`); ov.phaseEvents.forEach(e => L.push(`- ${{ start: '오늘 시작', day: '오늘 하루', end: '오늘 끝', next: mdLabel(e.ph.start) + ' 시작' }[e.kind]} · ${phaseName(e.ph)} · ${e.p.title}`)); }
       if (ov.dueSoon.length) { L.push('', `■ 마감 임박 프로젝트`); ov.dueSoon.forEach(p => L.push(`- ${p.title} · ~${mdLabel(p.dueDate)} · ${p.progress || 0}%`)); }
       const nMon = addDays(mon, 7), nSun = addDays(mon, 13);
