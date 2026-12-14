@@ -322,6 +322,8 @@
     const ISSUE_SEVERITIES = ['긴급', '높음', '보통', '낮음'];
     const ISSUE_CATEGORIES = ['검사 성능(과검·미검)', '하드웨어(카메라·조명)', '소프트웨어', '통신·PLC', '고객 요청', '기타'];
     const ISSUE_SEVERITY_STYLE = { '긴급': 'bg-rose-600 text-white', '높음': 'bg-orange-100 text-orange-700', '보통': 'bg-indigo-50 text-indigo-700', '낮음': 'bg-slate-100 text-slate-500' };
+    const ISSUE_NEW_DAYS = 7;  // 팀 현황: 최근 7일(오늘 포함) 안에 등록된 이슈는 '새 이슈' (주말 끼어도 보이게)
+    const ISSUE_SOON_DAYS = 7; // 팀 현황: 목표일이 7일 이내인 이슈는 '목표일 임박'
     // Parts 관리
     const PART_CATEGORIES = ['카메라', '렌즈', '조명', '조명 컨트롤러', '프레임 그래버·보드', 'PC·노트북', '케이블·커넥터', '센서·엔코더', '지그·브래킷', '계측 장비', 'SW 라이선스·동글', '기타'];
     const PART_STATUSES = ['보관 중', '사내 사용 중', '현장 반출', '수리 중', '반납 완료', '폐기'];
@@ -2897,7 +2899,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261214-144532';
+    const APP_VERSION = '20261214-160822';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3665,6 +3667,15 @@
       const hotIssues = state.issues
         .filter(i => !ISSUE_CLOSED.includes(i.status) && (i.severity === '긴급' || (DATE_RE.test(i.dueDate) && i.dueDate < TODAY)))
         .sort((a, b) => (a.severity === '긴급' ? 0 : 1) - (b.severity === '긴급' ? 0 : 1) || (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+      // 함께 볼 이슈 (확인 건수 제외): 최근 3일 안에 등록 · 목표일 7일 이내 (긴급·기한 지난 것은 위에 이미 있음)
+      const hotIds = new Set(hotIssues.map(i => i.id));
+      const newSince = addDays(TODAY, -(ISSUE_NEW_DAYS - 1)), soonUntil = addDays(TODAY, ISSUE_SOON_DAYS);
+      const issueReg = i => String(i.createdAt || i.openedAt || '').slice(0, 10);
+      const watchIssues = state.issues
+        .filter(i => !ISSUE_CLOSED.includes(i.status) && !hotIds.has(i.id))
+        .map(i => ({ i, isNew: DATE_RE.test(issueReg(i)) && issueReg(i) >= newSince, soon: DATE_RE.test(i.dueDate) && i.dueDate >= TODAY && i.dueDate <= soonUntil }))
+        .filter(x => x.isNew || x.soon)
+        .sort((a, b) => (a.soon ? 0 : 1) - (b.soon ? 0 : 1) || (a.i.dueDate || '9999').localeCompare(b.i.dueDate || '9999') || issueReg(b.i).localeCompare(issueReg(a.i)));
       // 대여품 반납: 3일 이내·지난 것은 확인 건수에, 7일 이내는 목록에
       const rentDue = partsDueSoon();
       const rentUrgent = rentDue.filter(p => partDueDays(p) <= 3).length;
@@ -3672,7 +3683,7 @@
       const { events: phaseEvents, nextDay } = projectPhaseEvents();
       const phaseToday = phaseEvents.filter(e => e.kind !== 'next').length;
       const checkCount = dueSoon.length + phaseToday + blockers.length + hotIssues.length + rentUrgent + (dailyLate ? 1 : 0);
-      return { dueSoon, phaseEvents, phaseToday, nextDay, blockers, hotIssues, rentDue, dailyMissing, dailyDone, dailyWaiting, abroadDaily, dailyPrev, dailyPastDeadline, checkCount };
+      return { dueSoon, phaseEvents, phaseToday, nextDay, blockers, hotIssues, watchIssues, rentDue, dailyMissing, dailyDone, dailyWaiting, abroadDaily, dailyPrev, dailyPastDeadline, checkCount };
     }
 
     // =========================================================================
@@ -4134,6 +4145,14 @@
                   <p class="text-sm font-semibold text-slate-900 truncate mt-1">${escapeHtml(i.title)}</p>
                   <p class="text-xs text-slate-500 truncate">${escapeHtml(i.status)} · ${escapeHtml(issueAssignees(i))}${i.dueDate ? ` · ~${i.dueDate.slice(5).replace('-', '/')}` : ''}</p>
                 </div>`).join('') + (ov.hotIssues.length > 4 ? `<p class="text-[11px] text-slate-400">외 ${ov.hotIssues.length - 4}건</p>` : '') : '<p class="text-xs text-slate-400 py-2">긴급·기한 지난 이슈 없음</p>'}
+              ${ov.watchIssues.length ? `
+              <p class="text-xs font-bold text-sky-700 flex items-center gap-1.5 !mt-4"><i data-lucide="eye" class="w-3.5 h-3.5"></i>새 이슈 · 목표일 임박 <span class="text-slate-400 font-medium">${ISSUE_NEW_DAYS}일 내 등록 · ${ISSUE_SOON_DAYS}일 이내</span></p>
+              ${ov.watchIssues.slice(0, 4).map(({ i, isNew, soon }) => `
+                <div onclick="openIssueModal('${i.id}')" class="p-3 rounded-xl ${soon ? 'bg-sky-50 border border-sky-100 hover:border-sky-300' : 'bg-white border border-slate-200 hover:border-indigo-300'} cursor-pointer transition">
+                  <div class="flex items-center gap-1.5">${issueSiteChip(i.siteId)}${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}<span class="ml-auto flex gap-1">${isNew ? '<span class="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-indigo-600 text-white">새 이슈</span>' : ''}${soon ? `<span class="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-sky-600 text-white">${dDayLabel(daysUntil(i.dueDate))}</span>` : ''}</span></div>
+                  <p class="text-sm font-semibold text-slate-900 truncate mt-1">${escapeHtml(i.title)}</p>
+                  <p class="text-xs text-slate-500 truncate">${escapeHtml(i.status)} · ${escapeHtml(issueAssignees(i))}${i.dueDate ? ` · ~${i.dueDate.slice(5).replace('-', '/')}` : ''}</p>
+                </div>`).join('')}${ov.watchIssues.length > 4 ? `<p class="text-[11px] text-slate-400">외 ${ov.watchIssues.length - 4}건</p>` : ''}` : ''}
               ${(() => { const dz = dormantIssues(); return `<div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">${dz.length ? `<button type="button" onclick="${dz.length === 1 ? `openIssueModal('${dz[0].id}')` : `state.issueFilter = { status: '열린 이슈' }; setActiveTab('issues')`}" title="${escapeHtml(dz.map(i => i.title + ' · ' + issueDormantDays(i) + '일').join('\n'))}" class="font-semibold text-slate-500 hover:text-indigo-700 text-left">💤 ${ISSUE_DORMANT_DAYS}일 넘게 기록 없는 이슈 ${dz.length}건 →</button>` : ''}<button type="button" onclick="state.issueFilter = { status: '열린 이슈' }; setActiveTab('issues')" class="ml-auto font-semibold text-indigo-600 hover:text-indigo-800 shrink-0">이슈 트래킹 →</button></div>`; })()}
             </div>
             ${ov.blockers.length ? `
