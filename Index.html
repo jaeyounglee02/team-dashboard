@@ -2899,7 +2899,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261214-184626';
+    const APP_VERSION = '20261214-185610';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4077,6 +4077,18 @@
       const checkTotal = ov.checkCount + va.count;
       // 비어 있는 칸은 칸을 차지하지 않고 머리줄에 ✓로만 (생기면 칸이 다시 나타남, 블로커는 맨 오른쪽 3열). 일간보고는 아래 보고 현황 카드로
       const projCol = ov.dueSoon.length + ov.phaseEvents.length > 0; // 프로젝트 칸: 단계 일정 또는 마감 임박이 있을 때만
+      // 오늘 팀 날씨: 오늘 일보를 낸 사람들의 날씨 (관리자만 · 블로커 · 지원 요청 아래, 블로커가 없으면 따로 한 줄)
+      const teamWeatherHtml = (() => {
+        if (!isAdmin()) return '';
+        const seen = new Set();
+        const rows = state.dailyReports.filter(d => d.date === TODAY).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+          .filter(d => !seen.has(d.authorId) && seen.add(d.authorId)).map(d => ({ d, m: getMember(d.authorId), w: dailyWeather(d.condition) })).filter(x => x.m && x.m.id);
+        if (!rows.length) return '';
+        rows.sort((a, b) => DAILY_WEATHER.indexOf(b.w) - DAILY_WEATHER.indexOf(a.w) || compareMembers(a.m, b.m));
+        const counts = DAILY_WEATHER.map(w => [w, rows.filter(x => x.w === w).length]).filter(x => x[1]);
+        return `<div class="flex flex-wrap items-center gap-1.5 mb-1.5"><p class="text-xs font-bold text-sky-700 flex items-center gap-1.5 mr-0.5"><i data-lucide="cloud-sun" class="w-3.5 h-3.5"></i>오늘 팀 날씨</p>${counts.map(([w, n]) => `<span class="inline-flex items-center gap-0.5 px-1.5 py-px rounded-full border ${w.c} text-[11px] font-semibold"><span class="leading-none">${w.e}</span>${n}</span>`).join('')}</div>
+          <div class="flex flex-wrap gap-1">${rows.map(x => `<button type="button" onclick="${x.m.id === myMemberId() ? `openDailyModal('${x.d.id}')` : `state.dailyFilterDate = TODAY; state.dailyFilterMember = '전체'; setActiveTab('daily')`}" class="inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full border ${x.w.k === '폭풍' ? 'border-rose-300 bg-rose-50' : 'border-slate-200 bg-white hover:bg-slate-50'} text-xs"><span class="text-sm leading-none">${x.w.e}</span>${escapeHtml(x.m.name)}</button>`).join('')}</div>`;
+      })();
       const checkCols = { 1: '', 2: 'md:grid-cols-2', 3: 'md:grid-cols-3' }[1 + (projCol ? 1 : 0) + (ov.blockers.length ? 1 : 0)];
       const okChips = `<span class="ml-auto flex flex-wrap gap-1.5">${[!ov.dueSoon.length && '마감 임박 없음', !ov.blockers.length && '블로커 없음'].filter(Boolean).map(t => `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold whitespace-nowrap">✓ ${t}</span>`).join('')}${ov.dailyPastDeadline && ov.dailyMissing.length ? `<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[11px] font-semibold whitespace-nowrap">일간보고 미제출 ${ov.dailyMissing.length}명 · 보고 현황</span>` : ''}</span>`;
 
@@ -4159,8 +4171,10 @@
             <div class="p-4 space-y-2.5 min-w-0">
               <p class="text-xs font-bold text-amber-700 flex items-center gap-1.5"><i data-lucide="hand-helping" class="w-3.5 h-3.5"></i>블로커 · 지원 요청</p>
               ${blockerHtml}
+              ${teamWeatherHtml ? `<div class="!mt-4 pt-3 border-t border-dashed border-slate-200">${teamWeatherHtml}</div>` : ''}
             </div>` : ''}
           </div>
+          ${!ov.blockers.length && teamWeatherHtml ? `<div class="px-4 py-3 border-t border-slate-100">${teamWeatherHtml}</div>` : ''}
           ${ov.rentDue.length ? `
           <div class="px-4 py-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
             <p class="text-xs font-bold text-violet-700 flex items-center gap-1.5 shrink-0"><i data-lucide="package" class="w-3.5 h-3.5"></i>대여품 반납</p>
@@ -4231,19 +4245,6 @@
               </div>
               <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-2"><div class="h-full bg-indigo-600 rounded-full" style="width:${dailyBase ? Math.min(100, Math.round(ov.dailyDone.length / (dailyBase) * 100)) : 0}%"></div></div>
               ${missingHtml}
-              ${(() => {
-                // 오늘 팀 날씨: 오늘 일보를 낸 사람들의 날씨를 한 줄로 (사람 이름 옆 날씨 그림)
-                const seen = new Set();
-                const rows = state.dailyReports.filter(d => d.date === TODAY).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
-                  .filter(d => !seen.has(d.authorId) && seen.add(d.authorId)).map(d => ({ d, m: getMember(d.authorId), w: dailyWeather(d.condition) })).filter(x => x.m && x.m.id);
-                if (!rows.length) return '';
-                rows.sort((a, b) => DAILY_WEATHER.indexOf(b.w) - DAILY_WEATHER.indexOf(a.w) || compareMembers(a.m, b.m));
-                const counts = DAILY_WEATHER.map(w => [w, rows.filter(x => x.w === w).length]).filter(x => x[1]);
-                return `<div class="mt-2.5 pt-2.5 border-t border-dashed border-slate-200">
-                  <div class="flex flex-wrap items-center gap-1.5 text-[11px] mb-1.5"><span class="font-bold text-slate-700 mr-0.5">오늘 팀 날씨</span>${counts.map(([w, n]) => `<span title="${w.d}" class="inline-flex items-center gap-0.5 px-1.5 py-px rounded-full border ${w.c} font-semibold"><span class="leading-none">${w.e}</span>${n}</span>`).join('')}</div>
-                  <div class="flex flex-wrap gap-1">${rows.map(x => `<button type="button" onclick="${x.m.id === myMemberId() ? `openDailyModal('${x.d.id}')` : `state.dailyFilterDate = TODAY; state.dailyFilterMember = '전체'; setActiveTab('daily')`}" title="${x.w.k} · ${x.w.d}${x.m.id === myMemberId() ? ' · 누르면 내 일보 수정' : ' · 누르면 오늘 일간보고로'}" class="inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full border ${x.w.k === '폭풍' ? 'border-rose-300 bg-rose-50' : 'border-slate-200 bg-white hover:bg-slate-50'} text-xs"><span class="text-sm leading-none">${x.w.e}</span>${escapeHtml(x.m.name)}</button>`).join('')}</div>
-                </div>`;
-              })()}
             </div>
             <div class="!mt-5 pt-4 border-t border-slate-200">
               <div class="flex items-start gap-x-2 mb-1.5">
