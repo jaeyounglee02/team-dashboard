@@ -342,8 +342,8 @@
     const PART_STATUS_STYLE = { '보관 중': 'bg-slate-100 text-slate-600', '사내 사용 중': 'bg-sky-100 text-sky-700', '현장 반출': 'bg-indigo-100 text-indigo-700', '수리 중': 'bg-amber-100 text-amber-700', '반납 완료': 'bg-emerald-100 text-emerald-700', '폐기': 'bg-slate-200 text-slate-400' };
     const PART_DUE_WARN_DAYS = 7;   // 대여품 반납 기한이 이 날 수 안으로 들어오면 표시
     // 회의록
-    const MEETING_TYPES = ['주간 회의', '고객 회의', '내부 회의', '현장 회의', '기타'];
-    const MEETING_TYPE_STYLE = { '주간 회의': 'bg-indigo-100 text-indigo-700', '고객 회의': 'bg-rose-100 text-rose-700', '내부 회의': 'bg-sky-100 text-sky-700', '현장 회의': 'bg-amber-100 text-amber-700', '기타': 'bg-slate-100 text-slate-600' };
+    const MEETING_TYPES = ['주간 회의', '프로젝트 회의', '고객 회의', '내부 회의', '현장 회의', '기타'];
+    const MEETING_TYPE_STYLE = { '주간 회의': 'bg-indigo-100 text-indigo-700', '프로젝트 회의': 'bg-teal-100 text-teal-700', '고객 회의': 'bg-rose-100 text-rose-700', '내부 회의': 'bg-sky-100 text-sky-700', '현장 회의': 'bg-amber-100 text-amber-700', '기타': 'bg-slate-100 text-slate-600' };
     const ISSUE_STATUS_STYLE = { '접수': 'bg-slate-200 text-slate-700', '진행 중': 'bg-sky-100 text-sky-700', 'SW 적용 대기': 'bg-amber-100 text-amber-800', '고객 확인 대기': 'bg-violet-100 text-violet-700', '해결': 'bg-emerald-100 text-emerald-700', '종료': 'bg-slate-100 text-slate-400' };
     const NOTICE_STYLE = { '공지': 'bg-indigo-100 text-indigo-700', 'News': 'bg-emerald-100 text-emerald-700', '행사': 'bg-amber-100 text-amber-700', '교육': 'bg-sky-100 text-sky-700', '기타': 'bg-slate-100 text-slate-600' };
     const NOTICE_NEW_DAYS = 3;      // 올린 지 3일 이내면 NEW
@@ -1377,6 +1377,9 @@
         externalAttendees: str(t.externalAttendees).slice(0, 200), agenda: str(t.agenda), notes: str(t.notes), decisions: str(t.decisions),
         actions: (Array.isArray(t.actions) ? t.actions : []).filter(a => a && typeof a === 'object' && ID_RE.test(str(a.id))).slice(0, 100)
           .map(a => ({ id: str(a.id), text: str(a.text).slice(0, 300), assigneeId: idOr(a.assigneeId), dueDate: dateOr(a.dueDate), done: a.done === true, issueId: idOr(a.issueId) })),
+        // 결정 사항 줄마다 올린 공지·이슈 (줄 글자로 찾음)
+        decisionLinks: (Array.isArray(t.decisionLinks) ? t.decisionLinks : []).filter(x => x && typeof x === 'object' && str(x.t)).slice(0, 100)
+          .map(x => ({ t: str(x.t).slice(0, 300), noticeId: idOr(x.noticeId), issueId: idOr(x.issueId) })),
         attachments: attachList(t.attachments), authorId: idOr(t.authorId), createdAt: dateOr(t.createdAt), updatedAt: dateOr(t.updatedAt)
       }),
       tripSites: t => ({
@@ -2911,7 +2914,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261215-150336';
+    const APP_VERSION = '20261215-154721';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -7455,6 +7458,8 @@ ${view === 'month' ? `
         reads: prev && prev.reads ? { ...prev.reads } : {},
         scheduleId: prev ? prev.scheduleId || '' : ''
       };
+      const mlink = !prev && meetingNoticeLink ? meetingNoticeLink : null;
+      if (mlink) setTimeout(() => meetingMarkLines(mlink.mid, mlink.lines, 'noticeId', data.id), 0); // 저장이 됐을 때만 표시 (안에서 확인)
       const toSch = fd.get('toSchedule');
       if (!toSch) data.scheduleId = ''; // 체크를 풀면 연결만 끊음 (일정은 그대로)
       if (toSch !== 'on') return saveItem('notices', data, 'start', prev ? '글을 수정했습니다.' : '공지를 올렸습니다.');
@@ -7497,6 +7502,7 @@ ${view === 'month' ? `
 
     function openModal(title, bodyHtml) {
       pendingConfirm = null;
+      meetingNoticeLink = null;
       modalDirty = false;
       document.getElementById('modal-hint').classList.add('hidden');
       document.getElementById('modal-title').textContent = title;
@@ -8406,6 +8412,135 @@ ${view === 'month' ? `
       return (open ? `<span class="px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-600 font-semibold" title="열린 이슈">⚠ 이슈 ${open}</span>` : '')
         + (logs ? `<span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500" title="진행 기록">📝 ${logs}</span>` : '');
     }
+    // --- 프로젝트 타임라인: 이슈가 언제 생겨 어떤 상태를 거쳐 해결됐는지 + 날짜별로 누가 무엇을 했는지 ---
+    let pjTl = { pid: '', tab: 'ov', vision: '', member: '', all: false };
+    const TL_BAR = { '접수': 'bg-slate-300', '진행 중': 'bg-sky-300', 'SW 적용 대기': 'bg-amber-300', '고객 확인 대기': 'bg-violet-300', '해결': 'bg-emerald-300', '종료': 'bg-slate-200' };
+    function pjTab(pid, tab) {
+      pjTl.tab = tab;
+      const ov = document.getElementById('pj-ov'), tl = document.getElementById('pj-tl');
+      if (!ov || !tl) return;
+      ov.classList.toggle('hidden', tab !== 'ov');
+      tl.classList.toggle('hidden', tab !== 'tl');
+      document.querySelectorAll('[data-pj-tab]').forEach(b => { const on = b.dataset.pjTab === tab; b.classList.toggle('bg-white', on); b.classList.toggle('shadow-sm', on); b.classList.toggle('text-indigo-700', on); b.classList.toggle('text-slate-500', !on); });
+      if (tab === 'tl') { tl.innerHTML = renderProjectTimeline(getProject(pid)); }
+    }
+    function pjTlSet(pid, key, val) { pjTl[key] = val; pjTab(pid, 'tl'); }
+    function logDay(iso) { const d = new Date(iso); return isNaN(d) ? '' : ymd(d); }
+    // 이슈의 상태 구간: [{ from: 날짜, status }] (등록 → 상태 변경 기록 순서대로)
+    function issueStatusSpans(i) {
+      const first = (i.logs || []).find(l => /^이슈 등록 \((.+)\)$/.test(l.text || ''));
+      const spans = [{ from: i.openedAt || i.createdAt || TODAY, status: first ? first.text.match(/^이슈 등록 \((.+)\)$/)[1] : '접수' }];
+      (i.logs || []).forEach(l => {
+        const m = l.type === 'status' && String(l.text || '').match(/^상태 변경: .+ → (.+)$/);
+        if (!m) return;
+        const d = logDay(l.at);
+        if (d < spans[spans.length - 1].from) return;
+        if (d === spans[spans.length - 1].from) spans[spans.length - 1].status = m[1];
+        else spans.push({ from: d, status: m[1] });
+      });
+      return spans;
+    }
+    function renderProjectTimeline(p) {
+      if (!p) return '';
+      const allIssues = projectIssues(p.id);
+      const kinds = [...new Set(allIssues.map(i => i.vision).filter(Boolean))];
+      if (pjTl.vision && !kinds.includes(pjTl.vision)) pjTl.vision = '';
+      const issues = allIssues.filter(i => !pjTl.vision || i.vision === pjTl.vision);
+      const ups = [...(p.swUpdates || [])].sort((a, b) => a.date.localeCompare(b.date));
+      const end = TODAY;
+      const dates = [...issues.map(i => i.openedAt || i.createdAt), ...ups.map(u => u.date), ...(p.logs || []).map(l => logDay(l.at))].filter(d => DATE_RE.test(d || '') && d <= end);
+      const start = dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : end;
+      const span = daysBetween(start, end);
+      const pos = d => Math.max(0, Math.min(100, (daysBetween(start, d < start ? start : d) - 1) / span * 100));
+      const md = d => d.slice(5).replace('-', '/');
+      const latest = [...ups].sort((a, b) => b.date.localeCompare(a.date))[0];
+      // 요약
+      const tile = (cls, label, val) => `<div class="p-2.5 rounded-xl ${cls} text-center"><p class="text-[11px] opacity-80">${label}</p><p class="text-sm font-bold">${val}</p></div>`;
+      const summary = `<div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        ${tile('bg-slate-50 text-slate-700', '기간', `${md(start)} ~ ${md(end)}`)}
+        ${tile('bg-rose-50 text-rose-700', '생긴 이슈', issues.length + '건')}
+        ${tile('bg-emerald-50 text-emerald-700', '해결', issues.filter(i => !issueOpen(i)).length + '건')}
+        ${tile('bg-amber-50 text-amber-800', 'SW 적용 대기', issues.filter(i => i.status === 'SW 적용 대기').length + '건')}
+        <div class="col-span-2 sm:col-span-1">${tile('bg-indigo-50 text-indigo-700', 'SW 업데이트', ups.length ? `${ups.length}회${latest && latest.version ? ' · 현재 ' + escapeHtml(swVer(latest.version)) : ''}` : '없음')}</div>
+      </div>`;
+      // 거르기 (비전 종류 · 사람)
+      const people = [...new Set([...allIssues.flatMap(i => (i.logs || []).map(l => l.authorId)), ...(p.logs || []).map(l => l.authorId), ...ups.map(u => u.authorId)].filter(Boolean))];
+      const chip = (v, label) => `<button type="button" data-v="${escapeHtml(v)}" onclick="pjTlSet('${p.id}', 'vision', this.dataset.v)" class="px-2 py-1 rounded-lg font-semibold ${pjTl.vision === v ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${escapeHtml(label)}</button>`;
+      const filters = `<div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+        ${kinds.length ? chip('', '전체') + kinds.map(k => chip(k, k)).join('') + '<span class="mx-1 text-slate-300">|</span>' : ''}
+        <select onchange="pjTlSet('${p.id}', 'member', this.value)" class="border border-slate-200 rounded-lg px-2 py-1 bg-white"><option value="">사람: 전체</option>${people.map(id => `<option value="${id}" ${pjTl.member === id ? 'selected' : ''}>${escapeHtml(getMember(id).name)}</option>`).join('')}</select>
+      </div>`;
+      // ① 이슈 흐름 막대
+      const ticks = [...new Set([0, 0.2, 0.4, 0.6, 0.8].map(f => addDays(start, Math.round((span - 1) * f))))];
+      const bar = i => {
+        const sp = issueStatusSpans(i), closed = !issueOpen(i);
+        const stop = closed && i.closedAt ? i.closedAt : end;
+        const segs = sp.map((s, k) => {
+          const to = k + 1 < sp.length ? sp[k + 1].from : addDays(stop, 1);
+          const l = pos(s.from), w = Math.max(0.6, pos(to) - l);
+          return ISSUE_CLOSED.includes(s.status) ? '' : `<div class="absolute h-4 ${TL_BAR[s.status] || 'bg-slate-300'}" style="left:${l}%;width:${w}%" title="${escapeHtml(s.status)} ${md(s.from)}~"></div>`;
+        }).join('');
+        const done = closed ? `<span class="absolute text-[10px] font-bold text-emerald-700 whitespace-nowrap" style="left:calc(${pos(addDays(stop, 1))}% + 4px)">✓ ${md(stop)}</span>` : '';
+        return `<div onclick="openIssueModal('${i.id}')" class="flex items-center cursor-pointer hover:bg-slate-50 rounded"><span class="w-40 sm:w-48 shrink-0 truncate pr-2 text-[11px] ${closed ? 'text-slate-400' : 'text-slate-700'}">${escapeHtml(i.title)}</span><div class="flex-1 relative h-4 rounded overflow-visible">${segs}${done}</div></div>`;
+      };
+      const grid = `<div class="absolute inset-y-0 left-40 sm:left-48 right-0 pointer-events-none">${ups.map(u => `<div class="absolute inset-y-0 border-l-2 border-dashed border-indigo-400" style="left:${pos(u.date)}%"><span class="absolute -top-4 ${pos(u.date) > 85 ? 'right-1' : 'left-1'} text-[10px] font-bold text-indigo-600 whitespace-nowrap">${escapeHtml(swVer(u.version) || 'SW')}</span></div>`).join('')}</div>`;
+      const bars = issues.length ? `<div class="overflow-x-auto"><div class="min-w-[640px]">
+          <div class="relative h-4 ml-40 sm:ml-48 text-[10px] text-slate-400">${ticks.map(d => `<span class="absolute" style="left:${pos(d)}%">${md(d)}</span>`).join('')}<span class="absolute right-0">${md(end)}</span></div>
+          <div class="relative mt-4 space-y-1">${grid}
+            ${visionGroups(issues).map(g => `${g.label ? `<p class="text-[11px] font-bold text-slate-700 pt-1">${escapeHtml(g.label)}</p>` : ''}${g.items.sort((a, b) => String(a.openedAt).localeCompare(String(b.openedAt))).map(bar).join('')}`).join('')}
+          </div>
+          <div class="flex flex-wrap gap-3 mt-2 ml-40 sm:ml-48 text-[10px] text-slate-500">${ISSUE_STATUSES.filter(s => !ISSUE_CLOSED.includes(s)).map(s => `<span class="flex items-center gap-1"><i class="w-3 h-2 rounded ${TL_BAR[s]}"></i>${s}</span>`).join('')}<span class="text-emerald-700 font-bold">✓ 해결</span>${ups.length ? '<span class="flex items-center gap-1"><i class="w-3 border-t-2 border-dashed border-indigo-400"></i>SW 업데이트</span>' : ''}<span>· 막대를 누르면 이슈 창</span></div>
+        </div></div>` : '<p class="text-xs text-slate-400">연결된 이슈가 없습니다.</p>';
+      // ② 날짜별 활동: 이슈 기록 + 프로젝트 진행 기록 + SW 업데이트. 같은 사람이 같은 분에 같은 일을 여러 이슈에 하면 한 줄로
+      const ev = [];
+      issues.forEach(i => (i.logs || []).forEach(l => {
+        const t = String(l.text || '');
+        if (t.startsWith('🔧 SW')) return; // SW 업데이트는 아래에서 한 번만
+        let kind = l.type === 'status' ? 'status' : 'note', key = t;
+        if (/^이슈 등록/.test(t)) { kind = 'new'; key = 'new'; }
+        else if (kind === 'status') { const m = t.match(/→ (.+)$/); if (m && ISSUE_CLOSED.includes(m[1])) kind = 'done'; }
+        ev.push({ at: l.at, authorId: l.authorId, kind, key, text: t, issue: i });
+      }));
+      if (!pjTl.vision) (p.logs || []).forEach(l => ev.push({ at: l.at, authorId: l.authorId, kind: 'project', key: l.id, text: l.text }));
+      ups.forEach(u => ev.push({ at: u.at || u.date + 'T12:00:00', authorId: u.authorId, kind: 'sw', key: u.id, u }));
+      const shown = ev.filter(e => !pjTl.member || e.authorId === pjTl.member).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      const groups = [], byKey = {};
+      shown.forEach(e => {
+        const k = e.issue ? [e.authorId, String(e.at).slice(0, 16), e.kind, e.key].join('|') : '';
+        if (k && byKey[k]) return byKey[k].items.push(e.issue);
+        const g = { ...e, items: e.issue ? [e.issue] : [] };
+        if (k) byKey[k] = g;
+        groups.push(g);
+      });
+      const dot = { new: 'bg-rose-500', status: 'bg-amber-400', done: 'bg-emerald-500', note: 'bg-slate-400', project: 'bg-teal-500', sw: 'bg-indigo-500' };
+      const tm = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+      const issueLinks = list => list.map(i => `<button type="button" onclick="openIssueModal('${i.id}')" class="hover:text-indigo-600 hover:underline">${escapeHtml(i.title)}</button>`).join(' · ');
+      const line = g => {
+        const who = `<b>${escapeHtml(getMember(g.authorId).name)}</b>`, n = g.items.length, vk = [...new Set(g.items.map(i => i.vision).filter(Boolean))];
+        const what = n > 1 ? `${vk.length === 1 ? escapeHtml(vk[0]) + ' ' : '이슈 '}${n}건` : '';
+        let body = '', sub = '';
+        if (g.kind === 'sw') { const u = g.u; body = `🔧 <b>SW ${escapeHtml(swVer(u.version) || '업데이트')} 적용</b> <span class="text-slate-500">(${escapeHtml(u.mode || '')})</span>${u.text ? ' — ' + escapeHtml(u.text) : ''}`; const iss = (u.issueIds || []).map(x => state.issues.find(i => i.id === x)).filter(Boolean); if (iss.length) sub = '반영: ' + issueLinks(iss); }
+        else if (g.kind === 'project') { body = `📋 진행 기록 — ${richText(g.text)}`; }
+        else if (g.kind === 'new') { body = `🐞 이슈 ${n > 1 ? what + ' ' : ''}등록${n === 1 && g.items[0].vision ? ' · ' + issueVisionChip(g.items[0]) : ''}`; sub = issueLinks(g.items); }
+        else if (g.kind === 'note') { body = `💬 ${n > 1 ? what + ' — ' : ''}${richText(g.text)}`; sub = issueLinks(g.items); }
+        else { const m = g.text.match(/^상태 변경: (.+) → (.+)$/); body = `${g.kind === 'done' ? '✅ ' : ''}${n > 1 ? what + ' ' : ''}${m ? `${issueBadge(ISSUE_STATUS_STYLE, m[1])} → ${issueBadge(ISSUE_STATUS_STYLE, m[2])}` : escapeHtml(g.text)}${g.kind === 'done' && n === 1 ? ` <span class="text-xs text-slate-500">(${daysBetween(g.items[0].openedAt || logDay(g.at), logDay(g.at))}일 걸림)</span>` : ''}`; sub = issueLinks(g.items); }
+        return `<div class="relative"><span class="absolute -left-[23px] top-1 w-3 h-3 rounded-full ${dot[g.kind]} ring-4 ring-white"></span>
+          <p class="text-sm text-slate-800 break-words"><span class="text-[11px] text-slate-400 mr-1">${tm(g.at)}</span>${who} ${body}</p>${sub ? `<p class="text-xs text-slate-500 mt-0.5">${sub}</p>` : ''}</div>`;
+      };
+      const days = [];
+      groups.forEach(g => { const d = logDay(g.at); if (!days.length || days[days.length - 1].d !== d) days.push({ d, list: [] }); days[days.length - 1].list.push(g); });
+      const showDays = pjTl.all ? days : days.slice(0, 7);
+      const wd = d => '일월화수목금토'[parseYmd(d).getDay()];
+      const acts = days.length ? `<div class="space-y-4">${showDays.map(x => `<div>
+          <p class="text-xs font-extrabold ${x.d === TODAY ? 'text-indigo-700' : 'text-slate-700'} py-1">${md(x.d)} (${wd(x.d)})${x.d === TODAY ? ' · 오늘' : ''}</p>
+          <div class="border-l-2 border-slate-200 ml-1.5 pl-4 space-y-2.5">${x.list.map(line).join('')}</div></div>`).join('')}
+          ${days.length > showDays.length ? `<button type="button" onclick="pjTlSet('${p.id}', 'all', true)" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 pl-6">더 보기 (${md(days[days.length - 1].d)} ~ ${md(days[showDays.length].d)}) ▾</button>` : ''}
+        </div>` : '<p class="text-xs text-slate-400">아직 기록이 없습니다.</p>';
+      return `<div class="space-y-4">${summary}${filters}
+        <div><p class="text-xs font-bold text-slate-600 mb-2">① 이슈 흐름 — 생긴 날부터 해결된 날(또는 오늘)까지</p>${bars}</div>
+        <div><p class="text-xs font-bold text-slate-600 mb-2">② 날짜별 활동 — 최근부터 (누가 · 무엇을)</p>${acts}</div>
+      </div>`;
+    }
     function openProjectDetail(id) {
       const p = getProject(id);
       if (!p) return;
@@ -8415,8 +8550,14 @@ ${view === 'month' ? `
       const issueRow = i => `<div onclick="openIssueModal('${i.id}')" class="flex items-center gap-2 text-xs p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-slate-100">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}<span class="truncate text-slate-800 font-medium">${escapeHtml(i.title)}</span><span class="ml-auto shrink-0 flex items-center gap-1.5">${issueSwVersion(i) ? `<span class="text-slate-400" title="반영된 SW">${escapeHtml(issueSwVersion(i))}</span>` : ''}${i.dueDate ? `<span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : 'text-slate-400'}">~${i.dueDate.slice(5).replace('-', '/')}</span>` : ''}${issueBadge(ISSUE_STATUS_STYLE, i.status)}</span></div>`;
       const logs = [...(p.logs || [])].reverse();
       const sec = (icon, title, extra = '') => `<div class="flex items-center justify-between gap-2 mb-2"><p class="text-xs font-bold text-slate-600 flex items-center gap-1.5"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${title}</p>${extra}</div>`;
+      if (pjTl.pid !== id) pjTl = { pid: id, tab: 'ov', vision: '', member: '', all: false };
       openModal('프로젝트', `
-        <div class="space-y-5">
+        <div class="inline-flex p-0.5 rounded-lg bg-slate-100 text-xs font-semibold mb-4">
+          <button type="button" data-pj-tab="ov" onclick="pjTab('${p.id}', 'ov')" class="px-3 py-1.5 rounded-md">개요</button>
+          <button type="button" data-pj-tab="tl" onclick="pjTab('${p.id}', 'tl')" class="px-3 py-1.5 rounded-md">타임라인</button>
+        </div>
+        <div id="pj-tl" class="hidden"></div>
+        <div id="pj-ov" class="space-y-5">
           <div class="space-y-2">
             <div class="flex flex-wrap items-center gap-1.5">${renderStatusBadge(p.status)}${renderPriorityBadge(p.priority)}${outsourceBadge(p)}<span class="text-xs text-slate-500">${escapeHtml(p.category)}</span></div>
             <h3 class="text-lg font-bold text-slate-900 leading-snug">${escapeHtml(p.title)}</h3>
@@ -8472,6 +8613,7 @@ ${view === 'month' ? `
           </div>
         </div>`);
       document.getElementById('modal-box').classList.replace('max-w-xl', 'max-w-4xl');
+      pjTab(id, pjTl.tab);
     }
     function addProjectLog(e, id) {
       e.preventDefault();
@@ -13483,8 +13625,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           ${section('회의 내용', m.notes ? `<p class="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">${richText(m.notes)}</p>` : '')}
           ${decisions.length ? `
           <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-100">
-            <div class="flex items-center justify-between mb-1.5"><p class="text-xs font-bold text-emerald-800">결정 사항 ${decisions.length}건</p><button type="button" onclick="meetingToNotice('${m.id}')" class="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900">공지로 올리기 →</button></div>
-            <ul class="list-disc pl-5 text-sm text-slate-800 space-y-0.5">${decisions.map(d => `<li>${richText(d)}</li>`).join('')}</ul>
+            <div class="flex items-center justify-between mb-1.5"><p class="text-xs font-bold text-emerald-800">결정 사항 ${decisions.length}건</p><button type="button" onclick="meetingToNotice('${m.id}')" class="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900">전체 공지로 올리기 →</button></div>
+            <ul class="list-disc pl-5 text-sm text-slate-800 space-y-1">${decisions.map((d, k) => meetingDecisionLine(m, d, k)).join('')}</ul>
           </div>` : ''}
           ${m.actions.length ? `
           <div class="p-3 rounded-xl border border-slate-200">
@@ -13551,16 +13693,67 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       openMeetingModal(mid);
       showToast('이슈 트래킹에 등록했습니다.', 'success');
     }
-    function meetingToNotice(mid) {
+    var meetingNoticeLink = null; // 회의록 결정 사항에서 연 공지 작성 창 { mid, lines }
+    function meetingDecisionLink(m, d) { return (m.decisionLinks || []).find(x => x.t === d.slice(0, 300)) || {}; }
+    function meetingDecisionLine(m, d, k) {
+      const lk = meetingDecisionLink(m, d);
+      const notice = lk.noticeId && state.notices.find(x => x.id === lk.noticeId), issue = lk.issueId && state.issues.find(x => x.id === lk.issueId);
+      const tag = (cls, label, on) => `<button type="button" onclick="${on}" class="ml-1 px-1.5 py-px rounded text-[10px] font-semibold align-middle ${cls}">${label}</button>`;
+      return `<li class="group">${richText(d)}`
+        + (notice ? tag('bg-amber-100 text-amber-800 hover:bg-amber-200', '📢 공지됨', `openNoticeModal('${notice.id}')`) : '')
+        + (issue ? tag('bg-indigo-100 text-indigo-700 hover:bg-indigo-200', '🐞 이슈 · ' + escapeHtml(issue.status), `openIssueModal('${issue.id}')`) : '')
+        + (notice && issue ? '' : `<span class="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">`
+          + (notice ? '' : tag('bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-100', '공지로', `meetingToNotice('${m.id}', ${k})`))
+          + (issue ? '' : tag('bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50', '이슈로', `meetingDecisionToIssue('${m.id}', ${k})`))
+          + '</span>')
+        + '</li>';
+    }
+    // 결정 줄에 공지/이슈 표시 (그 공지·이슈가 실제로 저장됐을 때만)
+    function meetingMarkLines(mid, lines, key, id) {
+      const m = state.meetings.find(x => x.id === mid);
+      const saved = key === 'noticeId' ? state.notices.some(x => x.id === id) : state.issues.some(x => x.id === id);
+      if (!m || !saved) return false;
+      const next = clone(m);
+      next.decisionLinks = [...(next.decisionLinks || [])];
+      lines.forEach(d => {
+        const t = d.slice(0, 300);
+        let lk = next.decisionLinks.find(x => x.t === t);
+        if (!lk) { lk = { t, noticeId: '', issueId: '' }; next.decisionLinks.push(lk); }
+        lk[key] = id;
+      });
+      next.updatedAt = TODAY;
+      return commit([{ op: 'upsert', collection: 'meetings', item: next, base: clone(m), position: 'start' }]);
+    }
+    function meetingToNotice(mid, idx) {
       const m = state.meetings.find(x => x.id === mid);
       if (!m) return;
-      const decisions = m.decisions.split('\n').map(x => x.trim()).filter(Boolean);
+      const all = m.decisions.split('\n').map(x => x.trim()).filter(Boolean);
+      const decisions = idx == null ? all : [all[idx]].filter(Boolean);
+      if (!decisions.length) return;
       openNoticeEditModal();
       const form = [...document.querySelectorAll('form')].find(f => (f.getAttribute('onsubmit') || '').includes('saveNotice'));
       if (!form) return;
-      if (form.title) form.title.value = `[${m.type}] ${m.title} 결정 사항`;
-      if (form.content) form.content.value = `${m.date} ${m.type} 결정 사항\n\n${decisions.map(d => '• ' + d).join('\n')}`;
+      meetingNoticeLink = { mid, lines: decisions };
+      if (form.title) form.title.value = idx == null ? `[${m.type}] ${m.title} 결정 사항` : `[${m.type} 결정] ${plainText(decisions[0]).slice(0, 80)}`;
+      if (form.content) form.content.value = `${m.date} ${m.type} "${m.title}" 결정 사항\n\n${decisions.map(d => '• ' + d).join('\n')}`;
       showToast('공지 작성 창에 결정 사항을 넣었습니다. 확인하고 저장하세요.', 'info');
+    }
+    function meetingDecisionToIssue(mid, idx) {
+      const m = state.meetings.find(x => x.id === mid);
+      const d = m && m.decisions.split('\n').map(x => x.trim()).filter(Boolean)[idx];
+      if (!d) return;
+      if (!myMemberId()) return showToast('팀원으로 로그인해야 이슈를 등록할 수 있습니다.', 'error');
+      const issue = ITEM_SANITIZERS.issues({
+        id: uid('i'), title: plainText(d).slice(0, 150), content: `회의록 "${m.title}" (${m.date})의 결정 사항에서 등록`, siteId: m.siteId,
+        category: m.type === '고객 회의' ? '고객 요청' : '기타', severity: '보통', status: '접수', assigneeIds: [myMemberId()],
+        openedAt: TODAY, authorId: myMemberId(), createdAt: TODAY, updatedAt: TODAY,
+        logs: [{ id: uid('l'), at: nowIso(), authorId: myMemberId(), type: 'status', text: '이슈 등록 (접수)' }]
+      });
+      if (!commit([{ op: 'upsert', collection: 'issues', item: issue, position: 'start' }])) return;
+      meetingMarkLines(mid, [d], 'issueId', issue.id);
+      renderAll();
+      openMeetingModal(mid);
+      showToast('이슈 트래킹에 등록했습니다. 담당자·기한은 이슈에서 정해 주세요.', 'success');
     }
     function meetingText(m) {
       const decisions = m.decisions.split('\n').map(x => x.trim()).filter(Boolean);
@@ -13653,11 +13846,11 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <textarea data-rich name="notes" rows="5" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.notes)}</textarea>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">결정 사항 <span class="font-normal text-slate-400">(한 줄에 하나씩)</span></label>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">결정 사항 <span class="font-normal text-slate-400">(회의에서 확정된 것 · 한 줄에 하나씩 · 저장 뒤 줄마다 공지나 이슈로 올릴 수 있음)</span></label>
             <textarea data-rich name="decisions" rows="3" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.decisions)}</textarea>
           </div>
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
-            <div class="flex items-center justify-between"><p class="text-xs font-semibold text-slate-600">할 일</p><button type="button" onclick="addMeetingActionRow()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">+ 할 일 추가</button></div>
+            <div class="flex items-center justify-between"><p class="text-xs font-semibold text-slate-600">할 일 <span class="font-normal text-slate-400">(담당자가 처리할 일 · 저장 뒤 이슈로 만들 수 있음)</span></p><button type="button" onclick="addMeetingActionRow()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">+ 할 일 추가</button></div>
             <div id="meeting-actions" class="space-y-1.5">${renderMeetingActionRows()}</div>
           </div>
           ${renderAttachmentEditorShell()}

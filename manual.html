@@ -440,6 +440,7 @@
         <p>현장·고객 문제를 접수부터 종료까지 기록합니다. <b>누구나 등록</b>할 수 있습니다.</p>
         <ul>
           <li><b>사이트 고르기</b>: 목록이 <b>사내 / 국내 / 해외</b>로 묶여 나옵니다. 원하는 사이트가 없으면 맨 아래 <span class="btn">+ 새 사이트 추가…</span>에서 이름과 국내/해외(해외면 국가)를 넣고 <span class="btn">추가</span>를 누르면 바로 만들어지고 골라집니다. 팀원 누구나 추가할 수 있고, 이름·색·순서·시간대 수정과 삭제는 관리자가 출장 관리의 사이트 관리에서 합니다. 이름이 같은 사이트가 이미 있으면 새로 만들지 않고 그것을 고릅니다. (프로젝트의 현장 사이트에서도 같습니다.)</li>
+<li><b>프로젝트 타임라인</b>: 프로젝트 창 위쪽 <span class="btn">타임라인</span> 탭을 누르면 한눈에 볼 수 있습니다. 맨 위 요약(기간, 생긴 이슈, 해결, SW 적용 대기, SW 업데이트), ① 이슈 흐름 막대(이슈가 생긴 날부터 해결된 날 또는 오늘까지, 상태가 바뀐 때마다 색이 바뀌고, SW 업데이트한 날은 세로 점선), ② 날짜별 활동(누가 언제 이슈 등록·상태 변경·처리 기록·SW 업데이트·프로젝트 진행 기록을 했는지)이 나옵니다. 비전 종류와 사람으로 거를 수 있고, 같은 사람이 같은 때 여러 이슈에 같은 일을 하면 한 줄로 묶여 보입니다. 막대나 이슈 이름을 누르면 그 이슈 창이 열립니다.</li>
 <li>등록할 때: 제목, 사이트, 장비/호기, 분류(<span class="tag">검사 성능(과검·미검)</span><span class="tag">하드웨어(카메라·조명)</span><span class="tag">소프트웨어</span><span class="tag">통신·PLC</span><span class="tag">고객 요청</span><span class="tag">기타</span>), 심각도(<span class="tag">긴급</span><span class="tag">높음</span><span class="tag">보통</span><span class="tag">낮음</span>), 상태, 발생일, 목표일, 관련 프로젝트, 담당자, 내용.</li>
           <li>진행 상태: <span class="tag">접수</span> → <span class="tag">진행 중</span> → <span class="tag">SW 적용 대기</span> → <span class="tag">고객 확인 대기</span> → <span class="tag">해결</span> → <span class="tag">종료</span> (<b>SW 적용 대기</b>: SW는 고쳤지만 아직 현장에 안 들어간 이슈)</li>
           <li>이슈를 열어 <b>처리 기록</b>을 계속 덧붙입니다(기록할 때 상태도 함께 바꿀 수 있음). 현상 캡처는 기록 칸에 <code>Ctrl+V</code>하거나 <span class="btn">🖼 사진</span>으로 넣습니다(이슈 수정 창의 내용·원인·조치 칸도 같음). 여러 사람이 동시에 적어도 기록이 합쳐집니다.</li>
@@ -511,7 +512,9 @@
 
         <h3 id="meetings">회의록</h3>
         <ul>
-          <li><span class="btn">+ 회의록 작성</span>으로 날짜, 종류(<span class="tag">주간 회의</span><span class="tag">고객 회의</span><span class="tag">내부 회의</span><span class="tag">현장 회의</span><span class="tag">기타</span>), 참석자, 내용, 결정 사항, 할 일을 적습니다.</li>
+          <li><span class="btn">+ 회의록 작성</span>으로 날짜, 종류(<span class="tag">주간 회의</span><span class="tag">프로젝트 회의</span><span class="tag">고객 회의</span><span class="tag">내부 회의</span><span class="tag">현장 회의</span><span class="tag">기타</span>), 참석자, 내용, 결정 사항, 할 일을 적습니다.</li>
+          <li><b>결정 사항과 할 일의 차이</b>: 결정 사항은 회의에서 <b>확정된 것</b>(팀에 알릴 내용), 할 일은 <b>담당자가 처리할 일</b>입니다. 회의 내용 칸에 "결정"이라고 써도 결정 사항으로 옮겨지지 않으니 결정 사항 칸에 한 줄에 하나씩 적어 주세요.</li>
+          <li>회의록 창의 결정 사항 줄에 마우스를 올리면(폰은 항상) <span class="btn">공지로</span> <span class="btn">이슈로</span> 버튼이 나와 <b>그 줄 하나만</b> 공지나 이슈로 올릴 수 있습니다. 올린 줄에는 <span class="tag">📢 공지됨</span> <span class="tag">🐞 이슈 · 상태</span>가 붙고 누르면 그 공지·이슈가 열립니다. 결정 사항 전체를 한 공지로 올리려면 <span class="btn">전체 공지로 올리기</span>를 누릅니다. 할 일은 줄마다 <span class="btn">이슈로</span>를 누르면 담당자·기한과 함께 이슈가 됩니다.</li>
           <li>외부 참석자가 있으면 참석자 아래 <span class="btn">+ 외부 참석자</span>를 눌러 적습니다.</li>
           <li>목록은 회의마다 두 줄입니다: 날짜·종류·제목, 그 아래 <b>결정 N건 · 할 일 n/m</b>(남은 할 일은 주황). 누르면 회의록 창이 열립니다. 목록 위 검색창과 회의 종류로 거를 수 있습니다.</li>
           <li>위쪽 <span class="btn">내 할 일</span>을 누르면 내가 맡은 할 일이 남은 회의만, <span class="btn">할 일 남은 회의</span>는 할 일이 남은 회의만 보입니다(다시 누르면 전체).</li>
