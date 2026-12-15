@@ -2914,7 +2914,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261215-154721';
+    const APP_VERSION = '20261215-163811';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4003,6 +4003,8 @@
         .filter(s => scheduleOn(s, TODAY) && s.auto !== 'absence') // 부재는 출장·외근/팀원 상태 카드에서 보여 줌
         .filter(s => !shownInAwayStrip(s)) // 아래 '자리 비움'에 이미 나오는 출장·외근·휴가는 빼서 중복 없앰
         .sort((a, b) => schTimeKey(a.time).localeCompare(schTimeKey(b.time)));
+      // 오늘 일정 시간 칸: 시작~끝이 있으면 넓게 (한 줄로 · 제목 줄 맞춤)
+      const todayTimeW = todaySchedules.some(s => String(s.time || '').includes('-')) ? 'w-[5.75rem]' : 'w-12';
       // 다가오는 일정: 내일부터 이번 주(일요일) / 이번 달 말일 / 올해 말까지 (고를 수 있음)
       const upRange = UPCOMING_RANGES[state.upcomingRange] ? state.upcomingRange : 'month';
       const monthEnd = UPCOMING_RANGES[upRange].end();
@@ -4216,7 +4218,7 @@
             <div class="space-y-1.5">
               ${todaySchedules.length ? todaySchedules.map(s => `
                 <div onclick="openScheduleModal('${s.id}')" title="${escapeHtml(s.description || '')}" class="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-indigo-50/60 border border-indigo-100 hover:border-indigo-300 cursor-pointer transition min-w-0">
-                  <span class="text-xs font-bold text-indigo-700 w-12 shrink-0">${escapeHtml(s.time) || '종일'}</span>
+                  <span class="text-xs font-bold text-indigo-700 ${todayTimeW} shrink-0 whitespace-nowrap tabular-nums">${escapeHtml(s.time) || '종일'}</span>
                   <span class="text-sm font-semibold text-slate-900 truncate flex-1 min-w-0">${escapeHtml(s.title)}</span>
                   <span class="shrink-0">${renderScheduleBadge(s.category)}</span>
                 </div>`).join('') : '<p class="text-xs text-slate-400 py-1">오늘 다른 일정 없음 <span class="text-slate-300">· 출장·휴가는 아래 자리 비움</span></p>'}
