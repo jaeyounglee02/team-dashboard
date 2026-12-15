@@ -1206,7 +1206,9 @@
         workEmail: /^[^\s@<>"']+@[^\s@<>"']+$/.test(str(m.workEmail).trim()) ? str(m.workEmail).trim().toLowerCase() : '',
         tripPlace: str(m.tripPlace), tripStart: dateOr(m.tripStart), tripReturn: dateOr(m.tripReturn),
         awayScheduleId: idOr(m.awayScheduleId), tripReturnTime: TIME_RE.test(str(m.tripReturnTime)) ? str(m.tripReturnTime) : '',
-        reportExempt: m.reportExempt === true || m.executive === true, tripExempt: m.tripExempt === true || m.executive === true,
+        reportExempt: m.reportExempt === true || m.executive === true,
+        noRemindDaily: m.noRemindDaily === true, noRemindWeekly: m.noRemindWeekly === true, // 미작성 알림 메일만 끔 (보고·집계는 그대로)
+        tripExempt: m.tripExempt === true || m.executive === true,
         executive: m.executive === true, visa: str(m.visa).trim().slice(0, 20), visas: normVisaList(m),
         duties: cleanDutyList(m.duties) // 담당 업무 (라이선스 키 관리, Parts 관리 …)
       }),
@@ -2914,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261215-163811';
+    const APP_VERSION = '20261215-174035';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -9112,6 +9114,12 @@ ${view === 'month' ? `
             <input type="checkbox" name="reportExempt" ${item && item.reportExempt ? 'checked' : ''} class="rounded text-indigo-600 mt-0.5" />
             <span>일간·주간보고 대상에서 제외 <span class="text-[11px] text-slate-400">(미작성·미제출 집계에 넣지 않음)</span></span>
           </label>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700 pl-6">
+            <span>미작성 알림 메일 안 받음</span>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="noRemindDaily" ${item && item.noRemindDaily ? 'checked' : ''} class="rounded text-indigo-600" />일간</label>
+            <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" name="noRemindWeekly" ${item && item.noRemindWeekly ? 'checked' : ''} class="rounded text-indigo-600" />주간</label>
+            <span class="basis-full text-[11px] text-slate-400">메일만 끕니다. 보고 작성·미작성 집계는 그대로 (보고 대상에서 제외하면 메일도 안 감)</span>
+          </div>
           <label class="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
             <input type="checkbox" name="tripExempt" ${item && item.tripExempt ? 'checked' : ''} class="rounded text-indigo-600 mt-0.5" />
             <span>출장 계획 표에서 제외 <span class="text-[11px] text-slate-400">(그해 출장이 잡혀 있으면 그대로 보임)</span></span>
@@ -9188,6 +9196,7 @@ ${view === 'month' ? `
         workEmail: (fd.get('workEmail') || '').trim().toLowerCase(),
         executive: fd.get('executive') === 'on',
         reportExempt: fd.get('reportExempt') === 'on' || fd.get('executive') === 'on',
+        noRemindDaily: fd.get('noRemindDaily') === 'on', noRemindWeekly: fd.get('noRemindWeekly') === 'on',
         tripExempt: fd.get('tripExempt') === 'on' || fd.get('executive') === 'on',
         visas, visa: visas.map(v => v.type).filter(Boolean).join(', ').slice(0, 20), // visa: 예전 화면용 요약
         duties: parseDuties(fd.get('duties')),
