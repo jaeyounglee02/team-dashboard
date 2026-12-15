@@ -317,8 +317,15 @@
     const WORKPLACES_OLD = [...WORKPLACES, '재택']; // 예전 보고에 남은 재택도 그대로 보여 줌
     const WORKPLACE_STYLE = { '사내': 'bg-slate-100 text-slate-600', '현장': 'bg-indigo-100 text-indigo-700', '재택': 'bg-teal-100 text-teal-700', '이동 중': 'bg-amber-100 text-amber-700' };
     // 이슈 트래킹
-    const ISSUE_STATUSES = ['접수', '진행 중', '고객 확인 대기', '해결', '종료'];
+    const ISSUE_STATUSES = ['접수', '진행 중', 'SW 적용 대기', '고객 확인 대기', '해결', '종료']; // SW 적용 대기: 고쳤지만 아직 현장에 안 들어감
     const ISSUE_CLOSED = ['해결', '종료'];
+    // 비전 종류: 기본 목록 + 이슈에 직접 넣은 종류
+    const VISION_TYPES = ['Foil Vision', 'Dent Vision', 'NG Vision'];
+    function visionTypes() {
+      const extra = [...new Set(state.issues.map(i => i.vision).filter(v => v && !VISION_TYPES.includes(v)))].sort((a, b) => a.localeCompare(b, 'ko'));
+      return [...VISION_TYPES, ...extra];
+    }
+    function issueVisionChip(i) { return i && i.vision ? `<span class="px-1.5 py-0.5 rounded-md bg-slate-800 text-white text-[10px] font-bold whitespace-nowrap">${escapeHtml(i.vision)}</span>` : ''; }
     const ISSUE_SEVERITIES = ['긴급', '높음', '보통', '낮음'];
     const ISSUE_CATEGORIES = ['검사 성능(과검·미검)', '하드웨어(카메라·조명)', '소프트웨어', '통신·PLC', '고객 요청', '기타'];
     const ISSUE_SEVERITY_STYLE = { '긴급': 'bg-rose-600 text-white', '높음': 'bg-orange-100 text-orange-700', '보통': 'bg-indigo-50 text-indigo-700', '낮음': 'bg-slate-100 text-slate-500' };
@@ -337,7 +344,7 @@
     // 회의록
     const MEETING_TYPES = ['주간 회의', '고객 회의', '내부 회의', '현장 회의', '기타'];
     const MEETING_TYPE_STYLE = { '주간 회의': 'bg-indigo-100 text-indigo-700', '고객 회의': 'bg-rose-100 text-rose-700', '내부 회의': 'bg-sky-100 text-sky-700', '현장 회의': 'bg-amber-100 text-amber-700', '기타': 'bg-slate-100 text-slate-600' };
-    const ISSUE_STATUS_STYLE = { '접수': 'bg-slate-200 text-slate-700', '진행 중': 'bg-sky-100 text-sky-700', '고객 확인 대기': 'bg-violet-100 text-violet-700', '해결': 'bg-emerald-100 text-emerald-700', '종료': 'bg-slate-100 text-slate-400' };
+    const ISSUE_STATUS_STYLE = { '접수': 'bg-slate-200 text-slate-700', '진행 중': 'bg-sky-100 text-sky-700', 'SW 적용 대기': 'bg-amber-100 text-amber-800', '고객 확인 대기': 'bg-violet-100 text-violet-700', '해결': 'bg-emerald-100 text-emerald-700', '종료': 'bg-slate-100 text-slate-400' };
     const NOTICE_STYLE = { '공지': 'bg-indigo-100 text-indigo-700', 'News': 'bg-emerald-100 text-emerald-700', '행사': 'bg-amber-100 text-amber-700', '교육': 'bg-sky-100 text-sky-700', '기타': 'bg-slate-100 text-slate-600' };
     const NOTICE_NEW_DAYS = 3;      // 올린 지 3일 이내면 NEW
     // 일정 분류 (고정). 휴가/부재는 연차 계산·팀원 상태 자동 일정이 쓰므로 유지, 휴일은 관리자만
@@ -1216,6 +1223,10 @@
             return { id: str(x.id), kind, name: str(x.name).trim().slice(0, 30), color, start, end: end < start ? start : end, note: str(x.note).slice(0, 200) };
           }),
         description: str(p.description),
+        siteId: idOr(p.siteId), // 현장 사이트 (출장 사이트) — 그 사이트 이슈를 이 프로젝트로 묶음
+        swUpdates: (Array.isArray(p.swUpdates) ? p.swUpdates : []).filter(u => u && typeof u === 'object' && ID_RE.test(str(u.id)) && DATE_RE.test(str(u.date))).slice(-200)
+          .map(u => ({ id: str(u.id), date: str(u.date), version: str(u.version).trim().slice(0, 30), mode: str(u.mode) === '현장' ? '현장' : '원격',
+            text: str(u.text).slice(0, 1000), authorId: idOr(u.authorId), at: str(u.at).slice(0, 30), issueIds: idList(u.issueIds).slice(0, 50) })),
         logs: (Array.isArray(p.logs) ? p.logs : []).filter(l => l && typeof l === 'object' && ID_RE.test(str(l.id))).slice(-300)
           .map(l => ({ id: str(l.id), at: str(l.at).slice(0, 30), authorId: idOr(l.authorId), text: str(l.text).slice(0, 4000) }))
       }),
@@ -1323,7 +1334,7 @@
       issues: t => {
         const pick = (v, list, fb) => (list.includes(str(v)) ? str(v) : fb);
         return {
-          id: t.id, title: str(t.title).slice(0, 150), content: str(t.content), siteId: idOr(t.siteId), equipment: str(t.equipment).slice(0, 80),
+          id: t.id, title: str(t.title).slice(0, 150), content: str(t.content), siteId: idOr(t.siteId), equipment: str(t.equipment).slice(0, 80), vision: str(t.vision).trim().slice(0, 40),
           category: pick(t.category, ISSUE_CATEGORIES, '기타'), severity: pick(t.severity, ISSUE_SEVERITIES, '보통'), status: pick(t.status, ISSUE_STATUSES, '접수'),
           assigneeIds: idList(t.assigneeIds), openedAt: dateOr(t.openedAt), dueDate: dateOr(t.dueDate), closedAt: dateOr(t.closedAt), projectId: idOr(t.projectId),
           cause: str(t.cause), action: str(t.action), attachments: attachList(t.attachments), authorId: idOr(t.authorId),
@@ -1370,7 +1381,8 @@
       }),
       tripSites: t => ({
         id: t.id, name: str(t.name).trim().slice(0, 40) || '이름 없음',
-        color: Object.prototype.hasOwnProperty.call(TRIP_COLORS, str(t.color)) ? str(t.color) : HEX_COLOR_RE.test(str(t.color)) ? str(t.color).toLowerCase() : 'gray', // 🎨 직접 고른 색은 #rrggbb order: clampNum(t.order, 0, 9999, 0),
+        color: Object.prototype.hasOwnProperty.call(TRIP_COLORS, str(t.color)) ? str(t.color) : HEX_COLOR_RE.test(str(t.color)) ? str(t.color).toLowerCase() : 'gray', // 🎨 직접 고른 색은 #rrggbb
+        order: clampNum(t.order, 0, 9999, 0),
         timeZone: TIME_ZONES.some(z => z.tz && z.tz === str(t.timeZone)) ? str(t.timeZone) : '',
         country: str(t.country) === '국내' || VISA_COUNTRIES.includes(str(t.country)) ? str(t.country) : '' // 비워 두면 시간대로 자동
       }),
@@ -2899,7 +2911,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261215-113050';
+    const APP_VERSION = '20261215-150336';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -7855,6 +7867,10 @@ ${view === 'month' ? `
             <label class="block text-xs font-semibold text-slate-600 mb-1">프로젝트명 *</label>
             <input required name="title" value="${item ? escapeHtml(item.title) : ''}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-indigo-400" />
           </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">현장 사이트 <span class="font-normal text-slate-400">(고르면 그 사이트 이슈가 이 프로젝트로 묶이고 SW 업데이트를 기록할 수 있음)</span></label>
+            ${siteSelectHtml(item ? item.siteId : '', { inhouse: '없음 (사내 프로젝트)' })}
+          </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">분류</label>
@@ -7926,6 +7942,8 @@ ${view === 'month' ? `
         priority: fd.get('priority'),
         progress: Math.min(100, Math.max(0, parseInt(fd.get('progress'), 10) || 0)),
         description: fd.get('description').trim(),
+        siteId: ID_RE.test(fd.get('siteId') || '') ? fd.get('siteId') : '',
+        swUpdates: id ? clone((getProject(id) || {}).swUpdates || []) : [],
         logs: id ? clone((getProject(id) || {}).logs || []) : []
       };
       // 외주: 업체 이름이 명함첩 회사와 같으면 그 회사로 연결 (아니면 이름만)
@@ -7960,7 +7978,313 @@ ${view === 'month' ? `
         data.phases = clone(prev.phases || []);
       }
       if (data.status === '완료') data.progress = 100;
-      if (saveItem('projects', data, 'start', id ? '프로젝트가 수정되었습니다.' : '새 프로젝트가 등록되었습니다.')) openProjectDetail(data.id);
+      if (!saveItem('projects', data, 'start', id ? '프로젝트가 수정되었습니다.' : '새 프로젝트가 등록되었습니다.')) return;
+      openProjectDetail(data.id);
+      // 사이트를 새로 고르면: 그 사이트의 열린 이슈 중 이 프로젝트에 안 묶인 것을 한 번에 연결할지 물어봄
+      if (data.siteId && (!prev || prev.siteId !== data.siteId)) projectLinkSiteIssues(data.id);
+    }
+
+    function projectSiteName(p) { const s = p && p.siteId ? state.tripSites.find(x => x.id === p.siteId) : null; return s ? s.name : ''; }
+    function projectLinkSiteIssues(id) {
+      const p = getProject(id);
+      if (!p || !p.siteId) return;
+      const list = state.issues.filter(i => i.siteId === p.siteId && issueOpen(i) && i.projectId !== id);
+      if (!list.length) return;
+      const other = list.filter(i => i.projectId).length;
+      askConfirm({
+        title: '사이트 이슈 연결',
+        message: `${projectSiteName(p)} 사이트의 열린 이슈 ${list.length}건을 이 프로젝트에 연결할까요?\n\n${list.slice(0, 8).map(i => '· ' + i.title).join('\n')}${list.length > 8 ? `\n· 외 ${list.length - 8}건` : ''}${other ? `\n\n(그중 ${other}건은 다른 프로젝트에 연결돼 있으며, 이 프로젝트로 옮겨집니다)` : ''}`,
+        confirmLabel: `${list.length}건 연결`, cancelLabel: '나중에', danger: false,
+        onConfirm: () => {
+          if (!commit(list.map(i => ({ op: 'upsert', collection: 'issues', item: { ...clone(i), projectId: id }, position: 'start' })))) return;
+          renderAll(); openProjectDetail(id);
+          showToast(`이슈 ${list.length}건을 연결했습니다.`, 'success');
+        }
+      });
+    }
+    // 이슈 창: 사이트를 고르면 그 사이트 프로젝트(진행 중인 것 우선)를 관련 프로젝트로 (비어 있을 때만)
+    function issueSiteProject(form) {
+      const sel = form.elements.projectId, site = form.elements.siteId.value;
+      if (!sel || !site || sel.value) return;
+      const ps = state.projects.filter(p => p.siteId === site);
+      const p = ps.find(x => x.status !== '완료') || ps[0];
+      if (p) sel.value = p.id;
+    }
+
+    // --- 프로젝트 SW 업데이트 기록 (주업무·보조업무 담당자·관리자) ---
+    function canSwUpdate(p) { return !!p && (canPlanProject(p) || projectSubIds(p).includes(myMemberId())); }
+    function issueSwVersion(i) {
+      const p = i.projectId ? getProject(i.projectId) : null;
+      const u = p ? [...(p.swUpdates || [])].filter(x => x.issueIds.includes(i.id)).sort((a, b) => b.date.localeCompare(a.date))[0] : null;
+      return u ? (u.version ? swVer(u.version) : u.date.slice(5).replace('-', '/')) : '';
+    }
+    function swVer(v) { return v ? 'v' + String(v).replace(/^v/i, '') : ''; }
+    function renderProjectSwUpdates(p) {
+      const ups = [...(p.swUpdates || [])].sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at)));
+      if (!ups.length && !p.siteId) return '';
+      const row = (u, cur) => {
+        const iss = u.issueIds.map(x => state.issues.find(i => i.id === x)).filter(Boolean);
+        return `<div class="p-2.5 rounded-xl text-xs ${cur ? 'bg-emerald-50 border border-emerald-100' : 'border border-slate-100'}">
+          <div class="flex flex-wrap items-center gap-1.5"><b class="${cur ? 'text-sm' : ''} text-slate-900">${escapeHtml(swVer(u.version) || 'SW 업데이트')}</b>${cur ? '<span class="px-1.5 py-px rounded bg-emerald-600 text-white text-[10px] font-bold">현재</span>' : ''}<span class="text-slate-500">${shortDateWithDay(u.date)} · ${u.mode} · ${escapeHtml(getMember(u.authorId).name)}</span>
+            ${canSwUpdate(p) ? `<button type="button" onclick="openSwUpdateModal('${p.id}', '${u.id}')" class="ml-auto text-slate-400 hover:text-indigo-600" title="고치기"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>` : ''}</div>
+          ${u.text ? `<p class="mt-1 text-slate-700 whitespace-pre-wrap break-words">${escapeHtml(u.text)}</p>` : ''}
+          ${iss.length ? `<p class="mt-1 text-slate-500">반영 이슈: ${iss.map(i => `<button type="button" onclick="openIssueModal('${i.id}')" class="hover:text-indigo-600 hover:underline">${escapeHtml(i.title)}</button>`).join(' · ')}</p>` : ''}
+        </div>`;
+      };
+      return `<div>
+        <div class="flex items-center justify-between gap-2 mb-2"><p class="text-xs font-bold text-slate-600 flex items-center gap-1.5"><i data-lucide="wrench" class="w-3.5 h-3.5"></i>SW 업데이트 ${ups.length}건${p.siteId ? ` <span class="font-normal text-slate-400">· ${escapeHtml(projectSiteName(p))}</span>` : ''}</p>
+          ${canSwUpdate(p) ? `<button type="button" onclick="openSwUpdateModal('${p.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold"><i data-lucide="plus" class="w-3.5 h-3.5"></i>업데이트 기록</button>` : ''}</div>
+        <div class="space-y-1.5">
+          ${ups.length ? row(ups[0], true) : '<p class="text-xs text-slate-400">아직 기록이 없습니다. 현장에 SW를 올리면 날짜·버전·반영 이슈를 남겨 두세요.</p>'}
+          ${ups.length > 1 ? `<details class="group"><summary class="list-none cursor-pointer text-[11px] text-slate-500 hover:text-slate-700 select-none">지난 업데이트 ${ups.length - 1}건 <span class="group-open:hidden">▾</span><span class="hidden group-open:inline">▴</span></summary><div class="space-y-1.5 mt-1.5">${ups.slice(1).map(u => row(u, false)).join('')}</div></details>` : ''}
+        </div>
+      </div>`;
+    }
+    function openSwUpdateModal(pid, uidOld = '') {
+      const p = getProject(pid);
+      if (!p || !canSwUpdate(p)) return showToast('SW 업데이트는 프로젝트 담당자와 관리자만 기록할 수 있습니다.', 'error');
+      const u = uidOld ? (p.swUpdates || []).find(x => x.id === uidOld) : null;
+      const v = u || { date: TODAY, version: '', mode: '원격', text: '', issueIds: [] };
+      // 체크 목록: 이 프로젝트의 열린 이슈 (+ 고칠 때는 이미 체크했던 이슈)
+      const list = projectIssues(pid).filter(i => issueOpen(i) || v.issueIds.includes(i.id));
+      list.sort((a, b) => ISSUE_STATUSES.indexOf(a.status) - ISSUE_STATUSES.indexOf(b.status));
+      const preChecked = i => u ? v.issueIds.includes(i.id) : i.status === 'SW 적용 대기';
+      openModal(`${p.title} · SW 업데이트 ${u ? '수정' : '기록'}`, `
+        <form onsubmit="saveSwUpdate(event, '${pid}', '${uidOld}')" class="space-y-3">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1">날짜</label><input required type="date" name="date" value="${v.date}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" /></div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1">버전</label><input name="version" maxlength="30" value="${escapeHtml(v.version)}" placeholder="예: 1.3.2" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" /></div>
+            <div class="col-span-2 sm:col-span-1"><label class="block text-xs font-semibold text-slate-600 mb-1">방식</label>
+              <div class="inline-flex w-full rounded-lg border border-slate-200 p-0.5 bg-slate-50">${['원격', '현장'].map(m => `<label class="flex-1 text-center cursor-pointer"><input type="radio" name="mode" value="${m}" ${v.mode === m ? 'checked' : ''} class="sr-only peer" /><span class="block px-2 py-1.5 rounded-md text-xs font-semibold text-slate-500 peer-checked:bg-white peer-checked:shadow-sm peer-checked:text-indigo-700">${m}</span></label>`).join('')}</div></div>
+          </div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">내용</label><textarea name="text" rows="2" maxlength="1000" placeholder="예: 과검출 임계값 보정, 레시피 저장 비동기 처리" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${escapeHtml(v.text)}</textarea></div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">이번 업데이트에 들어간 이슈 <span class="font-normal text-slate-400">(이 프로젝트의 열린 이슈)</span></label>
+            <div class="space-y-2 max-h-64 overflow-y-auto">
+              ${visionGroups(list).map(g => `<div data-vg class="space-y-1">
+                ${g.label ? `<label class="flex items-center gap-2 px-1 text-xs font-bold text-slate-700 cursor-pointer"><input type="checkbox" ${g.items.every(preChecked) ? 'checked' : ''} onchange="this.closest('[data-vg]').querySelectorAll('[name=issueIds]').forEach(c => c.checked = this.checked)" class="accent-indigo-600" />${escapeHtml(g.label)} <span class="font-normal text-slate-400">${g.items.length}건 · 전체 선택</span></label>` : ''}
+                ${g.items.map(i => `<label class="flex items-center gap-2 p-2 ${g.label ? 'ml-4' : ''} rounded-lg border border-slate-100 text-sm cursor-pointer hover:bg-slate-50 has-[:checked]:bg-indigo-50/60 has-[:checked]:border-indigo-100"><input type="checkbox" name="issueIds" value="${i.id}" ${preChecked(i) ? 'checked' : ''} class="accent-indigo-600 shrink-0" /><span class="flex-1 min-w-0 truncate">${escapeHtml(i.title)}</span>${issueBadge(ISSUE_STATUS_STYLE, i.status)}</label>`).join('')}
+              </div>`).join('') || '<p class="text-xs text-slate-400">이 프로젝트에 연결된 열린 이슈가 없습니다.</p>'}
+            </div>
+          </div>
+          ${u ? '<p class="text-[11px] text-slate-400">고칠 때는 이슈 상태·처리 기록을 다시 바꾸지 않습니다 (새로 체크한 이슈만 기록).</p>' : ''}
+          ${list.length ? `<div class="flex flex-wrap items-center gap-2 text-xs"><span class="text-slate-600">체크한 이슈 상태를</span>
+            <select name="toStatus" class="border border-slate-200 rounded-lg px-2 py-1.5">${['고객 확인 대기', '해결', ''].map(s => `<option value="${s}">${s || '그대로 두고'}</option>`).join('')}</select><span class="text-slate-600">처리 기록 남기기</span></div>` : ''}
+          <div class="flex items-center justify-between pt-1">
+            ${u ? `<button type="button" onclick="deleteSwUpdate('${pid}', '${u.id}')" class="px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">삭제</button>` : '<div></div>'}
+            <div class="flex gap-2"><button type="button" onclick="openProjectDetail('${pid}')" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
+            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">저장</button></div>
+          </div>
+        </form>`);
+    }
+    function saveSwUpdate(e, pid, uidOld) {
+      e.preventDefault();
+      const p = getProject(pid);
+      if (!p || !canSwUpdate(p)) return;
+      const fd = new FormData(e.target);
+      const date = DATE_RE.test(fd.get('date') || '') ? fd.get('date') : TODAY;
+      const version = String(fd.get('version') || '').trim().replace(/^v/i, '').slice(0, 30);
+      const mode = fd.get('mode') === '현장' ? '현장' : '원격';
+      const text = String(fd.get('text') || '').trim().slice(0, 1000);
+      const issueIds = fd.getAll('issueIds').filter(x => ID_RE.test(x));
+      if (!version && !text) return showToast('버전이나 내용을 넣어 주세요.', 'error');
+      const old = uidOld ? (p.swUpdates || []).find(x => x.id === uidOld) : null;
+      const upd = { id: old ? old.id : uid('su'), date, version, mode, text, authorId: old ? old.authorId : myMemberId(), at: old ? old.at : nowIso(), issueIds };
+      const next = clone(p);
+      next.swUpdates = old ? (p.swUpdates || []).map(x => x.id === old.id ? upd : x) : [...(p.swUpdates || []), upd];
+      const ops = [{ op: 'upsert', collection: 'projects', item: next, position: 'start' }];
+      // 체크한 이슈(고칠 때는 새로 체크한 것만): 처리 기록 + 상태
+      const toStatus = ISSUE_STATUSES.includes(fd.get('toStatus')) ? fd.get('toStatus') : '';
+      const fresh = issueIds.filter(x => !old || !old.issueIds.includes(x));
+      fresh.forEach(x => {
+        const i = state.issues.find(y => y.id === x);
+        if (!i) return;
+        const ni = clone(i);
+        const line = `🔧 SW ${swVer(version) || '업데이트'} 적용 (${date.slice(5).replace('-', '/')} ${mode})${text ? ' — ' + text : ''}`;
+        ni.logs = [...ni.logs, { id: uid('l'), at: nowIso(), authorId: myMemberId(), type: 'note', text: line }];
+        if (toStatus && toStatus !== i.status) {
+          ni.logs.push({ id: uid('l'), at: nowIso(), authorId: myMemberId(), type: 'status', text: `상태 변경: ${i.status} → ${toStatus}` });
+          ni.status = toStatus;
+        }
+        issueStamp(ni, i.status);
+        ops.push({ op: 'upsert', collection: 'issues', item: ni, position: 'start' });
+      });
+      if (!commit(ops)) return;
+      renderAll(); openProjectDetail(pid);
+      showToast(`SW 업데이트를 기록했습니다${fresh.length ? ` (이슈 ${fresh.length}건 처리 기록)` : ''}.`, 'success');
+    }
+    // 비전 종류별 묶음: [{ name, label, items }] — 아무 이슈에도 종류가 없으면 묶음 이름 없이 하나
+    function visionGroups(list) {
+      if (!list.some(i => i.vision)) return list.length ? [{ name: '', label: '', items: list }] : [];
+      const order = visionTypes();
+      const names = [...new Set(list.map(i => i.vision || ''))].sort((a, b) => (a ? 0 : 1) - (b ? 0 : 1) || order.indexOf(a) - order.indexOf(b));
+      return names.map(n => ({ name: n, label: n || '종류 없음', items: list.filter(i => (i.vision || '') === n) }));
+    }
+
+    // --- 프로젝트 창: 이슈를 비전 종류별로 묶고, 골라서 한꺼번에 상태·기록 ---
+    let pjVision = { pid: '', v: '' }; // 위쪽 종류 칩으로 거른 값
+    function renderProjectIssues(p) {
+      const all = projectIssues(p.id);
+      const vf = pjVision.pid === p.id ? pjVision.v : '';
+      const groupsAll = visionGroups(all);
+      const groups = vf ? groupsAll.filter(g => g.name === (vf === '종류 없음' ? '' : vf)) : groupsAll;
+      const open = all.filter(issueOpen);
+      const chipCls = on => `px-2 py-1 rounded-lg text-[11px] font-semibold ${on ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`;
+      const chips = groupsAll.length > 1 || (groupsAll[0] && groupsAll[0].label) ? `<div class="flex flex-wrap gap-1.5 mb-2">
+        <button type="button" onclick="pjVision = { pid: '${p.id}', v: '' }; openProjectDetail('${p.id}')" class="${chipCls(!vf)}">전체 ${all.length}</button>
+        ${groupsAll.map(g => { const o = g.items.filter(issueOpen).length; return `<button type="button" data-v="${escapeHtml(g.label)}" onclick="pjVision = { pid: '${p.id}', v: this.dataset.v }; openProjectDetail('${p.id}')" class="${chipCls(vf === g.label)}">${escapeHtml(g.label.replace(/ Vision$/i, ''))} ${g.items.length}${o ? ` <span class="${vf === g.label ? 'text-rose-300' : 'text-rose-600'}">· 열림 ${o}</span>` : ''}</button>`; }).join('')}
+      </div>` : '';
+      const row = i => `<div class="flex items-center gap-2 px-2.5 py-2 text-xs hover:bg-slate-50">
+          ${issueOpen(i) ? `<input type="checkbox" data-pj-issue value="${i.id}" onchange="pjBulkRefresh()" class="accent-indigo-600 shrink-0" />` : '<span class="w-3.5 shrink-0"></span>'}
+          <div onclick="openIssueModal('${i.id}')" class="flex-1 min-w-0 flex items-center gap-2 cursor-pointer">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}<span class="truncate text-slate-800 font-medium">${escapeHtml(i.title)}</span>
+          <span class="ml-auto shrink-0 flex items-center gap-1.5">${issueSwVersion(i) ? `<span class="text-slate-400" title="반영된 SW">${escapeHtml(issueSwVersion(i))}</span>` : ''}${i.dueDate && issueOpen(i) ? `<span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : 'text-slate-400'}">~${i.dueDate.slice(5).replace('-', '/')}</span>` : ''}${issueBadge(ISSUE_STATUS_STYLE, i.status)}</span></div>
+        </div>`;
+      const group = g => {
+        const o = g.items.filter(issueOpen), c = g.items.filter(i => !issueOpen(i));
+        const byStatus = ISSUE_STATUSES.filter(s => !ISSUE_CLOSED.includes(s)).map(s => [s, o.filter(i => i.status === s).length]).filter(x => x[1]);
+        const body = `<div class="divide-y divide-slate-100">${o.map(row).join('')}${c.length ? `<details class="group/c"><summary class="list-none cursor-pointer px-2.5 py-1.5 text-[11px] text-slate-400 select-none">해결·종료 ${c.length}건 <span class="group-open/c:hidden">▾</span></summary><div class="divide-y divide-slate-100 opacity-70">${c.map(row).join('')}</div></details>` : ''}</div>`;
+        if (!g.label) return `<div data-pj-group class="rounded-xl border border-slate-200">${o.length || c.length ? body : ''}</div>`;
+        const head = `<div class="flex flex-wrap items-center gap-2 px-2.5 py-2 bg-slate-50 rounded-t-xl text-xs">
+            ${o.length ? `<input type="checkbox" onclick="event.stopPropagation()" onchange="this.closest('[data-pj-group]').querySelectorAll('[data-pj-issue]').forEach(x => x.checked = this.checked); pjBulkRefresh()" class="accent-indigo-600" title="이 종류 전체 선택" />` : ''}
+            <b class="text-slate-800">${escapeHtml(g.label)}</b><span class="text-slate-500">${o.length ? `열림 ${o.length}` : ''}${o.length && c.length ? ' · ' : ''}${c.length ? `해결 ${c.length}` : ''}</span>
+            <span class="ml-auto flex flex-wrap gap-1">${byStatus.map(([s, n]) => `<span class="px-1.5 py-0.5 rounded ${ISSUE_STATUS_STYLE[s]} text-[10px] font-semibold">${s} ${n}</span>`).join('')}</span></div>`;
+        return o.length
+          ? `<div data-pj-group class="rounded-xl border border-slate-200">${head}${body}</div>`
+          : `<details data-pj-group class="rounded-xl border border-slate-200"><summary class="list-none cursor-pointer">${head.replace('rounded-t-xl', 'rounded-xl')}</summary>${body}</details>`;
+      };
+      return `<div>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2"><p class="text-xs font-bold text-slate-600 flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>이슈 · 열린 ${open.length}건 / 전체 ${all.length}건</p>
+          <div class="flex gap-1.5"><button type="button" onclick="openIssueBulkModal('${p.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50 text-[11px] font-semibold"><i data-lucide="list-plus" class="w-3.5 h-3.5"></i>여러 건 등록</button>
+          <button type="button" onclick="openIssueEditModal('', { projectId: '${p.id}'${p.siteId ? `, siteId: '${p.siteId}'` : ''}, vision: pjVision.pid === '${p.id}' && pjVision.v !== '종류 없음' ? pjVision.v : '' })" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold"><i data-lucide="plus" class="w-3.5 h-3.5"></i>이슈 등록</button></div></div>
+        ${chips}
+        <div class="space-y-2">${groups.map(group).join('') || '<p class="text-xs text-emerald-600">연결된 이슈 없음</p>'}</div>
+        <div id="pj-bulk" class="hidden sticky bottom-0 mt-2 p-3 rounded-xl bg-slate-900 text-white space-y-2 z-10">
+          <div class="flex items-center gap-2"><p class="text-xs font-bold" id="pj-bulk-n"></p><button type="button" onclick="document.querySelectorAll('[data-pj-issue]').forEach(x => x.checked = false); document.querySelectorAll('[data-pj-group] input[type=checkbox]').forEach(x => x.checked = false); pjBulkRefresh()" class="ml-auto text-[11px] text-slate-300 hover:text-white">선택 해제</button></div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-slate-300">상태</span>
+            <select id="pj-bulk-status" class="text-slate-800 rounded-lg px-2 py-1.5"><option value="">그대로</option>${ISSUE_STATUSES.map(s => `<option value="${s}">${s}</option>`).join('')}</select>
+            <input id="pj-bulk-text" maxlength="2000" placeholder="같이 남길 기록 (선택)" class="flex-1 min-w-[10rem] text-slate-800 rounded-lg px-2 py-1.5" />
+            <button type="button" onclick="pjBulkApply('${p.id}')" id="pj-bulk-btn" class="px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 font-semibold"></button>
+          </div>
+        </div>
+      </div>`;
+    }
+    function pjBulkRefresh() {
+      const ids = [...document.querySelectorAll('[data-pj-issue]:checked')].map(x => x.value);
+      const bar = document.getElementById('pj-bulk');
+      if (!bar) return;
+      bar.classList.toggle('hidden', !ids.length);
+      const kinds = [...new Set(ids.map(x => (state.issues.find(i => i.id === x) || {}).vision || ''))];
+      document.getElementById('pj-bulk-n').textContent = `${ids.length}건 선택${kinds.length === 1 && kinds[0] ? ' · ' + kinds[0] : ''}`;
+      document.getElementById('pj-bulk-btn').textContent = `${ids.length}건에 적용`;
+    }
+    function pjBulkApply(pid) {
+      const ids = [...document.querySelectorAll('[data-pj-issue]:checked')].map(x => x.value);
+      const status = document.getElementById('pj-bulk-status').value;
+      const text = document.getElementById('pj-bulk-text').value.trim().slice(0, 2000);
+      if (!ids.length) return;
+      if (!status && !text) return showToast('바꿀 상태나 남길 기록을 넣어 주세요.', 'error');
+      if (!myMemberId()) return showToast('팀원으로 로그인해야 기록을 남길 수 있습니다.', 'error');
+      const ops = [];
+      ids.forEach(x => {
+        const i = state.issues.find(y => y.id === x);
+        if (!i) return;
+        const ni = clone(i);
+        if (text) ni.logs.push({ id: uid('l'), at: nowIso(), authorId: myMemberId(), type: 'note', text });
+        if (status && status !== i.status) { ni.logs.push({ id: uid('l'), at: nowIso(), authorId: myMemberId(), type: 'status', text: `상태 변경: ${i.status} → ${status}` }); ni.status = status; }
+        if (ni.logs.length === i.logs.length) return;
+        issueStamp(ni, i.status);
+        ops.push({ op: 'upsert', collection: 'issues', item: ni, position: 'start' });
+      });
+      if (!ops.length) return showToast('바뀐 것이 없습니다 (이미 그 상태).', 'info');
+      if (!commit(ops)) return;
+      renderAll(); openProjectDetail(pid);
+      showToast(`이슈 ${ops.length}건에 적용했습니다.`, 'success');
+    }
+
+    // --- 이슈 여러 건 한 번에 등록 (한 줄에 하나) ---
+    function openIssueBulkModal(pid) {
+      const p = getProject(pid);
+      if (!p) return;
+      if (!myMemberId()) return showToast('팀원으로 로그인해야 이슈를 등록할 수 있습니다.', 'error');
+      const vf = pjVision.pid === pid && pjVision.v !== '종류 없음' ? pjVision.v : '';
+      const kinds = visionTypes();
+      const opt = (list, cur) => list.map(x => `<option value="${escapeHtml(x)}" ${cur === x ? 'selected' : ''}>${escapeHtml(x)}</option>`).join('');
+      openModal(`${p.title} · 이슈 여러 건 등록`, `
+        <form onsubmit="saveIssueBulk(event, '${pid}')" class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">비전 종류</label>
+            <div class="flex flex-wrap gap-1.5">
+              ${kinds.map(k => `<label class="cursor-pointer"><input type="radio" name="visionPick" value="${escapeHtml(k)}" ${(vf || kinds[0]) === k ? 'checked' : ''} onchange="this.form.elements.visionCustom.value = ''" class="sr-only peer" /><span class="block px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs peer-checked:border-indigo-300 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 peer-checked:font-semibold">${escapeHtml(k)}</span></label>`).join('')}
+              <input name="visionCustom" maxlength="40" oninput="if (this.value.trim()) this.form.querySelectorAll('[name=visionPick]').forEach(r => r.checked = false)" placeholder="+ 직접 입력" class="w-32 px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 text-xs" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">이슈 <span class="font-normal text-slate-400">(한 줄에 하나 · 메일·엑셀에서 복사해 붙여도 됨)</span></label>
+            <textarea required name="lines" rows="6" oninput="const n = this.value.split('\\n').filter(s => s.trim()).length; document.getElementById('bulk-n').textContent = n ? '→ 이슈 ' + n + '건이 만들어집니다' : ''; document.getElementById('bulk-btn').textContent = (n || '') + (n ? '건 ' : '') + '등록'" placeholder="주름 부위 과검출&#10;엣지 미검 (폭 0.3mm 이하)&#10;조명 얼룩으로 결과 이미지 흐림" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm leading-6"></textarea>
+            <p id="bulk-n" class="mt-1 text-[11px] text-indigo-600 font-semibold"></p>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1">사이트 · 프로젝트</label><div class="w-full bg-slate-100 rounded-lg px-3 py-2 text-sm text-slate-600 truncate">${escapeHtml(p.siteId ? projectSiteName(p) : '사내')} · ${escapeHtml(p.title)}</div></div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1">심각도</label><select name="severity" class="w-full border border-slate-200 rounded-lg px-2 py-2 text-sm">${opt(ISSUE_SEVERITIES, '보통')}</select></div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1">목표일</label><input type="date" name="dueDate" class="w-full border border-slate-200 rounded-lg px-2 py-2 text-sm" /></div>
+            <div class="col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1">분류</label><select name="category" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${opt(ISSUE_CATEGORIES, ISSUE_CATEGORIES[0])}</select></div>
+            <div class="col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1">상태</label><select name="status" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">${opt(ISSUE_STATUSES.filter(s => !ISSUE_CLOSED.includes(s)), '접수')}</select></div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">담당자</label>
+            <div class="flex flex-wrap gap-1.5">
+              ${workMembers().map(m => `<label class="inline-flex items-center px-2.5 py-1 rounded-full border border-slate-200 text-xs cursor-pointer hover:bg-slate-50 has-[:checked]:bg-indigo-50 has-[:checked]:border-indigo-300 has-[:checked]:text-indigo-700 has-[:checked]:font-semibold"><input type="checkbox" name="assigneeIds" value="${m.id}" ${m.id === myMemberId() ? 'checked' : ''} class="sr-only" /><span>${escapeHtml(m.name)}</span></label>`).join('')}
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400">공통 값은 모든 줄에 똑같이 들어가고, 나중에 이슈마다 따로 고칠 수 있습니다.</p>
+          <div class="flex justify-end gap-2 pt-1">
+            <button type="button" onclick="openProjectDetail('${pid}')" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">취소</button>
+            <button type="submit" id="bulk-btn" class="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white">등록</button>
+          </div>
+        </form>`);
+    }
+    function saveIssueBulk(e, pid) {
+      e.preventDefault();
+      const p = getProject(pid);
+      if (!p || !myMemberId()) return;
+      const fd = new FormData(e.target);
+      const lines = String(fd.get('lines') || '').split('\n').map(s => s.replace(/^\s*(?:[-*·•]|\d+[.)])\s*/, '').trim()).filter(Boolean);
+      if (!lines.length) return showToast('이슈를 한 줄에 하나씩 넣어 주세요.', 'error');
+      if (lines.length > 50) return showToast('한 번에 50건까지 등록할 수 있습니다.', 'error');
+      const pick = (val, list, fb) => (list.includes(val) ? val : fb);
+      const common = {
+        siteId: p.siteId || '', projectId: pid, vision: (String(fd.get('visionCustom') || '').trim() || String(fd.get('visionPick') || '')).slice(0, 40),
+        severity: pick(fd.get('severity'), ISSUE_SEVERITIES, '보통'), category: pick(fd.get('category'), ISSUE_CATEGORIES, '기타'),
+        status: pick(fd.get('status'), ISSUE_STATUSES, '접수'), dueDate: DATE_RE.test(fd.get('dueDate') || '') ? fd.get('dueDate') : '',
+        assigneeIds: fd.getAll('assigneeIds').filter(x => ID_RE.test(x))
+      };
+      const ops = lines.map(t => {
+        const it = { id: uid('i'), title: t.slice(0, 150), content: '', equipment: '', ...clone(common), openedAt: TODAY, cause: '', action: '', attachments: [],
+          authorId: myMemberId(), createdAt: TODAY, closedAt: '', logs: [{ id: uid('l'), at: nowIso(), authorId: myMemberId(), type: 'status', text: `이슈 등록 (${common.status})` }] };
+        issueStamp(it, '');
+        return { op: 'upsert', collection: 'issues', item: it, position: 'start' };
+      });
+      if (!commit(ops)) return;
+      renderAll(); openProjectDetail(pid);
+      showToast(`이슈 ${ops.length}건을 등록했습니다.`, 'success');
+    }
+
+    function deleteSwUpdate(pid, id) {
+      const p = getProject(pid);
+      const u = p && (p.swUpdates || []).find(x => x.id === id);
+      if (!u) return;
+      askConfirm({
+        title: 'SW 업데이트 기록 삭제',
+        message: `${swVer(u.version) || 'SW 업데이트'} · ${u.date} 기록을 지울까요?\n\n이슈에 남은 처리 기록과 상태는 그대로 둡니다.`,
+        confirmLabel: '삭제',
+        onConfirm: () => {
+          const next = clone(p); next.swUpdates = (p.swUpdates || []).filter(x => x.id !== id);
+          if (!commit([{ op: 'upsert', collection: 'projects', item: next, position: 'start' }])) return;
+          renderAll(); openProjectDetail(pid); showToast('SW 업데이트 기록을 지웠습니다.', 'info');
+        },
+        onCancel: () => openSwUpdateModal(pid, id)
+      });
     }
 
     // 프로젝트 수정 창: 주업무·보조업무·단계 일정 (관리자·주업무 담당자만 고칠 수 있음)
@@ -8088,7 +8412,7 @@ ${view === 'month' ? `
       const issues = projectIssues(id);
       const open = issues.filter(issueOpen), closed = issues.filter(i => !issueOpen(i));
       const reports = state.weeklyReports.filter(w => w.projectId === id).sort((a, b) => String(b.week).localeCompare(String(a.week))).slice(0, 6);
-      const issueRow = i => `<div onclick="openIssueModal('${i.id}')" class="flex items-center gap-2 text-xs p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-slate-100">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}<span class="truncate text-slate-800 font-medium">${escapeHtml(i.title)}</span><span class="ml-auto shrink-0 flex items-center gap-1.5">${i.dueDate ? `<span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : 'text-slate-400'}">~${i.dueDate.slice(5).replace('-', '/')}</span>` : ''}${issueBadge(ISSUE_STATUS_STYLE, i.status)}</span></div>`;
+      const issueRow = i => `<div onclick="openIssueModal('${i.id}')" class="flex items-center gap-2 text-xs p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-slate-100">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}<span class="truncate text-slate-800 font-medium">${escapeHtml(i.title)}</span><span class="ml-auto shrink-0 flex items-center gap-1.5">${issueSwVersion(i) ? `<span class="text-slate-400" title="반영된 SW">${escapeHtml(issueSwVersion(i))}</span>` : ''}${i.dueDate ? `<span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : 'text-slate-400'}">~${i.dueDate.slice(5).replace('-', '/')}</span>` : ''}${issueBadge(ISSUE_STATUS_STYLE, i.status)}</span></div>`;
       const logs = [...(p.logs || [])].reverse();
       const sec = (icon, title, extra = '') => `<div class="flex items-center justify-between gap-2 mb-2"><p class="text-xs font-bold text-slate-600 flex items-center gap-1.5"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${title}</p>${extra}</div>`;
       openModal('프로젝트', `
@@ -8105,13 +8429,9 @@ ${view === 'month' ? `
             ${p.description ? `<p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(p.description)}</p>` : ''}
           </div>
 
-          <div>
-            ${sec('alert-triangle', `이슈 · 열린 ${open.length}건 / 전체 ${issues.length}건`, `<button type="button" onclick="openIssueEditModal('', { projectId: '${p.id}' })" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold"><i data-lucide="plus" class="w-3.5 h-3.5"></i>이슈 등록</button>`)}
-            <div class="space-y-1.5">
-              ${open.map(issueRow).join('') || '<p class="text-xs text-emerald-600">열린 이슈 없음</p>'}
-              ${closed.length ? `<details class="pt-1"><summary class="text-[11px] text-slate-400 cursor-pointer select-none">해결·종료 ${closed.length}건 보기</summary><div class="space-y-1.5 mt-1.5">${closed.map(issueRow).join('')}</div></details>` : ''}
-            </div>
-          </div>
+          ${renderProjectSwUpdates(p)}
+
+          ${renderProjectIssues(p)}
 
           <div>
             ${sec('history', `진행 기록 ${logs.length}건`, `<button type="button" onclick="const f=document.getElementById('pj-log-form');f.classList.toggle('hidden');if(!f.classList.contains('hidden'))f.querySelector('textarea').focus()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold"><i data-lucide="plus" class="w-3.5 h-3.5"></i>기록 남기기</button>`)}
@@ -10234,6 +10554,66 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     function tripSitesSorted() {
       return [...state.tripSites].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
     }
+    // 국내 사이트: 국가를 '국내'로 고르거나, 국가가 자동인데 시간대가 한국
+    function siteIsDomestic(s) { return !!s && (s.country === '국내' || (!s.country && tzCountry(s.timeZone) === '국내')); }
+    // 사이트 고르는 목록: 사내 / 국내 / 해외로 묶음
+    function siteOptionsHtml(cur, { inhouse = '사내', addNew = false } = {}) {
+      const all = tripSitesSorted(), dom = all.filter(siteIsDomestic), abroad = all.filter(s => !siteIsDomestic(s));
+      const opt = s => `<option value="${s.id}" ${cur === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`;
+      return `${inhouse ? `<option value="" ${!cur ? 'selected' : ''}>${escapeHtml(inhouse)}</option>` : ''}`
+        + (dom.length ? `<optgroup label="국내">${dom.map(opt).join('')}</optgroup>` : '')
+        + (abroad.length ? `<optgroup label="해외">${abroad.map(opt).join('')}</optgroup>` : '')
+        + (addNew && myMemberId() ? '<option value="__new">+ 새 사이트 추가…</option>' : '');
+    }
+    // 사이트 고르기 + 그 자리에서 새 사이트 추가 (팀원은 추가만, 수정·삭제는 관리자 · 출장 사이트 관리)
+    function siteSelectHtml(cur, { name = 'siteId', inhouse = '사내', after = '' } = {}) {
+      return `<div data-site-box>
+        <select name="${name}" data-prev="${cur || ''}" onchange="siteSelectChange(this)" data-after="${escapeHtml(after)}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">${siteOptionsHtml(cur, { inhouse, addNew: true })}</select>
+        <div data-site-new class="hidden mt-2 p-2.5 rounded-lg border border-indigo-200 bg-indigo-50/50 space-y-2">
+          <input data-sn-name maxlength="40" placeholder="사이트 이름 (예: 고객사B 오창)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); siteNewAdd(this); }" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm bg-white" />
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select data-sn-kind onchange="this.parentElement.querySelector('[data-sn-country]').classList.toggle('hidden', this.value === '국내')" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option>국내</option><option>해외</option></select>
+            <select data-sn-country class="hidden border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="">국가 (비자 확인용)</option>${VISA_COUNTRIES.filter(c => c !== '기타').map(c => `<option>${c}</option>`).join('')}<option value="기타">기타</option></select>
+            <span class="ml-auto flex gap-1.5"><button type="button" onclick="this.closest('[data-site-new]').classList.add('hidden')" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:bg-white">취소</button><button type="button" onclick="siteNewAdd(this)" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">추가</button></span>
+          </div>
+          <p class="text-[10px] text-slate-400">추가한 사이트의 이름·색·시간대는 관리자가 출장 관리 › 출장 사이트 관리에서 고칠 수 있습니다.</p>
+        </div>
+      </div>`;
+    }
+    function siteSelectChange(sel) {
+      if (sel.value === '__new') {
+        sel.value = sel.dataset.prev || '';
+        const box = sel.closest('[data-site-box]').querySelector('[data-site-new]');
+        box.classList.remove('hidden');
+        box.querySelector('[data-sn-name]').focus();
+        return;
+      }
+      sel.dataset.prev = sel.value;
+      if (sel.dataset.after && typeof window[sel.dataset.after] === 'function') window[sel.dataset.after](sel.form);
+    }
+    function siteNewAdd(el) {
+      const wrap = el.closest('[data-site-box]'), box = wrap.querySelector('[data-site-new]'), sel = wrap.querySelector('select[data-prev]');
+      if (!myMemberId()) return showToast('팀원으로 로그인해야 사이트를 추가할 수 있습니다.', 'error');
+      const name = box.querySelector('[data-sn-name]').value.trim().slice(0, 40);
+      if (!name) return showToast('사이트 이름을 넣어 주세요.', 'error');
+      const same = state.tripSites.find(s => s.name.trim().toLowerCase() === name.toLowerCase());
+      let id = same ? same.id : '';
+      if (!same) {
+        const kind = box.querySelector('[data-sn-kind]').value;
+        const used = state.tripSites.map(s => s.color);
+        const site = { id: uid('ts'), name, color: TRIP_COLOR_KEYS.find(k => !used.includes(k)) || 'gray',
+          order: Math.max(0, ...state.tripSites.map(s => s.order || 0)) + 1, timeZone: kind === '국내' ? 'Asia/Seoul' : '',
+          country: kind === '국내' ? '국내' : box.querySelector('[data-sn-country]').value };
+        if (!commit([{ op: 'upsert', collection: 'tripSites', item: site, position: 'end' }])) return;
+        id = site.id;
+        showToast(`사이트 '${name}'을(를) 추가했습니다.`, 'success');
+      } else showToast(`'${same.name}' 사이트가 이미 있어 그것을 골랐습니다.`, 'info');
+      sel.innerHTML = siteOptionsHtml(id, { inhouse: sel.querySelector('option[value=""]') ? sel.querySelector('option[value=""]').textContent : '', addNew: true });
+      sel.value = id;
+      box.classList.add('hidden');
+      box.querySelector('[data-sn-name]').value = '';
+      siteSelectChange(sel);
+    }
     function tripSite(id) {
       return state.tripSites.find(s => s.id === id) || { id: '', name: '사이트 없음', color: 'gray' };
     }
@@ -11310,10 +11690,10 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
     }
 
-    const ISSUE_EXTRA_FILTERS = ['site', 'severity', 'member'];
+    const ISSUE_EXTRA_FILTERS = ['site', 'vision', 'severity', 'member'];
     let issueFilterPop = false;
     function toggleIssueFilterPop() { issueFilterPop = !issueFilterPop; renderAll(); }
-    function resetIssueExtraFilters() { state.issueFilter = { ...state.issueFilter, site: '', severity: '', member: '' }; renderAll(); }
+    function resetIssueExtraFilters() { state.issueFilter = { ...state.issueFilter, site: '', vision: '', severity: '', member: '' }; renderAll(); }
     // 필터 칸 바깥을 누르면 닫기
     document.addEventListener('click', e => {
       if (!issueFilterPop || !e.target.isConnected) return;
@@ -11337,12 +11717,13 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         if (f.status === '열린 이슈' && !issueOpen(i)) return false;
         if (f.status && f.status !== '열린 이슈' && f.status !== '전체' && i.status !== f.status) return false;
         if (f.site && f.site !== '전체' && (f.site === '사내' ? i.siteId : i.siteId !== f.site)) return false;
+        if (f.vision && f.vision !== '전체' && (f.vision === '없음' ? i.vision : i.vision !== f.vision)) return false;
         if (f.severity && f.severity !== '전체' && i.severity !== f.severity) return false;
         if (f.member && f.member !== '전체' && !i.assigneeIds.includes(f.member)) return false;
         if (f.quick === 'mine' && !(i.assigneeIds.includes(me) || i.authorId === me)) return false;
         if (f.quick === 'overdue' && !issueOverdue(i)) return false;
         if (f.quick === 'urgent' && !(issueOpen(i) && i.severity === '긴급')) return false;
-        if (q && ![i.title, i.content, i.equipment, i.cause, i.action, issueSiteName(i.siteId), ...i.logs.map(l => l.text)].join(' ').toLowerCase().includes(q)) return false;
+        if (q && ![i.title, i.content, i.equipment, i.vision, i.cause, i.action, issueSiteName(i.siteId), ...i.logs.map(l => l.text)].join(' ').toLowerCase().includes(q)) return false;
         return true;
       }).sort((a, b) => ISSUE_SEVERITIES.indexOf(a.severity) - ISSUE_SEVERITIES.indexOf(b.severity) || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
     }
@@ -11382,7 +11763,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                 <button type="button" onclick="toggleIssueFilterPop()" class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold border ${n || issueFilterPop ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'}"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>필터${n ? ` <span class="px-1.5 rounded-full bg-indigo-600 text-white text-[10px]">${n}</span>` : ''}</button>
                 ${issueFilterPop ? `<div id="issue-filter-pop" class="absolute left-3 right-3 sm:right-auto sm:left-0 sm:top-full sm:w-60 mt-1.5 z-30 bg-white border border-slate-200 rounded-xl shadow-lg p-3 space-y-2">
                   <div class="flex items-center"><p class="text-xs font-bold text-slate-700">필터</p>${n ? `<button type="button" onclick="resetIssueExtraFilters()" class="ml-auto text-[11px] font-semibold text-indigo-600 hover:text-indigo-800">초기화</button>` : ''}</div>
-                  <label class="block text-[11px] text-slate-500">사이트${sel('site', [{ v: '사내', l: '사내' }, ...sites.map(s => ({ v: s.id, l: s.name }))], '전체').replace('<select ', '<select style="width:100%" ')}</label>
+                  <label class="block text-[11px] text-slate-500">사이트${sel('site', [{ v: '사내', l: '사내' }, ...sites.filter(siteIsDomestic).map(s => ({ v: s.id, l: '국내 · ' + s.name })), ...sites.filter(s => !siteIsDomestic(s)).map(s => ({ v: s.id, l: s.name }))], '전체').replace('<select ', '<select style="width:100%" ')}</label>
+                  <label class="block text-[11px] text-slate-500">비전 종류${sel('vision', [...visionTypes().map(v => ({ v, l: v })), { v: '없음', l: '(없음)' }], '전체').replace('<select ', '<select style="width:100%" ')}</label>
                   <label class="block text-[11px] text-slate-500">심각도${sel('severity', ISSUE_SEVERITIES.map(s => ({ v: s, l: s })), '전체').replace('<select ', '<select style="width:100%" ')}</label>
                   <label class="block text-[11px] text-slate-500">담당자${sel('member', workMembers().map(m => ({ v: m.id, l: m.name })), '전체').replace('<select ', '<select style="width:100%" ')}</label>
                 </div>` : ''}
@@ -11417,7 +11799,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         <div class="md:hidden space-y-2">
           ${list.map(i => `
             <div onclick="openIssueModal('${i.id}')" class="bg-white rounded-2xl border ${issueOverdue(i) ? 'border-rose-200' : 'border-slate-200'} p-3.5 shadow-sm active:bg-slate-50 ${issueOpen(i) ? '' : 'opacity-60'}">
-              <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueBadge(ISSUE_STATUS_STYLE, i.status)}${issueSiteChip(i.siteId)}${issueTimeBadge(i)}</div>
+              <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueBadge(ISSUE_STATUS_STYLE, i.status)}${issueSiteChip(i.siteId)}${issueVisionChip(i)}${issueTimeBadge(i)}</div>
               <p class="text-[15px] font-semibold text-slate-900 mt-1.5 leading-snug">${escapeHtml(i.title)}</p>
               <p class="text-xs text-slate-500 mt-1">${i.equipment ? escapeHtml(i.equipment) + ' · ' : ''}${escapeHtml(issueAssignees(i))}${i.dueDate ? ` · <span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : ''}">~${i.dueDate.slice(5).replace('-', '/')}${issueOverdue(i) ? ' 지남' : ''}</span>` : ''}${i.logs.length ? ` · 💬${i.logs.length}` : ''}${i.attachments.length ? ` · 📎${i.attachments.length}` : ''}</p>
             </div>`).join('')}
@@ -11436,7 +11818,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                   <p class="font-semibold text-slate-900 line-clamp-2">${escapeHtml(i.title)} ${issueTimeBadge(i)}</p>
                   <p class="text-[11px] text-slate-500 truncate max-w-[420px]">${i.equipment ? escapeHtml(i.equipment) + ' · ' : ''}${DATE_RE.test(i.openedAt || '') ? i.openedAt.slice(5).replace('-', '/') : i.openedAt} 발생${i.logs.length ? ` · 💬${i.logs.length}` : ''}${i.attachments.length ? ` · 📎${i.attachments.length}` : ''}</p>
                 </td>
-                <td class="px-3 py-2.5">${issueSiteChip(i.siteId)}</td>
+                <td class="px-3 py-2.5"><div class="flex flex-wrap gap-1">${issueSiteChip(i.siteId)}${issueVisionChip(i)}</div></td>
                 <td class="px-3 py-2.5">${issueBadge(ISSUE_STATUS_STYLE, i.status)}</td>
                 <td class="px-3 py-2.5 text-xs text-slate-700 min-w-[72px]">${i.assigneeIds.length ? i.assigneeIds.map(id => `<span class="whitespace-nowrap">${escapeHtml(getMember(id).name)}</span>`).join(', ') : '<span class="text-slate-400">미지정</span>'}</td>
                 <td class="px-3 py-2.5 text-xs whitespace-nowrap ${issueOverdue(i) ? 'text-rose-600 font-bold' : 'text-slate-500'}">${i.dueDate ? i.dueDate.slice(5).replace('-', '/') + (issueOverdue(i) ? ' 지남' : '') : '-'}</td>
@@ -11448,7 +11830,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
 
     function renderIssueKanban(list) {
       return `
-        <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,.65fr)_minmax(0,.65fr)] gap-3">
+        <div class="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,.65fr)_minmax(0,.65fr)] gap-3">
           ${ISSUE_STATUSES.map(st => {
             const all = list.filter(i => i.status === st), done = ISSUE_CLOSED.includes(st);
             if (done) all.sort((a, b) => (b.closedAt || b.updatedAt || '').localeCompare(a.closedAt || a.updatedAt || ''));
@@ -11462,7 +11844,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               <div class="space-y-2">
                 ${col.map(i => card(i) || `
                   <div draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '${i.id}')" onclick="openIssueModal('${i.id}')" class="bg-white rounded-xl border ${issueOverdue(i) ? 'border-rose-200' : 'border-slate-200'} p-3 shadow-sm hover:border-indigo-300 cursor-pointer space-y-1.5">
-                    <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueSiteChip(i.siteId)}${issueTimeBadge(i)}</div>
+                    <div class="flex items-center gap-1.5 flex-wrap">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueSiteChip(i.siteId)}${issueVisionChip(i)}${issueTimeBadge(i)}</div>
                     <p class="text-sm font-semibold text-slate-900 leading-snug">${escapeHtml(i.title)}</p>
                     <p class="text-[11px] text-slate-500">${escapeHtml(issueAssignees(i))}${i.dueDate ? ` · <span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : ''}">~${i.dueDate.slice(5).replace('-', '/')}</span>` : ''}${i.logs.length ? ` · 💬${i.logs.length}` : ''}</p>
                   </div>`).join('') || '<p class="text-[11px] text-slate-400 text-center py-4">없음</p>'}
@@ -11525,7 +11907,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       openModal('이슈', `
         <div class="space-y-4">
           <div class="space-y-2">
-            <div class="flex flex-wrap items-center gap-1.5">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueBadge(ISSUE_STATUS_STYLE, i.status)}${issueSiteChip(i.siteId)}${dormantBadge(i)}${slaBadge(i)}<span class="text-xs text-slate-500">${escapeHtml(i.category)}</span>${i.siteId ? `<button type="button" onclick="openSiteBrief('${i.siteId}')" class="ml-auto text-[11px] font-semibold text-indigo-600 hover:text-indigo-800">사이트 이력 →</button>` : ''}</div>
+            <div class="flex flex-wrap items-center gap-1.5">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}${issueBadge(ISSUE_STATUS_STYLE, i.status)}${issueSiteChip(i.siteId)}${issueVisionChip(i)}${dormantBadge(i)}${slaBadge(i)}<span class="text-xs text-slate-500">${escapeHtml(i.category)}</span>${i.siteId ? `<button type="button" onclick="openSiteBrief('${i.siteId}')" class="ml-auto text-[11px] font-semibold text-indigo-600 hover:text-indigo-800">사이트 이력 →</button>` : ''}</div>
             <h3 class="text-lg font-bold text-slate-900 leading-snug">${escapeHtml(i.title)}</h3>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50">
@@ -11624,7 +12006,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     function openIssueEditModal(id = '', preset = {}) {
       const i = id ? state.issues.find(x => x.id === id) : null;
       issueEditBase = i ? clone(i) : null;
-      const v = i || { ...{ title: '', content: '', siteId: '', equipment: '', category: ISSUE_CATEGORIES[0], severity: '보통', assigneeIds: myMemberId() ? [myMemberId()] : [], status: '접수', openedAt: TODAY, dueDate: '', projectId: '', cause: '', action: '', attachments: [] }, ...preset };
+      const v = i || { ...{ title: '', content: '', siteId: '', equipment: '', vision: '', category: ISSUE_CATEGORIES[0], severity: '보통', assigneeIds: myMemberId() ? [myMemberId()] : [], status: '접수', openedAt: TODAY, dueDate: '', projectId: '', cause: '', action: '', attachments: [] }, ...preset };
       poolDraft = clone(v.attachments || []);
       const opt = (list, cur) => list.map(x => `<option value="${escapeHtml(x)}" ${cur === x ? 'selected' : ''}>${escapeHtml(x)}</option>`).join('');
       openModal(i ? '이슈 수정' : '이슈 등록', `
@@ -11637,10 +12019,12 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="col-span-2">
               <label class="block text-xs font-semibold text-slate-600 mb-1">사이트</label>
-              <select name="siteId" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
-                <option value="" ${!v.siteId ? 'selected' : ''}>사내</option>
-                ${tripSitesSorted().map(s => `<option value="${s.id}" ${v.siteId === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
-              </select>
+              ${siteSelectHtml(v.siteId, { after: 'issueSiteProject' })}
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">비전 종류 <span class="font-normal text-slate-400">(고르거나 직접 입력)</span></label>
+              <input name="vision" list="issue-vision-list" maxlength="40" value="${escapeHtml(v.vision || '')}" placeholder="예: Foil Vision" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              <datalist id="issue-vision-list">${visionTypes().map(x => `<option value="${escapeHtml(x)}"></option>`).join('')}</datalist>
             </div>
             <div class="col-span-2">
               <label class="block text-xs font-semibold text-slate-600 mb-1">장비 / 호기</label>
@@ -11726,6 +12110,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         content: (fd.get('content') || '').trim(),
         siteId: idOr(fd.get('siteId')),
         equipment: (fd.get('equipment') || '').trim().slice(0, 80),
+        vision: String(fd.get('vision') || '').trim().slice(0, 40),
         category: pick(fd.get('category'), ISSUE_CATEGORIES, '기타'),
         severity: pick(fd.get('severity'), ISSUE_SEVERITIES, '보통'),
         status: pick(fd.get('status'), ISSUE_STATUSES, '접수'),
@@ -11852,7 +12237,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         const solid = hex => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: xlsArgb(hex) } });
         const ws = wb.addWorksheet('이슈 목록', { views: [{ state: 'frozen', ySplit: 1, xSplit: 3 }] });
         ws.columns = [
-          { header: '심각도', width: 7 }, { header: '상태', width: 12 }, { header: '제목', width: 36 }, { header: '사이트', width: 15 }, { header: '장비/호기', width: 18 },
+          { header: '심각도', width: 7 }, { header: '상태', width: 12 }, { header: '제목', width: 36 }, { header: '사이트', width: 15 }, { header: '비전 종류', width: 14 }, { header: '장비/호기', width: 18 },
           { header: '분류', width: 18 }, { header: '담당', width: 16 }, { header: '발생일', width: 11 }, { header: '목표일', width: 11 }, { header: '해결일', width: 11 },
           { header: '내용', width: 45 }, { header: '원인', width: 30 }, { header: '조치', width: 30 }, { header: '처리 기록', width: 60 }, { header: '등록', width: 9 }
         ];
@@ -11860,13 +12245,13 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         const sevColor = { '긴급': '#fecdd3', '높음': '#fed7aa', '보통': '#e0e7ff', '낮음': '#f1f5f9' };
         list.forEach(i => {
           const row = ws.addRow([
-            i.severity, i.status, i.title, issueSiteName(i.siteId), i.equipment, i.category, issueAssignees(i), i.openedAt, i.dueDate, i.closedAt,
+            i.severity, i.status, i.title, issueSiteName(i.siteId), i.vision || '', i.equipment, i.category, issueAssignees(i), i.openedAt, i.dueDate, i.closedAt,
             i.content, i.cause, i.action, i.logs.map(l => `${fmtLogTime(l.at)} ${getMember(l.authorId).name}: ${l.text}`).join('\n'), getMember(i.authorId).name
           ]);
           row.eachCell({ includeEmpty: true }, c => { c.border = border; c.alignment = { vertical: 'top', wrapText: true }; });
           row.getCell(1).fill = solid(sevColor[i.severity] || '#ffffff');
           if (i.siteId) row.getCell(4).fill = solid(tripColor(tripSite(i.siteId)).bg);
-          if (issueOverdue(i)) row.getCell(9).font = { bold: true, color: { argb: 'FFE11D48' } };
+          if (issueOverdue(i)) row.getCell(10).font ={ bold: true, color: { argb: 'FFE11D48' } };
         });
         // 사이트별 요약
         const sum = wb.addWorksheet('사이트별 요약');
@@ -12036,7 +12421,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               </select>
               <div id="part-out-box" class="${p.status === '현장 반출' ? '' : 'hidden'} col-span-2 grid grid-cols-2 gap-2">
                 <select name="siteId" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5">
-                  ${tripSitesSorted().map(s => `<option value="${s.id}" ${p.siteId === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
+                  ${siteOptionsHtml(p.siteId, { inhouse: '' })}
                 </select>
                 <input type="date" name="backDate" value="${escapeHtml(p.backDate)}" title="복귀 예정일" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5" />
               </div>
@@ -12579,8 +12964,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">출장 현장 연결</label>
               <select name="siteId" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
-                <option value="">연결 안 함</option>
-                ${tripSitesSorted().map(s => `<option value="${s.id}" ${v.siteId === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
+                ${siteOptionsHtml(v.siteId, { inhouse: '연결 안 함' })}
               </select>
             </div>
             <div class="col-span-2 sm:col-span-1">
@@ -13248,8 +13632,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">사이트 (선택)</label>
               <select name="siteId" class="w-full border border-slate-200 rounded-lg px-2 py-2 text-sm">
-                <option value="">없음</option>
-                ${tripSitesSorted().map(s => `<option value="${s.id}" ${v.siteId === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
+                ${siteOptionsHtml(v.siteId, { inhouse: '없음' })}
               </select>
             </div>
           </div>
@@ -15038,7 +15421,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         }
       });
       state.issues.forEach(i => {
-        if ([i.title, i.content, i.equipment, i.cause, i.action].join(' ').toLowerCase().includes(q)) {
+        if ([i.title, i.content, i.equipment, i.vision, i.cause, i.action].join(' ').toLowerCase().includes(q)) {
           hits.push({ type: '이슈', title: `[${issueSiteName(i.siteId)}] ${i.title}`, action: `setActiveTab('issues'); openIssueModal('${i.id}')` });
         }
       });
