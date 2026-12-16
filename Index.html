@@ -2916,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261216-174215';
+    const APP_VERSION = '20261216-174604';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5635,6 +5635,8 @@
             return `
               <div class="bg-white rounded-2xl border ${authOn() && d.authorId === myMemberId() ? 'border-indigo-300' : 'border-slate-200'} p-4 shadow-sm md:grid md:grid-cols-[14rem_minmax(0,1fr)] md:gap-4">
                 <div class="pb-3 mb-3 border-b border-slate-100 md:pb-0 md:mb-0 md:border-b-0 md:border-r md:pr-3 flex flex-col">
+                <!-- PC: 오늘 한 일 두 칸의 기본 높이만큼 잡고 날씨 줄을 그 바닥에 맞춤 (일보가 길어지면 이름 근처에 그대로) -->
+                <div class="flex flex-col md:min-h-[123px]">
                 <div class="contents">
                   <div class="flex items-center gap-2.5 min-w-0 order-1 w-full">
                     <span class="w-8 h-8 shrink-0 rounded-xl ${author.color} text-white text-xs font-bold flex items-center justify-center">${escapeHtml(author.initials)}</span>
@@ -5643,13 +5645,14 @@
                     <div class="flex items-center ml-auto -mr-1.5">${acts}</div>
                   </div>
                   <!-- 날씨는 이름 아래 왼쪽, 이모티콘·멘트는 오른쪽 끝에 붙여서 (위 줄 메일·수정·삭제와 오른쪽 끝을 맞춤) -->
-                  <div class="flex items-center gap-1 order-3 mt-1.5 pl-[42px]">
+                  <div class="flex items-center gap-1 order-3 mt-1.5 md:mt-auto md:pt-1.5 pl-[42px]">
                     <span class="inline-flex shrink-0 w-[5.5rem]">${weatherBadge(d.condition)}</span>
                     <span class="ml-auto -mr-1.5 inline-flex items-center gap-0.5">${dailyLikeHtml(d)}${dailyNoteBtn(d)}</span>
                   </div>
                 </div>
                 <!-- 날짜·등록 시각·근무지: 이름 줄 아래 카드 폭 전체 (폰에서 버튼에 가려지지 않게) -->
                 <p class="order-2 mt-0.5 pl-[42px] text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap"><span class="whitespace-nowrap">${d.date} ${dowParen(d.date)}</span>${dailyRegTime(d)}${dailyWorkplaceBadge(d)}</p>
+                </div>
                 </div>
                 <!-- 왼쪽: 오늘 한 일(오전 위·오후 아래) / 오른쪽: 내일 할 일 · 블로커 · 멘트 -->
                 <div class="min-w-0 grid grid-cols-1 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2 md:gap-3 items-start">
