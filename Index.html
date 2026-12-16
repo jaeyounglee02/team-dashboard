@@ -2916,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261215-183814';
+    const APP_VERSION = '20261216-105007';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5580,7 +5580,11 @@
           <div class="flex flex-wrap items-center gap-2">
             <div class="inline-flex items-stretch">
               <button type="button" onclick="shiftDailyDate(-1)" title="하루 전" aria-label="하루 전" class="px-2 rounded-l-lg border border-r-0 border-slate-200 bg-white hover:bg-slate-50 active:bg-indigo-50 text-slate-600"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
-              <input type="date" data-keep="daily-date" value="${escapeHtml(state.dailyFilterDate)}" onchange="setDailyFilter('date', this.value)" class="text-xs sm:text-sm border border-slate-200 px-3 py-1.5 bg-slate-50 focus:bg-white outline-none" />
+              <label title="눌러서 날짜 고르기" class="relative flex items-center gap-1.5 border border-slate-200 px-3 py-1.5 bg-slate-50 hover:bg-white focus-within:bg-white cursor-pointer text-xs sm:text-sm font-semibold text-slate-700 whitespace-nowrap">
+                <i data-lucide="calendar" class="w-4 h-4 text-slate-400"></i>
+                <span>${state.dailyFilterDate ? formatHeaderDate(state.dailyFilterDate) : '날짜 고르기'}</span>
+                <input type="date" data-keep="daily-date" value="${escapeHtml(state.dailyFilterDate)}" onchange="setDailyFilter('date', this.value)" onclick="try { this.showPicker(); } catch (e) {}" aria-label="날짜" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+              </label>
               <button type="button" onclick="shiftDailyDate(1)" title="하루 뒤" aria-label="하루 뒤" class="px-2 rounded-r-lg border border-l-0 border-slate-200 bg-white hover:bg-slate-50 active:bg-indigo-50 text-slate-600"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
             </div>
             <button type="button" onclick="setDailyFilter('date', '')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 hover:bg-slate-50 ${state.dailyFilterDate === '' ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'text-slate-600'}">전체 날짜</button>
