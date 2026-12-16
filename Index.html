@@ -2916,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261216-170028';
+    const APP_VERSION = '20261216-170349';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5568,22 +5568,22 @@
       for (let i = 0; i < 14 && !isWorkday(d); i++) d = addDays(d, -1);
       return d;
     }
-    // 고른 날짜의 제출자 (누구나) · 미제출자 (관리자만, 근무일·휴가·합류 전 제외)
+    // 고른 날짜의 제출자 · 미제출자 (관리자만 보임. 미제출은 근무일만, 휴가·합류 전 제외)
     function dailySubmittersHtml() {
       const day = state.dailyFilterDate;
-      if (!DATE_RE.test(day || '')) return '';
+      if (!isAdmin() || !DATE_RE.test(day || '')) return '';
       const done = [...new Set(state.dailyReports.filter(d => d.date === day).map(d => d.authorId))].map(getMember).filter(m => m && m.id);
       const name = m => `<button type="button" onclick="setDailyFilter('member', '${m.id}')" title="${escapeHtml(m.name)} 일보만 보기" class="hover:text-indigo-700 hover:underline">${escapeHtml(m.name)}</button>`;
       const list = arr => arr.map(name).join('<span class="text-slate-300">, </span>');
       let miss = [];
-      if (isAdmin() && day <= TODAY && isWorkday(day)) {
+      if (day <= TODAY && isWorkday(day)) {
         const ids = new Set(done.map(m => m.id));
         miss = reportMembers().filter(m => !ids.has(m.id) && !(m.joinedAt && m.joinedAt > day) && leaveDaysIn(m.id, day, day) < 1);
       }
       if (!done.length && !miss.length) return '';
-      return `<div class="-mt-1 px-2 flex flex-col gap-1 text-xs text-slate-600">
+      return `<div class="-mt-1 px-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-slate-600">
           ${done.length ? `<p><span class="font-bold text-emerald-600 mr-1">제출 ${done.length}명</span>${list(done)}</p>` : ''}
-          ${miss.length ? `<p><span class="font-bold text-rose-600 mr-1">미제출 ${miss.length}명</span>${list(miss)} <span class="text-[11px] text-slate-400">(관리자만 보임)</span></p>` : ''}
+          ${miss.length ? `<p><span class="font-bold text-rose-600 mr-1">미제출 ${miss.length}명</span>${list(miss)}</p>` : ''}
         </div>`;
     }
     function renderDailyReports() {      const filtered = state.dailyReports.filter(d => {
