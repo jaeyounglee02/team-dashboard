@@ -2916,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261216-171840';
+    const APP_VERSION = '20261216-173839';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5634,25 +5634,27 @@
               + (canDeleteReport(d) ? `<button type="button" onclick="deleteItem('dailyReports', '${d.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="삭제"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : '');
             return `
               <div class="bg-white rounded-2xl border ${authOn() && d.authorId === myMemberId() ? 'border-indigo-300' : 'border-slate-200'} p-4 shadow-sm md:grid md:grid-cols-[14rem_minmax(0,1fr)] md:gap-4">
-                <div class="pb-3 mb-3 border-b border-slate-100 md:pb-0 md:mb-0 md:border-b-0 md:border-r md:pr-3 md:flex md:flex-col">
-                <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 md:contents">
-                  <div class="flex items-center gap-2.5 min-w-0 md:order-1 md:w-full">
+                <div class="pb-3 mb-3 border-b border-slate-100 md:pb-0 md:mb-0 md:border-b-0 md:border-r md:pr-3 flex flex-col">
+                <div class="contents">
+                  <div class="flex items-center gap-2.5 min-w-0 order-1 w-full">
                     <span class="w-8 h-8 shrink-0 rounded-xl ${author.color} text-white text-xs font-bold flex items-center justify-center">${escapeHtml(author.initials)}</span>
                     <p class="text-sm font-bold text-slate-900 leading-tight whitespace-nowrap">${escapeHtml(author.name)}${authOn() && d.authorId === myMemberId() ? ' <span class="text-[10px] font-bold text-indigo-600">(나)</span>' : ''}</p>
-                    <!-- PC: 메일·수정·삭제는 이름 줄 오른쪽 끝 (왼쪽 칸이 좁아 한 줄에 다 안 들어감) -->
-                    <div class="hidden md:flex items-center ml-auto -mr-1.5">${acts}</div>
+                    <!-- 메일·수정·삭제는 이름 줄 오른쪽 끝 -->
+                    <div class="flex items-center ml-auto -mr-1.5">${acts}</div>
                   </div>
-                  <div class="flex items-center gap-1 sm:gap-1.5 shrink-0 md:gap-1 md:order-3 md:mt-2">
-                    ${dailyLikeHtml(d)}${dailyNoteBtn(d)}
-                    ${weatherBadge(d.condition)}
-                    <span class="contents md:hidden">${acts}</span>
+                  <!-- 날씨 → 이모티콘 → 멘트. 날씨 칸은 가장 긴 '구름 조금' 폭으로 고정해 사람마다 같은 자리에 오게 -->
+                  <div class="flex items-center gap-1 order-3 mt-1.5 pl-[42px]">
+                    <span class="inline-flex shrink-0 w-[5.5rem]">${weatherBadge(d.condition)}</span>
+                    <span class="inline-flex shrink-0 w-11">${dailyLikeHtml(d)}</span>${dailyNoteBtn(d)}
                   </div>
                 </div>
                 <!-- 날짜·등록 시각·근무지: 이름 줄 아래 카드 폭 전체 (폰에서 버튼에 가려지지 않게) -->
-                <p class="mt-1 pl-[42px] md:order-2 md:mt-0.5 text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap"><span class="whitespace-nowrap">${d.date} ${dowParen(d.date)}</span>${dailyRegTime(d)}${dailyWorkplaceBadge(d)}</p>
+                <p class="order-2 mt-0.5 pl-[42px] text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap"><span class="whitespace-nowrap">${d.date} ${dowParen(d.date)}</span>${dailyRegTime(d)}${dailyWorkplaceBadge(d)}</p>
                 </div>
-                <div class="min-w-0 space-y-3">
-                <div class="report-clamp space-y-2.5 text-xs ${openReportClamps.has(d.id) ? 'is-open' : ''}" data-clamp-id="${d.id}" style="--clamp-h:17rem">
+                <!-- 왼쪽: 오늘 한 일(오전 위·오후 아래) / 오른쪽: 내일 할 일 · 블로커 · 멘트 -->
+                <div class="min-w-0 grid grid-cols-1 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2 md:gap-3 items-start">
+                <div class="min-w-0 space-y-2">
+                <div class="report-clamp space-y-2 text-xs ${openReportClamps.has(d.id) ? 'is-open' : ''}" data-clamp-id="${d.id}" style="--clamp-h:22rem">
                   ${isLegacyDaily(d) ? `
                   <div>
                     <span class="font-bold text-slate-500 block mb-1">어제 한 일 <span class="font-normal text-slate-400">(예전 형식)</span></span>
@@ -5662,20 +5664,16 @@
                     <span class="font-bold text-indigo-600 block mb-1">오늘 할 일 <span class="font-normal text-slate-400">(예전 형식)</span></span>
                     <p class="text-slate-800 whitespace-pre-wrap bg-indigo-50/50 p-2.5 rounded-lg leading-relaxed">${richText(d.today)}</p>
                   </div>` : `
-                  <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-                    <div class="bg-slate-50 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-amber-600">오전 한 일</span><p class="text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.morning || '-')}</p></div>
-                    <div class="bg-slate-50 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-sky-600">오후 한 일</span><p class="text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.afternoon || '-')}</p></div>
-                    <div class="bg-indigo-50/50 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-indigo-600">내일 할 일</span><p class="text-slate-800 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.tomorrow || '-')}</p></div>
-                  </div>`}
-                  ${!NO_BLOCKER_RE.test(d.blockers || '') ? `
-                    <div>
-                      <span class="font-bold text-rose-600 block mb-1">블로커 / 특이사항</span>
-                      <p class="text-rose-700 whitespace-pre-wrap bg-rose-50 p-2.5 rounded-lg leading-relaxed">${richText(d.blockers)}</p>
-                    </div>
-                  ` : ''}
+                  <div class="bg-slate-50 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-amber-600">오전 한 일</span><p class="text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.morning || '-')}</p></div>
+                  <div class="bg-slate-50 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-sky-600">오후 한 일</span><p class="text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.afternoon || '-')}</p></div>`}
                 </div>
                 ${reportClampButton(d.id)}
-                ${dailyNotesHtml(d)}
+                </div>
+                <div class="min-w-0 space-y-2 text-xs">
+                  ${isLegacyDaily(d) ? '' : `<div class="bg-indigo-50/50 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-indigo-600">내일 할 일</span><p class="text-slate-800 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.tomorrow || '-')}</p></div>`}
+                  ${!NO_BLOCKER_RE.test(d.blockers || '') ? `<div class="bg-rose-50 border border-rose-100 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-rose-600">블로커 / 특이사항</span><p class="text-rose-700 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.blockers)}</p></div>` : ''}
+                  ${dailyNotesHtml(d)}
+                </div>
                 </div>
               </div>
             `;
