@@ -2916,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261216-175916';
+    const APP_VERSION = '20261216-222946';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -11878,10 +11878,25 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       try {
         const res = await fetchReminderStatus(at);
         const tzLabel = tz => (TIME_ZONES.find(z => z.tz === tz) || { label: tz }).label;
+        const ids = [...new Set(res.plan.map(r => r.memberId))];
+        const localOf = r => `${escapeHtml(r.localDate.slice(5).replace('-', '/'))} (${'일월화수목금토'[parseYmd(r.localDate).getDay()]}) ${escapeHtml(r.localTime)}`;
+        // 폰: 한 사람 2줄 (1줄: 이름 · 현지 시각 / 2줄: 있는 곳 · 일간·주간 결과)
+        const phoneList = ids.map(id => {
+          const d = res.plan.find(r => r.memberId === id && r.kind !== 'weekly');
+          const w = res.plan.find(r => r.memberId === id && r.kind === 'weekly');
+          const r = d || w;
+          const st = (label, x) => x ? `<span class="whitespace-nowrap ${x.send ? 'text-rose-600 font-bold' : 'text-slate-500'}">${x.send ? '📧 ' : ''}${label} ${escapeHtml(x.reason)}</span>` : '';
+          return `
+            <li class="py-2 border-t border-slate-100 first:border-t-0">
+              <div class="flex items-baseline gap-2"><b class="text-slate-800 whitespace-nowrap">${escapeHtml(r.name)}</b><span class="min-w-0 truncate text-slate-400" title="${escapeHtml(r.where)} · ${escapeHtml(tzLabel(r.tz))}">${escapeHtml(r.where)}</span><span class="ml-auto shrink-0 tabular-nums text-slate-500">${localOf(r)}</span></div>
+              <div class="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">${st('일간', d)}${st('주간', w)}</div>
+            </li>`;
+        }).join('');
         document.getElementById('modal-body').innerHTML = `
           <div class="space-y-3">
             <p class="text-xs text-slate-500">${at ? `<b>${escapeHtml(new Date(at).toLocaleString('ko-KR'))}</b> 기준` : '지금 기준'}으로 계산한 결과입니다. 알림은 지금 <b class="${res.enabled ? 'text-emerald-600' : 'text-slate-600'}">${res.enabled ? '켜져' : '꺼져'}</b> 있습니다.${res.quota !== null ? ` 오늘 남은 메일 발송량: ${res.quota}통` : ''}</p>
-            <div class="overflow-x-auto">
+            <ul class="sm:hidden text-xs">${phoneList}</ul>
+            <div class="hidden sm:block overflow-x-auto">
               <table class="w-full text-xs border-collapse">
                 <thead><tr class="bg-slate-50 text-slate-600"><th class="px-2 py-1.5 text-left">이름</th><th class="px-2 py-1.5 text-left">있는 곳 (시간대)</th><th class="px-2 py-1.5">현지 시각</th><th class="px-2 py-1.5 text-left">일간보고 (17:30)</th><th class="px-2 py-1.5 text-left">주간보고 (목 11:00)</th></tr></thead>
                 <tbody>${[...new Set(res.plan.map(r => r.memberId))].map(id => {
