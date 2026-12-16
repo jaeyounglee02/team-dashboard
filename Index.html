@@ -2916,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261216-174604';
+    const APP_VERSION = '20261216-175523';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3438,6 +3438,23 @@
         btn.classList.toggle('hidden', !tooLong);
         btn.innerHTML = open ? '접기 <span aria-hidden="true">▴</span>' : '전체 보기 <span aria-hidden="true">▾</span>';
       });
+      syncDailyTomorrow();
+    }
+    // 일보(PC): 오른쪽 내일 할 일(+블로커)이 왼쪽 오전 한 일보다 짧으면 오전 한 일 바닥까지 내일 할 일 칸을 늘림. 길면 그대로.
+    function fitDailyTomorrow() {
+      const pc = window.matchMedia('(min-width: 768px)').matches;
+      document.querySelectorAll('[data-tmr-group]').forEach(g => {
+        const am = document.querySelector(`[data-am="${g.dataset.tmrGroup}"]`);
+        g.style.minHeight = pc && am && g.querySelector('[data-tmr]') ? am.offsetHeight + 'px' : '';
+      });
+    }
+    // 스타일이 늦게 입혀지거나 창 크기가 바뀌어 오전 한 일 높이가 달라져도 다시 맞추도록 지켜봄
+    function syncDailyTomorrow() {
+      if (!window.ResizeObserver) return fitDailyTomorrow();
+      if (!window.__tmrRO) window.__tmrRO = new ResizeObserver(() => fitDailyTomorrow());
+      window.__tmrRO.disconnect();
+      document.querySelectorAll('[data-am]').forEach(el => window.__tmrRO.observe(el));
+      fitDailyTomorrow(); setTimeout(fitDailyTomorrow, 300);
     }
     function toggleReportClamp(id) {
       const wasOpen = openReportClamps.has(id);
@@ -5667,14 +5684,17 @@
                     <span class="font-bold text-indigo-600 block mb-1">오늘 할 일 <span class="font-normal text-slate-400">(예전 형식)</span></span>
                     <p class="text-slate-800 whitespace-pre-wrap bg-indigo-50/50 p-2.5 rounded-lg leading-relaxed">${richText(d.today)}</p>
                   </div>` : `
-                  <div class="bg-slate-50 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-amber-600">오전 한 일</span><p class="text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.morning || '-')}</p></div>
+                  <div data-am="${d.id}" class="bg-slate-50 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-amber-600">오전 한 일</span><p class="text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.morning || '-')}</p></div>
                   <div class="bg-slate-50 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-sky-600">오후 한 일</span><p class="text-slate-700 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.afternoon || '-')}</p></div>`}
                 </div>
                 ${reportClampButton(d.id)}
                 </div>
                 <div class="min-w-0 space-y-2 text-xs">
-                  ${isLegacyDaily(d) ? '' : `<div class="bg-indigo-50/50 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-indigo-600">내일 할 일</span><p class="text-slate-800 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.tomorrow || '-')}</p></div>`}
+                  <!-- PC: 내일 할 일(+블로커)이 오전 한 일보다 짧으면 오전 한 일 바닥까지 늘림 (syncDailyTomorrow) -->
+                  <div data-tmr-group="${d.id}" class="flex flex-col gap-2">
+                  ${isLegacyDaily(d) ? '' : `<div data-tmr class="flex-1 bg-indigo-50/50 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-indigo-600">내일 할 일</span><p class="text-slate-800 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.tomorrow || '-')}</p></div>`}
                   ${!NO_BLOCKER_RE.test(d.blockers || '') ? `<div class="bg-rose-50 border border-rose-100 p-2.5 rounded-lg"><span class="text-[11px] font-bold text-rose-600">블로커 / 특이사항</span><p class="text-rose-700 whitespace-pre-wrap leading-relaxed mt-0.5">${richText(d.blockers)}</p></div>` : ''}
+                  </div>
                   ${dailyNotesHtml(d)}
                 </div>
                 </div>
