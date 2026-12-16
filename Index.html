@@ -2916,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261216-105007';
+    const APP_VERSION = '20261216-105358';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -5489,12 +5489,13 @@
     }
 
     // 일간보고 등록 시각: 날짜 옆에 'HH:mm' (다른 날 등록했으면 '(M/D HH:mm 등록)', 늦게 냈으면 '지연' 배지)
+    function dowParen(s) { return DATE_RE.test(s || '') ? `(${'일월화수목금토'[parseYmd(s).getDay()]})` : ''; }
     function dailyRegTime(d) {
       const t = d.createdAt ? new Date(d.createdAt) : null;
       if (!t || isNaN(t)) return '';
       const sameDay = ymd(t) === d.date;
       const hm = `${pad2(t.getHours())}:${pad2(t.getMinutes())}`;
-      return ` <span class="text-slate-500" title="등록 시각 ${escapeHtml(fmtLogTime(d.createdAt))}">${sameDay ? hm : `(${t.getMonth() + 1}/${t.getDate()} ${hm} 등록)`}</span>${dailyIsLate(d) && (isAdmin() || isMyReport(d)) ? ' <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[10px] align-middle" title="그날이 지나 다음 날 06:00 이후에 등록">지연</span>' : ''}`;
+      return ` <span class="text-slate-500" title="등록 시각 ${escapeHtml(fmtLogTime(d.createdAt))}">${sameDay ? hm : `(${t.getMonth() + 1}/${t.getDate()}${dowParen(ymd(t))} ${hm} 등록)`}</span>${dailyIsLate(d) && (isAdmin() || isMyReport(d)) ? ' <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold text-[10px] align-middle" title="그날이 지나 다음 날 06:00 이후에 등록">지연</span>' : ''}`;
     }
     // 주간보고 등록 시각: 'M/D(요일) HH:mm 등록' (예전 보고는 날짜만), 목 12:00 마감이 지나 냈으면 '지연'
     function weeklyRegTime(r) {
@@ -5531,7 +5532,7 @@
         return `<button type="button" onclick="openDailyModalFor('${p.date}')" class="mt-2 w-full text-left px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 hover:bg-amber-100">${when} 일보를 아직 안 썼어요 <span class="font-semibold text-indigo-600 whitespace-nowrap">· 쓰기 →</span></button>`;
       }
       if (!p.missing.length && !p.late.length) return `<p class="mt-2 text-[11px] font-semibold text-emerald-600">✓ ${when} 모두 제때 제출</p>`;
-      const at = r => { const t = new Date(r.createdAt); return `${ymd(t) === TODAY ? '오늘' : `${t.getMonth() + 1}/${t.getDate()}`} ${pad2(t.getHours())}:${pad2(t.getMinutes())}`; };
+      const at = r => { const t = new Date(r.createdAt); return `${ymd(t) === TODAY ? '오늘' : `${t.getMonth() + 1}/${t.getDate()}${dowParen(ymd(t))}`} ${pad2(t.getHours())}:${pad2(t.getMinutes())}`; };
       const sum = [p.missing.length && `<span class="text-rose-600 font-semibold">미제출 ${p.missing.length}</span>`, p.late.length && `<span class="text-amber-700 font-semibold">지연 ${p.late.length}</span>`].filter(Boolean).join(' · ');
       return `
         <details class="mt-2 text-xs group">
@@ -5630,7 +5631,7 @@
                   </div>
                 </div>
                 <!-- 날짜·등록 시각·근무지: 이름 줄 아래 카드 폭 전체 (폰에서 버튼에 가려지지 않게) -->
-                <p class="mt-1 pl-[42px] text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap"><span class="whitespace-nowrap">${d.date}${dailyRegTime(d)}</span>${dailyWorkplaceBadge(d)}</p>
+                <p class="mt-1 pl-[42px] text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap"><span class="whitespace-nowrap">${d.date} ${dowParen(d.date)}${dailyRegTime(d)}</span>${dailyWorkplaceBadge(d)}</p>
                 </div>
                 <div class="report-clamp space-y-2.5 text-xs ${openReportClamps.has(d.id) ? 'is-open' : ''}" data-clamp-id="${d.id}" style="--clamp-h:17rem">
                   ${isLegacyDaily(d) ? `
@@ -9581,8 +9582,8 @@ ${view === 'month' ? `
               ${renderAuthorField(item, true)}
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">날짜</label>
-              <input type="date" required name="date" value="${item ? item.date : dailyDefaultDate()}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              <label class="block text-xs font-semibold text-slate-600 mb-1">날짜 <span id="daily-date-dow" class="text-indigo-600">${dowParen(item ? item.date : dailyDefaultDate())}</span></label>
+              <input type="date" required name="date" value="${item ? item.date : dailyDefaultDate()}" oninput="document.getElementById('daily-date-dow').textContent = dowParen(this.value)" onchange="document.getElementById('daily-date-dow').textContent = dowParen(this.value)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -9691,7 +9692,7 @@ ${view === 'month' ? `
       const btn = e => `<button type="button" onclick="setDailyLike('${d.id}', '${e}')" class="w-9 h-9 rounded-lg text-xl leading-none ${e === cur ? 'bg-amber-100 ring-1 ring-amber-300' : 'hover:bg-amber-50'}">${e}</button>`;
       openModal('반응 고르기', `
         <div class="space-y-2">
-          <p class="text-xs text-slate-500">${escapeHtml(getMember(d.authorId).name)} · ${d.date} 일간보고 · 고른 이모티콘 하나만 카드에 보입니다</p>
+          <p class="text-xs text-slate-500">${escapeHtml(getMember(d.authorId).name)} · ${d.date} ${dowParen(d.date)} 일간보고 · 고른 이모티콘 하나만 카드에 보입니다</p>
           <div class="flex flex-wrap gap-0.5">${EMOJI_QUICK.map(btn).join('')}</div>
           ${EMOJI_MORE.map(([t, list]) => `<div><p class="text-[10px] font-bold text-slate-500 px-1">${t}</p><div class="flex flex-wrap gap-0.5">${list.map(btn).join('')}</div></div>`).join('')}
           ${mine ? `<div class="flex justify-end pt-1"><button type="button" onclick="setDailyLike('${d.id}', '')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50">반응 지우기</button></div>` : ''}
@@ -9812,7 +9813,7 @@ ${view === 'month' ? `
       const reply = !isAdmin();
       openModal(reply ? '답글 달기' : '멘트 남기기', `
         <form onsubmit="saveDailyNote(event, '${d.id}')" class="space-y-3">
-          <p class="text-xs text-slate-500">${escapeHtml(getMember(d.authorId).name)} · ${d.date} 일간보고 · <b class="text-violet-700">작성자와 관리자만 봅니다</b></p>
+          <p class="text-xs text-slate-500">${escapeHtml(getMember(d.authorId).name)} · ${d.date} ${dowParen(d.date)} 일간보고 · <b class="text-violet-700">작성자와 관리자만 봅니다</b></p>
           ${(d.notes || []).length ? `<div class="rounded-lg bg-slate-50 px-3 py-2 space-y-1 text-xs max-h-40 overflow-y-auto">${d.notes.map(n => `<p class="break-words"><b class="text-slate-700">${escapeHtml(getMember(n.authorId).name)}</b> <span class="text-slate-600 whitespace-pre-line">${escapeHtml(n.text)}</span></p>`).join('')}</div>` : ''}
           <textarea name="text" required maxlength="1000" rows="3" placeholder="${reply ? '답글을 적어 주세요' : '예: 원인 분석 잘했어요. 내일 결과 공유 부탁해요'}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
           ${emojiBarHtml()}
@@ -15754,8 +15755,8 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const reports = state.dailyReports.filter(d => (!state.dailyFilterDate || d.date === state.dailyFilterDate) && (isAdmin() || d.authorId === me)); // 관리자가 아니면 내 일보만
       const md = reports.map(d => {
         const author = getMember(d.authorId);
-        if (isLegacyDaily(d)) return `### [${d.date}] ${author.name} (${weatherLabel(d.condition)})\n- 어제: ${d.yesterday.replace(/\n/g, ' ')}\n- 오늘: ${d.today.replace(/\n/g, ' ')}\n- 블로커: ${d.blockers}`;
-        return `### [${d.date}] ${author.name} (${weatherLabel(d.condition)}${d.workplace ? ' · ' + dailyWorkplaceLabel(d) : ''})\n- 오전: ${(d.morning || '-').replace(/\n/g, ' ')}\n- 오후: ${(d.afternoon || '-').replace(/\n/g, ' ')}\n- 내일: ${(d.tomorrow || '-').replace(/\n/g, ' ')}\n- 블로커: ${d.blockers}`;
+        if (isLegacyDaily(d)) return `### [${d.date} ${dowParen(d.date)}] ${author.name} (${weatherLabel(d.condition)})\n- 어제: ${d.yesterday.replace(/\n/g, ' ')}\n- 오늘: ${d.today.replace(/\n/g, ' ')}\n- 블로커: ${d.blockers}`;
+        return `### [${d.date} ${dowParen(d.date)}] ${author.name} (${weatherLabel(d.condition)}${d.workplace ? ' · ' + dailyWorkplaceLabel(d) : ''})\n- 오전: ${(d.morning || '-').replace(/\n/g, ' ')}\n- 오후: ${(d.afternoon || '-').replace(/\n/g, ' ')}\n- 내일: ${(d.tomorrow || '-').replace(/\n/g, ' ')}\n- 블로커: ${d.blockers}`;
       }).join('\n\n');
       copyTextToClipboard(plainText(md) || '등록된 일간보고가 없습니다.', '일간보고 요약이 클립보드에 복사되었습니다.');
     }
