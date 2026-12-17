@@ -2916,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261217-094127';
+    const APP_VERSION = '20261217-094415';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -4086,7 +4086,7 @@
               <p class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(member.name)}</p>
               <span class="ml-auto shrink-0">${weatherBadge(report.condition)}</span>
             </div>
-            <p class="text-xs text-slate-700 mt-2 whitespace-pre-line line-clamp-3">${escapeHtml(plainText(text))}</p>
+            <p class="text-xs text-slate-700 mt-2 whitespace-pre-wrap line-clamp-3">${escapeHtml(plainText(text))}</p>
             <p class="text-[11px] text-slate-400 mt-1">${shortDate(report.date)} 일간보고</p>
           </div>`;
       }).join('') : '<p class="text-xs text-slate-400 py-2">오늘 보고된 블로커 없음</p>';
@@ -6343,7 +6343,7 @@ ${view === 'month' ? `
             ${ended ? '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">마감</span>' : ''}
             <span class="ml-auto ${!ended && dLeft !== null && dLeft <= 3 ? 'text-rose-600 font-semibold' : ''}">${due}</span>
           </div>
-          ${p.desc ? `<p class="text-sm text-slate-700 whitespace-pre-line break-words rounded-lg bg-slate-50 border border-slate-100 px-3 py-2">${richText(p.desc)}</p>` : ''}
+          ${p.desc ? `<p class="text-sm text-slate-700 whitespace-pre-wrap break-words rounded-lg bg-slate-50 border border-slate-100 px-3 py-2">${richText(p.desc)}</p>` : ''}
           <div>${ideaBodyHtml(p)}</div>
           ${manage ? `<div class="flex justify-end gap-1 text-xs pt-1">${manage}</div>` : ''}
         </div>`;
@@ -6394,7 +6394,7 @@ ${view === 'month' ? `
             <span class="ml-auto flex gap-1 shrink-0">${mark}${p.anonymous ? '<span class="px-1.5 rounded bg-violet-600 text-white text-[10px] font-bold">익명</span>' : ''}</span>
           </span>
           <span class="text-base sm:text-lg font-bold text-slate-900 leading-snug break-keep [overflow-wrap:anywhere]">${escapeHtml(p.title)}</span>
-          <span class="mt-1 text-xs sm:text-[13px] text-slate-700 leading-snug whitespace-pre-line break-keep [overflow-wrap:anywhere] line-clamp-3">${richTextPreview(p.desc || '')}</span>
+          <span class="mt-1 text-xs sm:text-[13px] text-slate-700 leading-snug whitespace-pre-wrap break-keep [overflow-wrap:anywhere] line-clamp-3">${richTextPreview(p.desc || '')}</span>
           <span class="flex-1"></span>
           <span class="mt-2 text-[11px] text-slate-700"><span class="whitespace-nowrap">📝 의견 ${notes.length}</span>${likes ? ` · <span class="whitespace-nowrap">👍 ${likes}</span>` : ''}${replies ? ` · <span class="whitespace-nowrap">💬 ${replies}</span>` : ''}</span>
           <span class="text-[11px] text-slate-600 truncate">${due}</span>
@@ -6449,7 +6449,7 @@ ${view === 'month' ? `
             <div class="flex items-center gap-2 flex-wrap min-w-0">${marks}<h4 class="text-sm ${p.kind === 'idea' ? 'font-semibold text-slate-600' : 'font-bold text-slate-900'} break-words">${escapeHtml(p.title)}</h4></div>
             <span class="text-xs whitespace-nowrap ${!ended && dLeft !== null && dLeft <= 3 ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${due}</span>
           </div>
-          <p class="text-xs text-slate-500 mt-1">${escapeHtml(getMember(p.authorId).name)} · ${p.date ? shortDate(p.date) : ''}${p.desc ? ' · ' : ''}<span class="whitespace-pre-line">${richText(p.desc)}</span></p>
+          <p class="text-xs text-slate-500 mt-1">${escapeHtml(getMember(p.authorId).name)} · ${p.date ? shortDate(p.date) : ''}${p.desc ? ' · ' : ''}<span class="whitespace-pre-wrap">${richText(p.desc)}</span></p>
           <div class="mt-3">${body}</div>
           ${manage ? `<div class="mt-3 flex justify-end gap-1 text-xs">${manage}</div>` : ''}
         </div>`;
@@ -6482,7 +6482,7 @@ ${view === 'month' ? `
           <p class="text-[11px] font-semibold text-slate-500 mb-1.5 flex items-center gap-1"><i data-lucide="message-square-text" class="w-3.5 h-3.5"></i>의견 ${comments.length}</p>
           <div class="space-y-1.5">${comments.map(([m, t]) => {
             const picks = (p.votes[m] || []).map(optText).filter(Boolean).join(', ');
-            return `<div class="text-xs text-slate-700 break-words"><span class="font-semibold ${m === me ? 'text-indigo-700' : 'text-slate-800'}">${p.anonymous ? (m === me ? '나' : '익명') : escapeHtml(getMember(m).name)}</span>${!p.anonymous && picks ? `<span class="text-slate-400"> · ${escapeHtml(picks)}</span>` : ''}<span class="text-slate-400"> : </span><span class="whitespace-pre-line">${escapeHtml(t)}</span></div>`;
+            return `<div class="text-xs text-slate-700 break-words"><span class="font-semibold ${m === me ? 'text-indigo-700' : 'text-slate-800'}">${p.anonymous ? (m === me ? '나' : '익명') : escapeHtml(getMember(m).name)}</span>${!p.anonymous && picks ? `<span class="text-slate-400"> · ${escapeHtml(picks)}</span>` : ''}<span class="text-slate-400"> : </span><span class="whitespace-pre-wrap">${escapeHtml(t)}</span></div>`;
           }).join('')}</div>
         </div>` : '';
       const dLeft = p.endDate ? daysUntil(p.endDate) : null;
@@ -6534,7 +6534,7 @@ ${view === 'month' ? `
             <div class="flex items-center gap-2 flex-wrap min-w-0">${marks}<h4 class="text-sm font-bold text-slate-900 break-words">${escapeHtml(p.title)}</h4></div>
             <span class="text-xs whitespace-nowrap ${!ended && dLeft !== null && dLeft <= 3 ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${due}</span>
           </div>
-          <p class="text-xs text-slate-500 mt-1">${escapeHtml(getMember(p.authorId).name)} · ${p.date ? shortDate(p.date) : ''}${p.desc ? ' · ' : ''}<span class="whitespace-pre-line">${richText(p.desc)}</span></p>
+          <p class="text-xs text-slate-500 mt-1">${escapeHtml(getMember(p.authorId).name)} · ${p.date ? shortDate(p.date) : ''}${p.desc ? ' · ' : ''}<span class="whitespace-pre-wrap">${richText(p.desc)}</span></p>
           ${showForm ? `
             <form onsubmit="votePoll(event, '${p.id}')" onchange="pollFormChange(this, '${p.id}')" class="mt-3 space-y-2">
               ${formRows}
@@ -6602,7 +6602,7 @@ ${view === 'month' ? `
         const rest = ids.length - withText.length;
         return `<div class="rounded-xl border ${st.box} p-2.5 space-y-1.5 min-w-0">
           <p class="text-[11px] font-bold ${st.head}">${st.emoji} ${o.text} 이유 <span class="font-semibold opacity-70">${ids.length}</span></p>
-          ${withText.map(m => `<p class="text-xs text-slate-700 leading-snug break-words whitespace-pre-line">· ${escapeHtml(p.comments[m])}${who(m) ? ` <span class="${m === me ? 'text-indigo-600 font-semibold' : 'text-slate-400'}">${who(m)}</span>` : ''}</p>`).join('')}
+          ${withText.map(m => `<p class="text-xs text-slate-700 leading-snug break-words whitespace-pre-wrap">· ${escapeHtml(p.comments[m])}${who(m) ? ` <span class="${m === me ? 'text-indigo-600 font-semibold' : 'text-slate-400'}">${who(m)}</span>` : ''}</p>`).join('')}
           ${rest ? `<p class="text-[11px] text-slate-400">${withText.length ? '+' : ''}${rest}명 (이유 없음)</p>` : ''}
           ${!ids.length ? '<p class="text-[11px] text-slate-400">아직 없음</p>' : ''}
         </div>`;
@@ -6726,7 +6726,7 @@ ${view === 'month' ? `
         return `<div class="idea-note relative ${ideaColor(n)} ${tilt} hover:rotate-0 hover:scale-[1.03] transition p-2.5 pt-4 sm:p-3 sm:pt-4 min-h-[130px] sm:min-h-[160px] flex flex-col shadow-md ${mine ? 'ring-2 ring-indigo-400' : ''}">
           <span class="absolute -top-2 left-1/2 -translate-x-1/2 w-12 h-4 bg-white/60 border border-white/80 shadow-sm rotate-[-2deg]" aria-hidden="true"></span>
           ${mine && !ended ? `<div class="absolute top-1 right-1 flex"><button type="button" onclick="ideaEditing = '${n.id}'; renderAll()" title="고치기" class="p-1 text-slate-400 hover:text-indigo-600"><i data-lucide="pencil" class="w-3 h-3"></i></button><button type="button" onclick="deleteIdea('${p.id}', '${n.id}')" title="지우기" class="p-1 text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-3 h-3"></i></button></div>` : ''}
-          <p class="text-sm sm:text-base font-medium text-slate-900 leading-snug whitespace-pre-line break-keep [overflow-wrap:anywhere] flex-1 ${mine && !ended ? 'pr-8' : ''}">${escapeHtml(n.text)}</p>
+          <p class="text-sm sm:text-base font-medium text-slate-900 leading-snug whitespace-pre-wrap break-keep [overflow-wrap:anywhere] flex-1 ${mine && !ended ? 'pr-8' : ''}">${escapeHtml(n.text)}</p>
           <p class="text-[11px] text-slate-500 truncate mt-2">${who(n)}</p>          <div class="flex items-center justify-end gap-1 mt-1 text-[11px]">
             <button type="button" onclick="openIdeaThread('${p.id}', '${n.id}')" title="댓글" class="px-1.5 py-0.5 rounded-md font-bold bg-white/70 text-slate-600 hover:bg-white">💬${(n.replies || []).length ? ' ' + n.replies.length : ''}</button>
             <button type="button" ${me && !ended ? `onclick="toggleIdeaLike('${p.id}', '${n.id}')"` : 'disabled'} title="${likers.length ? escapeHtml(likers.join(', ')) : liked ? '👍 취소' : '공감하면 👍'}" class="px-1.5 py-0.5 rounded-md font-bold ${liked ? 'bg-indigo-600 text-white' : 'bg-white/80 text-indigo-700'}">👍 ${n.votes.length || ''}</button>
@@ -6800,7 +6800,7 @@ ${view === 'month' ? `
         <div class="space-y-3">
           ${threadBackId === id ? `<button type="button" onclick="openBoard('${id}')" class="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-indigo-600"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>${escapeHtml(p.title)}(으)로 돌아가기</button>` : ''}
           <div class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5">
-            <p class="text-sm text-slate-800 whitespace-pre-line break-words">${escapeHtml(n.text)}</p>
+            <p class="text-sm text-slate-800 whitespace-pre-wrap break-words">${escapeHtml(n.text)}</p>
             <p class="text-[11px] text-slate-400 mt-1">${who(n.authorId)} · 👍 ${n.votes.length}</p>
           </div>
           <div class="space-y-2 max-h-72 overflow-y-auto">
@@ -6808,7 +6808,7 @@ ${view === 'month' ? `
               <div class="flex gap-2 text-sm">
                 <div class="min-w-0 flex-1 rounded-xl bg-slate-50 border border-slate-100 px-3 py-2">
                   <p class="text-[11px] font-semibold text-slate-500">${who(r.authorId)}${p.anonymous ? '' : ` <span class="font-normal text-slate-400">${fmtLogTime(r.at)}</span>`}</p>
-                  <p class="text-slate-800 whitespace-pre-line break-words">${escapeHtml(r.text)}</p>
+                  <p class="text-slate-800 whitespace-pre-wrap break-words">${escapeHtml(r.text)}</p>
                 </div>
                 ${r.authorId === me && !ended ? `<button type="button" onclick="deleteIdeaReply('${id}', '${nid}', '${r.id}')" title="댓글 지우기" class="self-start p-1 text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
               </div>`).join('') : '<p class="text-xs text-slate-400 text-center py-2">아직 댓글이 없습니다.</p>'}
@@ -7752,7 +7752,7 @@ ${view === 'month' ? `
         bar.innerHTML = b('bold', 'B', '굵게 (Ctrl+B)', 'font-black text-slate-800')
           + b('red', 'A', '빨강 강조', 'font-bold text-rose-600')
           + b('mark', '<span class="bg-yellow-200 px-0.5 rounded-sm">형광</span>', '형광펜', 'text-slate-700')
-          + b('list', '• 목록', '고른 줄 앞에 • 붙이기/빼기', 'text-slate-600')
+          + b('list', '- 목록', '고른 줄 앞에 - 붙이기/빼기', 'text-slate-600')
           + b('num', '1. 번호', '고른 줄 앞에 1. 2. 3. 번호 붙이기/빼기', 'text-slate-600')
           + b('photo', '🖼 사진', '사진 넣기 (캡처한 뒤 입력 칸에 Ctrl+V 해도 됩니다)', 'text-slate-600');
         ta.parentNode.insertBefore(bar, ta);
@@ -7898,7 +7898,7 @@ ${view === 'month' ? `
           if (!l.trim()) return l;
           if (allOn) return l.replace(mark, '$1');
           const ind = (l.match(/^\s*/) || [''])[0], body = l.replace(BUL, '$1').replace(NUM, '$1').slice(ind.length);
-          return ind + (kind === 'list' ? '• ' : (++n) + '. ') + body;
+          return ind + (kind === 'list' ? '- ' : (++n) + '. ') + body;
         }).join('\n');
         replaceTextareaRange(ta, ls, le, out);
         ta.setSelectionRange(ls, ls + out.length);
@@ -7977,7 +7977,7 @@ ${view === 'month' ? `
     function askConfirm({ title, message, confirmLabel = '확인', cancelLabel = '취소', danger = true, requireText = '', check = null, onConfirm, onCancel }) {
       openModal(title, `
         <div class="space-y-4">
-          <p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(message)}</p>
+          <p class="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">${escapeHtml(message)}</p>
           ${check ? `<label class="flex items-start gap-2 px-3 py-2.5 rounded-lg bg-rose-50 border border-rose-100 text-sm text-slate-700 cursor-pointer"><input id="confirm-check" type="checkbox" ${check.checked ? 'checked' : ''} class="mt-0.5 accent-rose-600" /><span>${escapeHtml(check.label)}</span></label>` : ''}
           ${requireText ? `
             <div>
@@ -8792,7 +8792,7 @@ ${view === 'month' ? `
               <div class="col-span-2"><p class="text-[11px] font-semibold text-slate-400">${p.outsource ? '관리 담당 · 보조' : '주업무 · 보조업무'}</p><p class="text-slate-800">${escapeHtml((p.assigneeIds || []).map(x => getMember(x).name).join(', ') || '-')}${projectSubIds(p).length ? `<span class="text-slate-400"> · 보조 ${escapeHtml(projectSubIds(p).map(x => getMember(x).name).join(', '))}</span>` : ''}</p></div>
             </div>
             ${(p.phases || []).length ? projectPhaseChart(p) : canPlanProject(p) ? `<button type="button" onclick="openProjectModal('${p.id}')" class="w-full p-3 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500 hover:border-indigo-300 hover:text-indigo-600">+ 단계 일정 넣기 (설계 · SW 개발 · Turn-on · Setup …)</button>` : ''}
-            ${p.description ? `<p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(p.description)}</p>` : ''}
+            ${p.description ? `<p class="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">${escapeHtml(p.description)}</p>` : ''}
           </div>
 
           ${renderProjectSwUpdates(p)}
@@ -9097,7 +9097,7 @@ ${view === 'month' ? `
                   <div class="min-w-0 flex-1 p-2.5 rounded-xl ${reuse ? 'bg-emerald-50/70 border border-emerald-100' : 'bg-slate-50'}">
                     <div class="flex items-start gap-1"><p class="flex-1 text-[11px] text-slate-500"><span class="px-1.5 py-px rounded ${reuse ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'} font-bold mr-1">${escapeHtml(l.type)}</span><b class="text-slate-700">${escapeHtml(m.name)}</b> · ${fmtLogTime(l.at)}</p>${logDelBtn('swAssets', s.id, l.id, 'openSwDetail')}</div>
                     ${tgt ? `<p class="text-sm font-semibold text-slate-800 mt-1">→ ${escapeHtml(tgt)}</p>` : ''}
-                    ${l.text ? `<p class="text-sm text-slate-700 whitespace-pre-line mt-0.5 break-words">${mentionText(l.text)}</p>` : ''}
+                    ${l.text ? `<p class="text-sm text-slate-700 whitespace-pre-wrap mt-0.5 break-words">${mentionText(l.text)}</p>` : ''}
                   </div>
                 </div>`; }).join('') : '<p class="text-xs text-slate-400">아직 기록이 없습니다. 다른 프로젝트에 가져다 쓰거나 기능을 넣으면 남겨 주세요.</p>'}
             </div>
@@ -9540,9 +9540,9 @@ ${view === 'month' ? `
       }
       return '';
     }
-    // 일간보고 글머리표 줄 → '• 내용' 줄 목록
+    // 일간보고 글머리표 줄 → '- 내용' 줄 목록
     function dailyBulletLines(t) {
-      return String(cleanBullets(t) || '').split('\n').map(s => s.trim().replace(/^(?:[•\-·*]\s*|\d+[.)]\s+)/, '')).filter(Boolean).map(s => '• ' + s);
+      return String(cleanBullets(t) || '').split('\n').map(s => s.trim().replace(/^(?:[•\-·*]\s*|\d+[.)]\s+)/, '')).filter(Boolean).map(s => '- ' + s);
     }
     // 주간보고 창: 고른 작성자의 그 주 일간보고로 금주 완료·차주 계획·이슈 채우기 (빈 칸·기본값 칸만)
     function fillWeeklyFromDaily(btn) {
@@ -9557,7 +9557,7 @@ ${view === 'month' ? `
       const done = uniq(list.flatMap(d => [...dailyBulletLines(d.morning), ...dailyBulletLines(d.afternoon), ...dailyBulletLines(d.today)]));
       const last = list[list.length - 1];
       const plan = dailyBulletLines(last.tomorrow);
-      const issues = uniq(list.flatMap(d => dailyBulletLines(d.blockers)).filter(s => !/^•\s*(특이\s*사항\s*)?(없음|없습니다|無|-)\.?$/.test(s)));
+      const issues = uniq(list.flatMap(d => dailyBulletLines(d.blockers)).filter(s => !/^-\s*(특이\s*사항\s*)?(없음|없습니다|無|-)\.?$/.test(s)));
       const isDefault = v => /^[\s•\-·]*$/.test(v) || /^특이\s*사항\s*없음\.?$/.test(v.trim());
       const filled = [], kept = [];
       const put = (name, label, lines) => {
@@ -9811,7 +9811,7 @@ ${view === 'month' ? `
           <p class="text-[11px] font-bold text-violet-700 flex items-center gap-1">💬 멘트 <span class="font-normal text-violet-500">· 작성자와 관리자만 보임</span>${isAdmin() && d.authorId !== me ? dailyNoteStatusChip(d) : ''}</p>
           ${notes.map(n => `<div class="flex items-start gap-1.5 min-w-0">
             <span class="font-semibold text-slate-800 shrink-0">${escapeHtml(getMember(n.authorId).name)}</span>
-            <span class="text-slate-700 whitespace-pre-line break-words min-w-0 flex-1">${escapeHtml(n.text)}</span>
+            <span class="text-slate-700 whitespace-pre-wrap break-words min-w-0 flex-1">${escapeHtml(n.text)}</span>
             <span class="text-[10px] text-slate-400 shrink-0 pt-px">${fmtLogTime(n.at)}</span>
             ${n.authorId === me ? `<button type="button" onclick="deleteDailyNote('${d.id}', '${n.id}')" title="내 멘트 지우기" class="shrink-0 -mt-0.5 px-1 text-slate-300 hover:text-rose-600 text-sm leading-none">×</button>` : ''}
           </div>`).join('')}
@@ -9850,7 +9850,7 @@ ${view === 'month' ? `
       openModal(reply ? '답글 달기' : '멘트 남기기', `
         <form onsubmit="saveDailyNote(event, '${d.id}')" class="space-y-3">
           <p class="text-xs text-slate-500">${escapeHtml(getMember(d.authorId).name)} · ${d.date} ${dowParen(d.date)} 일간보고 · <b class="text-violet-700">작성자와 관리자만 봅니다</b></p>
-          ${(d.notes || []).length ? `<div class="rounded-lg bg-slate-50 px-3 py-2 space-y-1 text-xs max-h-40 overflow-y-auto">${d.notes.map(n => `<p class="break-words"><b class="text-slate-700">${escapeHtml(getMember(n.authorId).name)}</b> <span class="text-slate-600 whitespace-pre-line">${escapeHtml(n.text)}</span></p>`).join('')}</div>` : ''}
+          ${(d.notes || []).length ? `<div class="rounded-lg bg-slate-50 px-3 py-2 space-y-1 text-xs max-h-40 overflow-y-auto">${d.notes.map(n => `<p class="break-words"><b class="text-slate-700">${escapeHtml(getMember(n.authorId).name)}</b> <span class="text-slate-600 whitespace-pre-wrap">${escapeHtml(n.text)}</span></p>`).join('')}</div>` : ''}
           <textarea name="text" required maxlength="1000" rows="3" placeholder="${reply ? '답글을 적어 주세요' : '예: 원인 분석 잘했어요. 내일 결과 공유 부탁해요'}" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"></textarea>
           ${emojiBarHtml()}
           <div class="flex justify-end gap-2">
@@ -10858,10 +10858,9 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       `);
     }
 
-    // 본문 보기: 서식(굵게·빨강·형광·사진) + 줄 앞 '## ' 은 소제목, '- ' 은 • 목록으로
+    // 본문 보기: 서식(굵게·빨강·형광·사진) + 줄 앞 '## ' 은 소제목
     function poolBodyHtml(str) {
       return richText(String(str || '').trim())
-        .replace(/^([ \t]*)- /gm, '$1• ')
         .replace(/^#{1,3} (.+)\n?/gm, '<span class="block font-bold text-slate-900 mt-1">$1</span>');
     }
     function openPoolEditModal(id = '') {
@@ -11694,7 +11693,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           ${body}
         </div>`;
       const lines = list => list.length
-        ? list.map(x => `<div class="text-xs text-slate-700 leading-relaxed"><span class="inline-block px-1.5 py-px rounded bg-white border border-slate-200 text-[10px] font-semibold text-slate-500 mr-1 align-top">${x.week}</span><span class="whitespace-pre-line">${escapeHtml(x.text)}</span></div>`).join('<div class="h-1.5"></div>')
+        ? list.map(x => `<div class="text-xs text-slate-700 leading-relaxed"><span class="inline-block px-1.5 py-px rounded bg-white border border-slate-200 text-[10px] font-semibold text-slate-500 mr-1 align-top">${x.week}</span><span class="whitespace-pre-wrap">${escapeHtml(x.text)}</span></div>`).join('<div class="h-1.5"></div>')
         : '<p class="text-xs text-slate-400">없음</p>';
       return `
         ${renderWeeklyViewTabs()}
@@ -11743,7 +11742,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               ${r.mine.length ? `
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 ${cell('이번 달 한 일', 'text-emerald-700', lines(r.done))}
-                ${cell('다음 달 계획 (마지막 주 기준)', 'text-indigo-700', r.next ? `<p class="text-xs text-slate-700 whitespace-pre-line leading-relaxed">${escapeHtml(r.next)}</p>` : '<p class="text-xs text-slate-400">없음</p>')}
+                ${cell('다음 달 계획 (마지막 주 기준)', 'text-indigo-700', r.next ? `<p class="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">${escapeHtml(r.next)}</p>` : '<p class="text-xs text-slate-400">없음</p>')}
                 ${cell('이슈 및 지원 요청', 'text-amber-700', lines(r.issues))}
               </div>` : '<p class="text-xs text-slate-400">이 달에 낸 주간보고가 없습니다.</p>'}
             </div>`).join('')}
@@ -12798,7 +12797,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             ${field('지금 있는 곳', `${p.status === '현장 반출' ? issueSiteChip(p.siteId) + ' ' : ''}${escapeHtml(p.status === '현장 반출' ? [partHolder(p), p.outDate ? p.outDate.slice(5).replace('-', '/') + ' 반출' : '', p.backDate ? '~' + p.backDate.slice(5).replace('-', '/') + ' 복귀' : ''].filter(Boolean).join(' · ') : partWhere(p))}`)}
             ${p.ownership === '대여' ? field('대여처', escapeHtml(p.vendor || '-')) + field('대여 기간 · 반납 기한', `${p.rentStart || '?'} ~ <b class="${partDueDays(p) !== null && partDueDays(p) < 0 ? 'text-rose-600' : ''}">${p.rentEnd || '?'}</b>${p.returnedAt ? `<br><span class="text-emerald-700">${p.returnedAt} 반납함</span>` : ''}`) : field('소유', '팀 보유')}
           </div>
-          ${p.note ? `<div><p class="text-xs font-bold text-slate-600 mb-1">메모</p><p class="text-sm text-slate-700 whitespace-pre-line">${escapeHtml(p.note)}</p></div>` : ''}
+          ${p.note ? `<div><p class="text-xs font-bold text-slate-600 mb-1">메모</p><p class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(p.note)}</p></div>` : ''}
           ${partContactsHtml(p)}
           <button type="button" onclick="const f = document.getElementById('part-status-form'); f.classList.toggle('hidden'); if (!f.classList.contains('hidden')) f.querySelector('select').focus()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700"><i data-lucide="repeat" class="w-3.5 h-3.5"></i>상태 바꾸기 (반출·복귀·반납)</button>
           <form id="part-status-form" onsubmit="changePartStatus(event, '${p.id}')" class="hidden p-3 rounded-xl border border-slate-200 space-y-2">
@@ -12828,7 +12827,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           <div>
             <p class="text-xs font-bold text-slate-600 mb-2 flex items-center gap-1.5"><i data-lucide="history" class="w-3.5 h-3.5"></i>이력 ${p.logs.length}건</p>
             <div class="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-              ${p.logs.length ? [...p.logs].reverse().map(l => `<div class="text-xs text-slate-700 flex gap-2"><span class="text-slate-400 shrink-0 tabular-nums">${fmtLogTime(l.at)}</span><span class="font-semibold shrink-0">${escapeHtml(getMember(l.authorId).name)}</span><span class="whitespace-pre-line flex-1">${escapeHtml(l.text)}</span>${logDelBtn('parts', p.id, l.id, 'openPartModal')}</div>`).join('') : '<p class="text-xs text-slate-400">이력이 없습니다.</p>'}
+              ${p.logs.length ? [...p.logs].reverse().map(l => `<div class="text-xs text-slate-700 flex gap-2"><span class="text-slate-400 shrink-0 tabular-nums">${fmtLogTime(l.at)}</span><span class="font-semibold shrink-0">${escapeHtml(getMember(l.authorId).name)}</span><span class="whitespace-pre-wrap flex-1">${escapeHtml(l.text)}</span>${logDelBtn('parts', p.id, l.id, 'openPartModal')}</div>`).join('') : '<p class="text-xs text-slate-400">이력이 없습니다.</p>'}
             </div>
           </div>
           <div class="flex items-center justify-between pt-1">
@@ -13282,7 +13281,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
             ${field('주소', escapeHtml(co.address))}
             ${field('홈페이지', co.website ? `<a href="${escapeHtml(co.website)}" target="_blank" rel="noopener noreferrer" class="text-indigo-700 hover:underline break-all">${escapeHtml(co.website)}</a>` : '')}
           </div>` : ''}
-          ${co.note ? `<div><p class="text-xs font-bold text-slate-600 mb-1">메모</p><p class="text-sm text-slate-700 whitespace-pre-line">${escapeHtml(co.note)}</p></div>` : ''}
+          ${co.note ? `<div><p class="text-xs font-bold text-slate-600 mb-1">메모</p><p class="text-sm text-slate-700 whitespace-pre-wrap">${escapeHtml(co.note)}</p></div>` : ''}
           <div>
             <p class="text-xs font-bold text-slate-600 mb-2">담당자 ${ps.length}명</p>
             <div class="space-y-2">
@@ -13294,7 +13293,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
                     ${p.mobile ? `<p class="text-xs"><span class="text-slate-400">휴대폰</span> ${tel(p.mobile)}</p>` : ''}
                     ${p.phone ? `<p class="text-xs"><span class="text-slate-400">전화</span> ${tel(p.phone)}</p>` : ''}
                     ${p.email ? `<p class="text-xs"><span class="text-slate-400">이메일</span> <a href="mailto:${escapeHtml(p.email)}" class="text-indigo-700 hover:underline break-all">${escapeHtml(p.email)}</a></p>` : ''}
-                    ${p.note ? `<p class="text-xs text-slate-600 whitespace-pre-line">${escapeHtml(p.note)}</p>` : ''}
+                    ${p.note ? `<p class="text-xs text-slate-600 whitespace-pre-wrap">${escapeHtml(p.note)}</p>` : ''}
                   </div>
                   <button type="button" onclick="downloadContactVcard('${co.id}', '${p.id}')" title="휴대폰 연락처로 저장 (.vcf)" class="self-start shrink-0 px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50">📇 연락처 저장</button>
                 </div>`).join('') : '<p class="text-xs text-slate-400">등록된 담당자가 없습니다. [수정]에서 추가하세요.</p>'}
@@ -13703,7 +13702,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
           </div>`;
         return `
           <div class="p-2.5 rounded-xl border shadow-sm ${c.note}">
-            <p class="text-sm text-slate-800 whitespace-pre-line break-words">${mentionText(n.text)}</p>
+            <p class="text-sm text-slate-800 whitespace-pre-wrap break-words">${mentionText(n.text)}</p>
             <div class="flex items-center gap-1 mt-1.5 text-[11px]">
               <span class="text-slate-400 truncate">${who(n)}</span>
               ${mineNote && !r.closed ? `<button type="button" onclick="retroEditing = '${n.id}'; refreshRetroBoard('${r.id}')" title="고치기" class="p-0.5 rounded text-slate-400 hover:text-indigo-600"><i data-lucide="pencil" class="w-3 h-3"></i></button><button type="button" onclick="deleteRetroNote('${r.id}', '${n.id}')" title="떼기" class="p-0.5 rounded text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-3 h-3"></i></button>` : ''}
@@ -13985,7 +13984,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       if (!form) return;
       meetingNoticeLink = { mid, lines: decisions };
       if (form.title) form.title.value = idx == null ? `[${m.type}] ${m.title} 결정 사항` : `[${m.type} 결정] ${plainText(decisions[0]).slice(0, 80)}`;
-      if (form.content) form.content.value = `${m.date} ${m.type} "${m.title}" 결정 사항\n\n${decisions.map(d => '• ' + d).join('\n')}`;
+      if (form.content) form.content.value = `${m.date} ${m.type} "${m.title}" 결정 사항\n\n${decisions.map(d => '- ' + d).join('\n')}`;
       showToast('공지 작성 창에 결정 사항을 넣었습니다. 확인하고 저장하세요.', 'info');
     }
     function meetingDecisionToIssue(mid, idx) {
@@ -15536,7 +15535,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
       const hasCur = state.weeklyReports.some(r => r.week === cur.code);
       const wk = hasCur ? cur : prev;
       const reports = state.weeklyReports.filter(r => r.week === wk.code);
-      const firstLines = (t, n) => plainText(t || '').split('\n').map(s => s.trim()).filter(s => s && !/^[•\-·\s]*$/.test(s)).slice(0, n).map(s => '  ' + (/^[•\-·]/.test(s) ? s : '• ' + s));
+      const firstLines = (t, n) => plainText(t || '').split('\n').map(s => s.trim()).filter(s => s && !/^[•\-·\s]*$/.test(s)).slice(0, n).map(s => '  ' + (/^[•\-·]/.test(s) ? s : '- ' + s));
       const L = [];
       L.push(`■ 주간보고 (${wk.label})`);
       reportMembers().filter(m => !m.executive).forEach(m => {
@@ -15544,7 +15543,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         if (!r) { L.push(`- ${m.name}: (미제출)`); return; }
         L.push(`- ${m.name}`);
         L.push(...firstLines(r.completed, 3));
-        if (r.blockers && !NO_BLOCKER_RE.test(r.blockers)) L.push(...firstLines(r.blockers, 2).map(s => s.replace('• ', '⚠ ')));
+        if (r.blockers && !NO_BLOCKER_RE.test(r.blockers)) L.push(...firstLines(r.blockers, 2).map(s => s.replace('- ', '⚠ ')));
       });
       const acts = state.meetings.flatMap(m => m.actions.filter(a => !a.done).map(a => ({ m, a }))).sort((x, y) => (x.a.dueDate || '9999').localeCompare(y.a.dueDate || '9999'));
       L.push('', `■ 지난 회의 할 일 (안 끝난 것 ${acts.length}건)`);
