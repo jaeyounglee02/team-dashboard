@@ -2916,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261217-094415';
+    const APP_VERSION = '20261217-140048';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -8648,6 +8648,10 @@ ${view === 'month' ? `
       tl.classList.toggle('hidden', tab !== 'tl');
       document.querySelectorAll('[data-pj-tab]').forEach(b => { const on = b.dataset.pjTab === tab; b.classList.toggle('bg-white', on); b.classList.toggle('shadow-sm', on); b.classList.toggle('text-indigo-700', on); b.classList.toggle('text-slate-500', !on); });
       if (tab === 'tl') { tl.innerHTML = renderProjectTimeline(getProject(pid)); }
+      else { // 진행 기록은 오래된 순 → 맨 아래(최신)로. 스타일이 늦게 붙는 경우를 위해 조금 뒤에 한 번 더
+        const go = () => { const ll = document.getElementById('pj-log-list'); if (ll) ll.scrollTop = ll.scrollHeight; };
+        go(); setTimeout(go, 150); setTimeout(go, 500);
+      }
     }
     function pjTlSet(pid, key, val) { pjTl[key] = val; pjTab(pid, 'tl'); }
     function logDay(iso) { const d = new Date(iso); return isNaN(d) ? '' : ymd(d); }
@@ -8773,7 +8777,7 @@ ${view === 'month' ? `
       const open = issues.filter(issueOpen), closed = issues.filter(i => !issueOpen(i));
       const reports = state.weeklyReports.filter(w => w.projectId === id).sort((a, b) => String(b.week).localeCompare(String(a.week))).slice(0, 6);
       const issueRow = i => `<div onclick="openIssueModal('${i.id}')" class="flex items-center gap-2 text-xs p-2 rounded-lg hover:bg-slate-50 cursor-pointer border border-slate-100">${issueBadge(ISSUE_SEVERITY_STYLE, i.severity)}<span class="truncate text-slate-800 font-medium">${escapeHtml(i.title)}</span><span class="ml-auto shrink-0 flex items-center gap-1.5">${issueSwVersion(i) ? `<span class="text-slate-400" title="반영된 SW">${escapeHtml(issueSwVersion(i))}</span>` : ''}${i.dueDate ? `<span class="${issueOverdue(i) ? 'text-rose-600 font-bold' : 'text-slate-400'}">~${i.dueDate.slice(5).replace('-', '/')}</span>` : ''}${issueBadge(ISSUE_STATUS_STYLE, i.status)}</span></div>`;
-      const logs = [...(p.logs || [])].reverse();
+      const logs = [...(p.logs || [])].sort((a, b) => String(a.at || '').localeCompare(String(b.at || ''))); // 오래된 순 (창을 열면 맨 아래 최신으로 스크롤)
       const sec = (icon, title, extra = '') => `<div class="flex items-center justify-between gap-2 mb-2"><p class="text-xs font-bold text-slate-600 flex items-center gap-1.5"><i data-lucide="${icon}" class="w-3.5 h-3.5"></i>${title}</p>${extra}</div>`;
       if (pjTl.pid !== id) pjTl = { pid: id, tab: 'ov', vision: '', member: '', all: false };
       openModal('프로젝트', `
@@ -8810,7 +8814,7 @@ ${view === 'month' ? `
                 <button type="submit" class="ml-auto px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">기록 남기기</button>
               </div>
             </form>
-            <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
+            <div id="pj-log-list" class="space-y-2 max-h-80 overflow-y-auto pr-1">
               ${logs.length ? logs.map(l => { const m = getMember(l.authorId); return `
                 <div class="flex gap-2.5">
                   <span class="w-7 h-7 rounded-lg ${m.color} text-white text-[10px] font-bold flex items-center justify-center shrink-0">${escapeHtml(m.initials)}</span>
