@@ -2916,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261216-222946';
+    const APP_VERSION = '20261217-094127';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -7943,16 +7943,16 @@ ${view === 'month' ? `
         ta.setSelectionRange(s + mk.length, s + mk.length);
         return;
       }
-      // 여러 줄이면 줄마다 따로 감쌈 (앞의 • / 번호는 바깥에 둠)
+      // 여러 줄이면 줄마다 따로 감쌈 (앞의 • / - 글머리는 바깥에, 번호는 함께 감쌈)
       const out = sel.split('\n').map(l => {
         if (!l.trim()) return l;
-        const m = l.match(/^(\s*(?:[•\-]|\d+[.)])?\s*)(.*?)(\s*)$/);
+        const m = l.match(/^(\s*(?:[•\-]\s*)?)(.*?)(\s*)$/);
         return m[2] ? m[1] + mk + m[2] + mk + m[3] : l;
       }).join('\n');
       replaceTextareaRange(ta, s, e, out);
       if (!sel.includes('\n')) {
-        const m = sel.match(/^(\s*(?:[•\-]|\d+[.)])?\s*)(.*?)(\s*)$/);
-        const a = s + m[1].length + mk.length;
+        const m = sel.match(/^(\s*(?:[•\-]\s*)?)(.*?)(\s*)$/);
+        const a =s + m[1].length + mk.length;
         ta.setSelectionRange(a, a + m[2].length);
       } else ta.setSelectionRange(s, s + out.length);
     }
@@ -10852,7 +10852,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
               ${canDeleteShared('knowledgePool', doc) ? `<button type="button" onclick="deleteItem('knowledgePool', '${doc.id}', true)" title="삭제" aria-label="삭제" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
             </span>
           </div>
-          ${doc.content ? `<div class="border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 whitespace-pre-line leading-relaxed max-h-[60vh] overflow-y-auto">${poolBodyHtml(doc.content)}</div>` : ''}
+          ${doc.content ? `<div class="border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-800 whitespace-pre-wrap break-words leading-relaxed max-h-[60vh] overflow-y-auto">${poolBodyHtml(doc.content)}</div>` : ''}
           ${renderAttachmentList(doc.attachments || [])}
         </div>
       `);
@@ -10861,7 +10861,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
     // 본문 보기: 서식(굵게·빨강·형광·사진) + 줄 앞 '## ' 은 소제목, '- ' 은 • 목록으로
     function poolBodyHtml(str) {
       return richText(String(str || '').trim())
-        .replace(/^- /gm, '• ')
+        .replace(/^([ \t]*)- /gm, '$1• ')
         .replace(/^#{1,3} (.+)\n?/gm, '<span class="block font-bold text-slate-900 mt-1">$1</span>');
     }
     function openPoolEditModal(id = '') {
