@@ -2924,7 +2924,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261218-142454';
+    const APP_VERSION = '20261218-142538';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -10182,7 +10182,8 @@ ${view === 'month' ? `
 
     function schCategoryChanged(sel) {
       const lk = document.getElementById('sch-leave-kinds');
-      if (lk) lk.classList.toggle('hidden', sel.value !== LEAVE_CATEGORY);      const holiday = sel.value === HOLIDAY_CATEGORY;
+      if (lk) lk.classList.toggle('hidden', sel.value !== LEAVE_CATEGORY);
+      const holiday = sel.value === HOLIDAY_CATEGORY;
       const note = document.getElementById('sch-holiday-note');
       if (note) note.classList.toggle('hidden', !holiday);
       const rep = document.getElementById('sch-repeat-wrap');
