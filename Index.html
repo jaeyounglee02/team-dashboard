@@ -364,6 +364,13 @@
       names.filter(Boolean).sort((a, b) => b.length - a.length).forEach(n => { t = t.split(n).join(''); });
       return t.replace(/^[\s·:,-]+/, '').replace(/^(외근|국내\s*출장|해외\s*출장|출장|휴가)\s*/, '').replace(/^[\s·:,-]+/, '').trim();
     }
+    // 출장지·외근지: 따로 저장된 칸(place), 없으면 예전 일정처럼 제목에서
+    function schPlace(s, names) { return s && s.place ? String(s.place).trim() : schPlaceFromTitle(s ? s.title : '', names || []); }
+    // 일정 내용 표시: 출장·외근이면 맨 앞에 '외근지 - …' / '출장지 - …'
+    function schDescText(s) {
+      const pl = s && PLACE_SCH_CATEGORIES.includes(s.category) && s.place ? `${s.category === '외근' ? '외근지' : '출장지'} - ${s.place}` : '';
+      return [pl, s ? s.description : ''].filter(Boolean).join('\n');
+    }
     // 일정 분류 정리: 예전 '출장'·'출장/외근'은 구분(저장값·제목)을 보고 국내출장·해외출장·외근으로
     function normScheduleCategory(s) {
       const c = SCHEDULE_CATEGORY_ALIAS[String(s.category || '')] || String(s.category || '');
@@ -1256,7 +1263,7 @@
       schedules: s => ({
         id: s.id, title: str(s.title), date: dateOr(s.date), endDate: dateOr(s.endDate), time: str(s.time), category: normScheduleCategory(s),
         auto: '', authorId: idOr(s.authorId), // 예전 '팀원 상태 자동 일정'도 보통 일정으로
-        attendeeIds: idList(s.attendeeIds), description: str(s.description),
+        attendeeIds: idList(s.attendeeIds), description: str(s.description), place: str(s.place),
         repeat: REPEAT_KEYS.includes(str(s.repeat)) && s.auto !== 'absence' ? str(s.repeat) : '',
         repeatUntil: dateOr(s.repeatUntil),
         repeatDays: Array.isArray(s.repeatDays) ? [...new Set(s.repeatDays.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort() : [],
@@ -2916,7 +2923,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261218-115000';
+    const APP_VERSION = '20261218-133233';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3565,7 +3572,7 @@
         && (s.attendeeIds || []).includes(m.id) && s.date <= day && scheduleEnd(s) >= day);
       if (!hits.length) return null;
       const s = hits.find(x => x.category === LEAVE_CATEGORY) || hits[0];
-      const place = schPlaceFromTitle(s.title, [m.name, ...(s.attendeeIds || []).map(id => getMember(id).name)]);
+      const place = schPlace(s, [m.name, ...(s.attendeeIds || []).map(id => getMember(id).name)]);
       return { status: tripKindOf(s), place, start: s.date, end: scheduleEnd(s), schId: s.id };
     }
     // 팀현황 '자리 비움'에 사람으로 이미 나오는 일정인가 (출장·외근·휴가 + 팀원이 들어 있음)
@@ -3624,7 +3631,7 @@
         const place = (prev.tripPlace || '').trim();
         ops.push({ op: 'upsert', collection: 'schedules', position: 'end', item: {
           ...(old ? clone(old) : { id: uid('s'), repeat: '', repeatUntil: '', repeatDays: [], holidayShift: true, weekendShift: false, attendeeIds: [prev.id], description: '' }),
-          title: cat === LEAVE_CATEGORY ? `${prev.name} 휴가${place ? ' · ' + place : ''}` : schAutoTitle([prev.name], cat, place),
+          title: cat === LEAVE_CATEGORY ? `${prev.name} 휴가${place ? ' · ' + place : ''}` : schAutoTitle([prev.name], cat), place: cat === LEAVE_CATEGORY ? '' : place,
           date: start, endDate: end > start ? end : '', time: end > start ? '종일' : SCH_DAY_TIME, category: cat, auto: '',
           description: [old ? old.description : '', prev.tripReturnTime ? `복귀 ${prev.tripReturnTime}` : ''].filter(Boolean).join(' · ').replace('팀원 상태에서 자동 등록', '팀원 상태에서 옮김')
         } });
@@ -4245,7 +4252,7 @@
             <p class="text-xs font-extrabold text-indigo-700 mb-1.5">오늘 <span class="text-slate-400 font-medium">${todaySchedules.length}건</span></p>
             <div class="space-y-1.5">
               ${todaySchedules.length ? todaySchedules.map(s => `
-                <div onclick="openScheduleModal('${s.id}')" title="${escapeHtml(s.description || '')}" class="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-indigo-50/60 border border-indigo-100 hover:border-indigo-300 cursor-pointer transition min-w-0">
+                <div onclick="openScheduleModal('${s.id}')" title="${escapeHtml(schDescText(s))}" class="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-indigo-50/60 border border-indigo-100 hover:border-indigo-300 cursor-pointer transition min-w-0">
                   <span class="text-xs font-bold text-indigo-700 ${todayTimeW} shrink-0 whitespace-nowrap tabular-nums">${escapeHtml(s.time) || '종일'}</span>
                   <span class="text-sm font-semibold text-slate-900 truncate flex-1 min-w-0">${escapeHtml(s.title)}</span>
                   <span class="shrink-0">${renderScheduleBadge(s.category)}</span>
@@ -5870,7 +5877,7 @@ ${view === 'month' ? `
                     <span class="text-[11px] font-medium text-slate-500">${s.repeat ? `<span class="text-indigo-600">🔁 ${escapeHtml(repeatLabel(s))}</span> · ` : s.endDate && s.endDate > s.date ? `${shortDate(s.date)} ~ ${shortDate(s.endDate)} · ` : ''}${escapeHtml(s.time)}</span>
                   </div>
                   <p class="text-sm font-bold text-slate-900">${escapeHtml(s.title)}</p>
-                  ${s.description ? `<p class="text-xs text-slate-500">${escapeHtml(s.description)}</p>` : ''}
+                  ${schDescText(s) ? `<p class="text-xs text-slate-500 whitespace-pre-wrap break-words">${escapeHtml(schDescText(s))}</p>` : ''}
                 </div>
               `).join('') : `<p class="text-xs text-slate-400 py-4 text-center">일정이 없습니다. <button type="button" onclick="openScheduleModal('', '${state.selectedDate}')" class="text-indigo-600 font-semibold hover:underline">추가하기</button></p>`}
             </div>
@@ -5962,7 +5969,7 @@ ${view === 'month' ? `
     }
     function renderSchedulePeople(wk) {
       const shortLabel = e => {
-        if (['국내출장', '해외출장', '외근'].includes(e.category)) { const p = e.title.split(' · ').slice(1).join(' · '); return e.category.replace('출장', '') + (p ? ' · ' + p : ''); }
+        if (['국내출장', '해외출장', '외근'].includes(e.category)) { const p = schPlace(e, (e.attendeeIds || []).map(id => getMember(id).name)); return e.category.replace('출장', '') + (p ? ' · ' + p : ''); }
         return e.title;
       };
       const cell = (evts, d) => `<td onclick="selectCalendarDate('${d}')" class="align-top p-1 border-l border-slate-100 cursor-pointer ${d === state.selectedDate ? 'bg-indigo-50/60' : d === TODAY ? 'bg-amber-50/40' : ''}">${evts.map(e => {
@@ -6081,7 +6088,7 @@ ${view === 'month' ? `
         scheduleMonthEvents(y, m).forEach(s => {
           const end = scheduleEnd(s);
           const date = s.repeat ? `${s.occ} (${repeatLabel(s)})` : end !== s.date ? `${s.date} ~ ${end}` : s.date;
-          const row = ls.addRow({ date, time: s.time || '', cat: s.category, title: s.title, desc: s.description || '' });
+          const row = ls.addRow({ date, time: s.time || '', cat: s.category, title: s.title, desc: schDescText(s) });
           row.getCell('cat').fill = fill(schCatColor(s).bg);
           row.eachCell({ includeEmpty: true }, c => { c.border = border; c.alignment = { vertical: 'top', wrapText: true }; });
         });
@@ -7430,7 +7437,7 @@ ${view === 'month' ? `
         presets = [{ key: 'unread', label: `안 읽은 사람 ${unread.length}명`, ids: unread }];
       } else if (kind === 'schedules') {
         line = ['일정', shortDateWithDay(it.date) + (it.endDate && it.endDate > it.date ? ' ~ ' + shortDateWithDay(it.endDate) : ''), it.time, it.category].filter(Boolean).join(' · ');
-        body = p('참석자', escapeHtml(names(it.attendeeIds))) + p('설명', rich(it.description));
+        body = p('참석자', escapeHtml(names(it.attendeeIds))) + p('설명', rich(schDescText(it)));
         presets = [{ key: 'att', label: `참석자 ${(it.attendeeIds || []).length}명`, ids: it.attendeeIds || [] }];
       } else if (kind === 'issues') {
         line = ['이슈', issueSiteName(it.siteId), it.vision, it.severity, it.status, (it.assigneeIds || []).length ? '담당 ' + names(it.assigneeIds) : '', it.dueDate ? '목표 ' + it.dueDate.slice(5).replace('-', '/') : ''].filter(Boolean).join(' · ');
@@ -10167,7 +10174,7 @@ ${view === 'month' ? `
       const category0 = item ? item.category : preset ? preset.category || '' : '';
       const autoOwner = isAuto ? (item.attendeeIds || [])[0] || '' : '';
       const placeMode0 = !isAuto && PLACE_SCH_CATEGORIES.includes(category0);
-      const place0 = item && placeMode0 ? schPlaceFromTitle(item.title, attendees.map(a => getMember(a).name)) : '';
+      const place0 = item && placeMode0 ? schPlace(item, attendees.map(a => getMember(a).name)) : '';
       openModal(item ? '일정 수정' : '새 일정 등록', `
         <form onsubmit="saveSchedule(event, '${id}')" oninput="schTitlePreview(this)" onchange="schTitlePreview(this)" class="space-y-3">
           ${isAuto ? `<div class="text-[11px] text-purple-700 bg-purple-50 border border-purple-100 rounded-lg px-3 py-2 flex items-center gap-2">
@@ -10191,7 +10198,7 @@ ${view === 'month' ? `
               ${isAuto ? '' : `<div id="sch-place-wrap" class="${placeMode0 ? '' : 'hidden'}">
                 <label class="block text-xs font-semibold text-slate-600 mb-1">출장지·외근지 *</label>
                 <input ${placeMode0 ? 'required' : ''} name="place" value="${escapeHtml(place0)}" placeholder="예: 오창 고객사, UC1" class="w-full h-10 border border-slate-200 rounded-lg px-3 text-sm" />
-                <p class="mt-1 text-[11px] text-slate-500 break-all">제목은 자동으로: <b id="sch-title-preview" class="text-indigo-700"></b></p>
+                <p class="mt-1 text-[11px] text-slate-500 break-all">제목은 자동으로: <b id="sch-title-preview" class="text-indigo-700"></b> <span class="text-slate-400">(장소는 내용 맨 앞에 표시)</span></p>
               </div>`}
             </div>
           <div class="grid grid-cols-2 gap-3">
@@ -10279,9 +10286,9 @@ ${view === 'month' ? `
       if (pw) schTitlePreview(pw.closest('form'));
     }
 
-    // 국내출장·해외출장·외근: 제목 칸 대신 출장지·외근지 칸, 제목은 '팀원 분류 · 장소'
-    function schAutoTitle(names, category, place) {
-      return `${names.filter(Boolean).join('·') || '팀원'} ${category}${place ? ' · ' + place : ''}`;
+    // 국내출장·해외출장·외근: 제목 칸 대신 출장지·외근지 칸, 제목은 '팀원 분류' (장소는 place 칸 → 내용 맨 앞에 표시)
+    function schAutoTitle(names, category) {
+      return `${names.filter(Boolean).join('·') || '팀원'} ${category}`;
     }
     function schTitlePreview(form) {
       const wrap = document.getElementById('sch-place-wrap');
@@ -10298,7 +10305,7 @@ ${view === 'month' ? `
       el.namedItem('place').required = on;
       if (!on) return;
       const names = [...form.querySelectorAll('input[name="attendeeIds"]:checked')].map(c => getMember(c.value).name);
-      document.getElementById('sch-title-preview').textContent = schAutoTitle(names, el.namedItem('category').value, el.namedItem('place').value.trim());
+      document.getElementById('sch-title-preview').textContent = schAutoTitle(names, el.namedItem('category').value);
     }
 
     function saveSchedule(e, id) {
@@ -10317,7 +10324,7 @@ ${view === 'month' ? `
       const placeMode = !auto && PLACE_SCH_CATEGORIES.includes(category);
       const place = (fd.get('place') || '').trim();
       if (placeMode && !place) return showToast('출장지·외근지를 적어 주세요.', 'error');
-      const title = placeMode ? schAutoTitle(attendeeIds.map(a => getMember(a).name), category, place) : (fd.get('title') || '').trim();
+      const title = placeMode ? schAutoTitle(attendeeIds.map(a => getMember(a).name), category) : (fd.get('title') || '').trim();
       if (!title) return showToast('일정 제목을 적어 주세요.', 'error');
       const weeklyKind = repeat === 'weekly' || repeat === 'biweekly';
       const repeatDays = weeklyKind ? schPickedDays() : [];
@@ -10335,6 +10342,7 @@ ${view === 'month' ? `
         category,
         attendeeIds,
         description: fd.get('description').trim(),
+        place: placeMode ? place : '',
         auto
       };
       const ops = [{ op: 'upsert', collection: 'schedules', item: data, position: 'end' }];
@@ -15902,7 +15910,7 @@ h1,h2,h3{line-height:1.35}p{margin:6px 0}.doc-title{font-size:1.9em;border-botto
         }
       });
       state.schedules.forEach(s => {
-        if (s.title.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)) {
+        if (s.title.toLowerCase().includes(q) || s.description.toLowerCase().includes(q) || String(s.place || '').toLowerCase().includes(q)) {
           hits.push({ type: '일정', title: `${s.date} · ${s.title}`, action: `setActiveTab('schedule'); selectCalendarDate('${s.date}')` });
         }
       });
