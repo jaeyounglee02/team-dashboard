@@ -1804,6 +1804,7 @@
           if (changed || firstLoad) renderAll();
           if (firstLoad) {
             migrateStatusToSchedules(); // 예전 팀원 상태 → 일정 관리 (한 번)
+            migrateSchedulePlaces(); // 예전 출장·외근 일정 제목의 장소 → place 칸 (관리자, 한 번)
             setTimeout(maybeAutoRemind, 1200); // 들어오자마자 나에게 온 일 알려 주기
           }
           if (sync.pending.length) {
@@ -2923,7 +2924,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261218-133233';
+    const APP_VERSION = '20261218-133652';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3612,6 +3613,23 @@
       if (!commit(ops)) return;
       renderAll();
       showToast(`복귀일이 지난 ${due.map(m => m.name).join(', ')}님을 본사로 바꿨습니다.`, 'info');
+    }
+    // 예전 출장·외근 일정 '이름 분류 · 장소' → 제목 '이름 분류' + place 칸. 자동 제목 모양 그대로인 것만 (직접 쓴 제목은 그대로)
+    function migrateSchedulePlaces() {
+      if (!isAdmin() || !canEdit() || !sync.ready) return;
+      const ops = [];
+      (state.schedules || []).forEach(s => {
+        if (s.place || !PLACE_SCH_CATEGORIES.includes(s.category)) return;
+        const names = (s.attendeeIds || []).map(id => getMember(id).name);
+        const head = schAutoTitle(names, s.category);
+        if (!String(s.title || '').startsWith(head + ' · ')) return;
+        const place = s.title.slice(head.length + 3).trim();
+        if (!place) return;
+        ops.push({ op: 'upsert', collection: 'schedules', position: 'end', item: { ...clone(s), title: head, place } });
+      });
+      if (!ops.length || !commit(ops)) return;
+      renderAll();
+      showToast(`예전 출장·외근 일정 ${ops.length}건의 장소를 내용으로 옮겼습니다.`, 'info');
     }
     function migrateStatusToSchedules() {
       if (!canEdit() || !sync.ready) return;
