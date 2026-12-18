@@ -2916,7 +2916,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261218-084717';
+    const APP_VERSION = '20261218-091821';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -3425,20 +3425,28 @@
       return `<button type="button" data-clamp-btn="${id}" onclick="toggleReportClamp('${id}')" class="report-clamp-btn hidden w-full flex items-center justify-center gap-1 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 hover:bg-indigo-50 transition"></button>`;
     }
     function refreshReportClamps() {
+      applyReportClamps();
+      syncDailyTomorrow();
+    }
+    function applyReportClamps() {
+      fitDailyTomorrow();
+      const pc = window.matchMedia('(min-width: 768px)').matches;
       document.querySelectorAll('.report-clamp[data-clamp-id]').forEach(box => {
         const id = box.dataset.clampId;
         const btn = document.querySelector(`[data-clamp-btn="${id}"]`);
         const open = openReportClamps.has(id);
         box.classList.toggle('is-open', open);
         box.classList.remove('is-clamped');
-        const limit = parseFloat(getComputedStyle(box).getPropertyValue('--clamp-h')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+        let limit = parseFloat(getComputedStyle(box).getPropertyValue('--clamp-h')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+        // 일보(PC): 오른쪽(내일·블로커·멘트)이 더 길어 카드가 어차피 그만큼 높으면 그 높이까지는 접지 않음
+        const right = pc && document.querySelector(`[data-tmr-group="${id}"]`);
+        if (right && right.parentElement) limit = Math.max(limit, right.parentElement.offsetHeight);
         const tooLong = box.scrollHeight > limit + 24; // 조금 넘는 정도는 그냥 다 보여줌
         box.classList.toggle('is-clamped', tooLong);
         if (!btn) return;
         btn.classList.toggle('hidden', !tooLong);
         btn.innerHTML = open ? '접기 <span aria-hidden="true">▴</span>' : '전체 보기 <span aria-hidden="true">▾</span>';
       });
-      syncDailyTomorrow();
     }
     // 일보(PC): 내일 할 일 칸이 왼쪽 오전 한 일보다 짧으면 오전 한 일 높이까지 늘림(블로커는 그 아래). 길면 그대로.
     function fitDailyTomorrow() {
@@ -3451,11 +3459,11 @@
     }
     // 스타일이 늦게 입혀지거나 창 크기가 바뀌어 오전 한 일 높이가 달라져도 다시 맞추도록 지켜봄
     function syncDailyTomorrow() {
-      if (!window.ResizeObserver) return fitDailyTomorrow();
-      if (!window.__tmrRO) window.__tmrRO = new ResizeObserver(() => fitDailyTomorrow());
+      if (!window.ResizeObserver) return applyReportClamps();
+      if (!window.__tmrRO) window.__tmrRO = new ResizeObserver(() => applyReportClamps());
       window.__tmrRO.disconnect();
       document.querySelectorAll('[data-am]').forEach(el => window.__tmrRO.observe(el));
-      fitDailyTomorrow(); setTimeout(fitDailyTomorrow, 300);
+      setTimeout(applyReportClamps, 300);
     }
     function toggleReportClamp(id) {
       const wasOpen = openReportClamps.has(id);
