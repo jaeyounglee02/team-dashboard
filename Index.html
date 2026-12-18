@@ -2924,7 +2924,7 @@
     // ---- 새 버전 알림: GitHub에 올린 화면이 바뀌면 '새로고침' 안내를 띄움
     // (GitHub Pages는 브라우저가 화면 파일을 10분까지 다시 쓰므로, 주소에 ?v= 를 붙여 새로 받게 함)
     // APP_VERSION 은 GitHub에 올릴 때 올린 시각으로 바뀜. 'dev' 면 검사하지 않음
-    const APP_VERSION = '20261218-141751';
+    const APP_VERSION = '20261218-142454';
     let updateNoticeShown = false;
     async function checkForUpdate() {
       if (APP_VERSION === 'dev' || updateNoticeShown || !/^https?:$/.test(location.protocol)) return;
@@ -10182,8 +10182,7 @@ ${view === 'month' ? `
 
     function schCategoryChanged(sel) {
       const lk = document.getElementById('sch-leave-kinds');
-      if (lk) lk.classList.toggle('hidden', sel.value !== LEAVE_CATEGORY);
-      const holiday = sel.value === HOLIDAY_CATEGORY;
+      if (lk) lk.classList.toggle('hidden', sel.value !== LEAVE_CATEGORY);      const holiday = sel.value === HOLIDAY_CATEGORY;
       const note = document.getElementById('sch-holiday-note');
       if (note) note.classList.toggle('hidden', !holiday);
       const rep = document.getElementById('sch-repeat-wrap');
@@ -10380,13 +10379,22 @@ ${view === 'month' ? `
         auto
       };
       const ops = [{ op: 'upsert', collection: 'schedules', item: data, position: 'end' }];
+      // 휴가/부재를 여러 명 한꺼번에 고르면: 사람마다 따로 일정 ('송효석 연차', '이재영 연차')
+      if (category === LEAVE_CATEGORY && !auto && attendeeIds.length > 1) {
+        let base = title;
+        state.members.map(m => m.name).filter(Boolean).sort((a, b) => b.length - a.length).forEach(n => { base = base.split(n).join(''); });
+        base = base.replace(/^[\s·,]+/, '').trim() || '휴가';
+        ops.length = 0;
+        attendeeIds.forEach((mid, i) => ops.push({ op: 'upsert', collection: 'schedules', position: 'end',
+          item: { ...data, id: i === 0 ? data.id : uid('s'), attendeeIds: [mid], title: `${getMember(mid).name} ${base}` } }));
+      }
       const noticeNew = !schLinkedNotice(data.id);
       const noticeOp = schNoticeOp(fd, data, prev);
       if (noticeOp) ops.push(noticeOp);
       if (!commit(ops)) return;
       closeModal();
       renderAll();
-      showToast(noticeOp ? (noticeNew ? '일정을 저장하고 공지도 올렸습니다.' : '일정과 연결된 공지를 같이 고쳤습니다.') : '일정이 저장되었습니다.', 'success');
+      showToast(noticeOp ? (noticeNew ? '일정을 저장하고 공지도 올렸습니다.' : '일정과 연결된 공지를 같이 고쳤습니다.') : ops.length > 1 ? `휴가 일정을 ${ops.length}명 따로 저장했습니다.` : '일정이 저장되었습니다.', 'success');
       selectCalendarDate(data.date);
     }
 
